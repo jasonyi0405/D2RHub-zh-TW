@@ -35,8 +35,9 @@ use ::windows::Win32::UI::WindowsAndMessaging::{
     GetWindowThreadProcessId, IsIconic, IsWindowVisible, PostQuitMessage, RegisterClassW,
     SetCursorPos, SetForegroundWindow, SetTimer, SetWindowPos, ShowWindow, WindowFromPoint, MSG,
     SET_WINDOW_POS_FLAGS, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SW_MAXIMIZE, SW_MINIMIZE,
-    SW_RESTORE, WM_ACTIVATE, WM_DESTROY, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_RBUTTONDOWN, WM_SIZE,
-    WM_TIMER, WNDCLASSW, WS_EX_APPWINDOW, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE,
+    SW_RESTORE, WM_ACTIVATE, WM_DESTROY, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_MOUSEWHEEL,
+    WM_RBUTTONDOWN, WM_SIZE, WM_TIMER, WNDCLASSW, WS_EX_APPWINDOW, WS_OVERLAPPEDWINDOW, WS_POPUP,
+    WS_VISIBLE,
 };
 use std::io::Write;
 use std::path::Path;
@@ -79,6 +80,7 @@ unsafe extern "system" fn fake_game_proc(
         WM_SIZE => fake_log(&format!("size {}", wparam.0)),
         WM_LBUTTONDOWN => fake_log("left"),
         WM_RBUTTONDOWN => fake_log("right"),
+        WM_MOUSEWHEEL => fake_log("wheel"),
         WM_TIMER | WM_DESTROY => PostQuitMessage(0),
         _ => {}
     }
@@ -145,18 +147,18 @@ fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain([0]).collect()
 }
 
-struct Game {
+pub(crate) struct Game {
     process: std::process::Child,
     hwnd: isize,
     log: PathBuf,
 }
 
 impl Game {
-    fn start(root: &Path, executable: &str, title: &str, bounds: [i32; 4]) -> Self {
+    pub(crate) fn start(root: &Path, executable: &str, title: &str, bounds: [i32; 4]) -> Self {
         Self::start_as(root, executable, title, bounds, false, -4)
     }
 
-    fn start_as(
+    pub(crate) fn start_as(
         root: &Path,
         executable: &str,
         title: &str,
@@ -201,11 +203,11 @@ impl Game {
         self.process.id()
     }
 
-    fn hwnd(&self) -> HWND {
+    pub(crate) fn hwnd(&self) -> HWND {
         HWND(self.hwnd as *mut _)
     }
 
-    fn events(&self, name: &str) -> usize {
+    pub(crate) fn events(&self, name: &str) -> usize {
         std::fs::read_to_string(&self.log)
             .unwrap_or_default()
             .lines()
@@ -214,7 +216,7 @@ impl Game {
     }
 
     /// Left, top, width and height of the client area in physical pixels.
-    fn client(&self) -> [i32; 4] {
+    pub(crate) fn client(&self) -> [i32; 4] {
         let mut rect = RECT::default();
         let mut origin = POINT::default();
         unsafe {
@@ -224,7 +226,7 @@ impl Game {
         [origin.x, origin.y, rect.right, rect.bottom]
     }
 
-    fn unit(&self) -> f64 {
+    pub(crate) fn unit(&self) -> f64 {
         f64::from(self.client()[3]) / 2160.0
     }
 
@@ -235,7 +237,7 @@ impl Game {
         (left + (x * unit) as i32, top + (y * unit) as i32)
     }
 
-    fn set_window(&self, left: i32, top: i32, size: Option<(i32, i32)>) {
+    pub(crate) fn set_window(&self, left: i32, top: i32, size: Option<(i32, i32)>) {
         let (width, height) = size.unwrap_or_default();
         let mut flags: SET_WINDOW_POS_FLAGS = SWP_NOZORDER | SWP_NOACTIVATE;
         if size.is_none() {
@@ -244,12 +246,12 @@ impl Game {
         unsafe { SetWindowPos(self.hwnd(), None, left, top, width, height, flags) }.unwrap();
     }
 
-    fn show(&self, command: ::windows::Win32::UI::WindowsAndMessaging::SHOW_WINDOW_CMD) {
+    pub(crate) fn show(&self, command: ::windows::Win32::UI::WindowsAndMessaging::SHOW_WINDOW_CMD) {
         let _ = unsafe { ShowWindow(self.hwnd(), command) };
     }
 
     /// F24 only earns the right to change the foreground window.
-    fn to_front(&self) {
+    pub(crate) fn to_front(&self) {
         unsafe {
             keybd_event(F24, 0, KEYBD_EVENT_FLAGS(0), 0);
             let _ = SetForegroundWindow(self.hwnd());
@@ -258,7 +260,7 @@ impl Game {
         wait(800, || self.is_front());
     }
 
-    fn is_front(&self) -> bool {
+    pub(crate) fn is_front(&self) -> bool {
         unsafe { GetForegroundWindow() == self.hwnd() }
     }
 }
@@ -462,7 +464,7 @@ fn hub_log() -> String {
 
 // ── Input, observation and reporting ──
 
-fn wait(milliseconds: u64, mut done: impl FnMut() -> bool) -> bool {
+pub(crate) fn wait(milliseconds: u64, mut done: impl FnMut() -> bool) -> bool {
     let deadline = Instant::now() + Duration::from_millis(milliseconds);
     while Instant::now() < deadline {
         if done() {
@@ -473,21 +475,21 @@ fn wait(milliseconds: u64, mut done: impl FnMut() -> bool) -> bool {
     done()
 }
 
-fn pause(milliseconds: u64) {
+pub(crate) fn pause(milliseconds: u64) {
     std::thread::sleep(Duration::from_millis(milliseconds));
 }
 
-fn mouse(flags: MOUSE_EVENT_FLAGS) {
+pub(crate) fn mouse(flags: MOUSE_EVENT_FLAGS) {
     unsafe { mouse_event(flags, 0, 0, 0, 0) };
 }
 
-fn cursor() -> (i32, i32) {
+pub(crate) fn cursor() -> (i32, i32) {
     let mut point = POINT::default();
     let _ = unsafe { GetCursorPos(&mut point) };
     (point.x, point.y)
 }
 
-fn owner_at((x, y): (i32, i32)) -> HWND {
+pub(crate) fn owner_at((x, y): (i32, i32)) -> HWND {
     unsafe { WindowFromPoint(POINT { x, y }) }
 }
 
@@ -534,7 +536,7 @@ fn tip() -> String {
     String::from_utf16_lossy(&text[..length as usize])
 }
 
-fn click(point: (i32, i32), down: MOUSE_EVENT_FLAGS, up: MOUSE_EVENT_FLAGS) {
+pub(crate) fn click(point: (i32, i32), down: MOUSE_EVENT_FLAGS, up: MOUSE_EVENT_FLAGS) {
     let _ = unsafe { SetCursorPos(point.0, point.1) };
     pause(40);
     mouse(MOUSEEVENTF_MOVE);
@@ -583,7 +585,7 @@ fn near(a: i32, b: f64, tolerance: f64) -> bool {
     (f64::from(a) - b).abs() <= tolerance
 }
 
-struct Checks {
+pub(crate) struct Checks {
     failed: usize,
     cursor: (i32, i32),
     foreground: HWND,
@@ -599,7 +601,7 @@ impl Drop for TestDirectory {
 }
 
 impl Checks {
-    fn begin(title: &str) -> Self {
+    pub(crate) fn begin(title: &str) -> Self {
         unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
         wait_for_idle_user();
         println!("== {title}");
@@ -616,12 +618,17 @@ impl Checks {
         }
     }
 
-    fn check(&mut self, name: &str, passed: bool) {
+    /// Removed again when the checks end.
+    pub(crate) fn root(&self) -> PathBuf {
+        self.root.0.clone()
+    }
+
+    pub(crate) fn check(&mut self, name: &str, passed: bool) {
         println!("{} {name}", if passed { "通過" } else { "失敗" });
         self.failed += usize::from(!passed);
     }
 
-    fn finish(mut self) {
+    pub(crate) fn finish(mut self) {
         let failed = std::mem::take(&mut self.failed);
         println!(
             "{}",
@@ -645,7 +652,7 @@ impl Drop for Checks {
 }
 
 /// Starts only after three seconds without mouse movement or a held key.
-fn wait_for_idle_user() {
+pub(crate) fn wait_for_idle_user() {
     let started = Instant::now();
     let mut quiet_since = Instant::now();
     let mut last = cursor();
@@ -665,7 +672,7 @@ fn wait_for_idle_user() {
 }
 
 /// Saves what is on screen around the button when a directory is given.
-fn capture(name: &str, [left, top, width, height]: [i32; 4]) {
+pub(crate) fn capture(name: &str, [left, top, width, height]: [i32; 4]) {
     let Some(directory) = std::env::var_os("D2RHUB_FLOAT_BUTTON_SHOTS") else {
         return;
     };

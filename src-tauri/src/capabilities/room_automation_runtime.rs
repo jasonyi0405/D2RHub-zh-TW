@@ -2348,7 +2348,7 @@ fn prune_missing_accounts(
 }
 #[cfg(all(test, target_os = "windows"))]
 #[path = "room_float_button/live_tests.rs"]
-mod float_button_live_tests;
+pub(crate) mod float_button_live_tests;
 #[cfg(test)]
 mod tests {
     use super::*;

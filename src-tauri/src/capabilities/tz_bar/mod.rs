@@ -21,6 +21,8 @@ mod zones;
 #[cfg(test)]
 mod alerts_tests;
 #[cfg(all(test, target_os = "windows"))]
+mod live_tests;
+#[cfg(all(test, target_os = "windows"))]
 mod render_tests;
 #[cfg(test)]
 mod settings_tests;
