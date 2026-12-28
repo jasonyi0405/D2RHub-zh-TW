@@ -730,6 +730,7 @@ pub(super) fn installed_mods(mods_directory: &Path) -> Vec<InstalledMod> {
                     .is_none()
                     .then_some(InstalledMod {
                         nav_version: None,
+                        own_shaders: super::nav_resource::ships_shaders(&entry.path()),
                         name,
                         source_mod_name: None,
                         audio_ready: false,
@@ -751,6 +752,7 @@ pub(super) fn installed_mods(mods_directory: &Path) -> Vec<InstalledMod> {
             if mpq.is_file() || pending {
                 return Some(InstalledMod {
                     nav_version: None,
+                    own_shaders: false,
                     name,
                     source_mod_name: None,
                     audio_ready: false,
@@ -831,6 +833,10 @@ pub(super) fn installed_mods(mods_directory: &Path) -> Vec<InstalledMod> {
                     .as_ref()
                     .ok()
                     .and_then(|v| super::nav_catalog::installed(&v.feature_groups)),
+                own_shaders: !feature_groups
+                    .iter()
+                    .any(|id| super::NavMode::from_id(id).is_some())
+                    && super::nav_resource::ships_shaders(&entry.path()),
                 requires_unpack: false,
                 unpack_recovery_required: false,
                 name,

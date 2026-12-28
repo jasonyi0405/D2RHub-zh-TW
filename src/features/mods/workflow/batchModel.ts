@@ -1,6 +1,6 @@
 import type { InstalledAudioMod } from "../../../store/types";
 import { validateAudioModName } from "../../../utils/audioModName";
-import { installedNavigation, JCY_INVENTORY_FEATURE_ID, pauseOptionChanges, hasSelectedAudioModFeature, selectedAudioModFeatureAddsCapability, type AudioModFeatureSelection } from "../featureContract";
+import { installedNavigation, navigationBlocked, navigationBlockedReason, JCY_INVENTORY_FEATURE_ID, pauseOptionChanges, hasSelectedAudioModFeature, selectedAudioModFeatureAddsCapability, type AudioModFeatureSelection } from "../featureContract";
 
 export type BatchMode = "create" | "replace-source" | "augment" | "rebuild";
 export interface BatchRow {
@@ -63,6 +63,7 @@ export function batchPlan(mods: InstalledAudioMod[], selected: string[], mode: B
     let message = !mod ? (en ? "Source no longer exists" : "来源已不存在")
       : mod.source_only && mode !== "create" ? (en ? "Backups can only be used as sources" : "备份仅可用作加工来源")
       : switchingNav && (mode === "create" || mode === "replace-source") ? (en ? "Change navigation using augment or the original source" : "切换导航模式请使用增补或原始来源")
+      : mode !== "rebuild" && selection.navMode && selection.navMode !== "Off" && navigationBlocked(mod) ? navigationBlockedReason(en)
       : mod.requires_unpack ? (en ? "Unpack this MPQ first" : "请先解压 MPQ")
       : effectiveMode === "rebuild" && groups.some(id => !installedNavigation([id]) && !["hostile_auto_restart", JCY_INVENTORY_FEATURE_ID, "party_loot", "scene_shortcuts", "audio_telemetry", "in_game_room_tools", "esc_next_game", "auto_exit_on_death"].includes(id))
         ? (en ? "Unknown module cannot be rebuilt by this Hub" : "包含当前 Hub 无法重做的未知模块")

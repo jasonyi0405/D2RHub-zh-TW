@@ -1,7 +1,7 @@
 import type { AudioModSetupState } from "../../../store/types";
 import { validateAudioModName } from "../../../utils/audioModName";
 import {
-  installedNavigation, AUDIO_TELEMETRY_FEATURE_ID, IN_GAME_ROOM_TOOLS_FEATURE_ID, ESC_NEXT_GAME_FEATURE_ID, AUTO_EXIT_ON_DEATH_FEATURE_ID, JCY_INVENTORY_FEATURE_ID,
+  installedNavigation, navigationBlocked, AUDIO_TELEMETRY_FEATURE_ID, IN_GAME_ROOM_TOOLS_FEATURE_ID, ESC_NEXT_GAME_FEATURE_ID, AUTO_EXIT_ON_DEATH_FEATURE_ID, JCY_INVENTORY_FEATURE_ID,
   audioModFeatureDefaultsForPurpose, pauseOptionChanges, hasSelectedAudioModFeature, selectedAudioModFeatureAddsCapability,
 } from "../featureContract";
 import type { ModProcessingDraft, ModWorkflowOrigin } from "./types";
@@ -20,7 +20,8 @@ export function describeModDraft(draft: ModProcessingDraft, state: AudioModSetup
   const sceneAudioChanged = requestedSceneAudio !== undefined
     && requestedSceneAudio !== (selected?.scene_audio_enabled ?? true);
   const priorNav = installedNavigation(inherited);
-  const navMode = draft.features.navMode ?? priorNav;
+  const navBlocked = navigationBlocked(selected);
+  const navMode = navBlocked ? undefined : draft.features.navMode ?? priorNav;
   const switchingNav = !!priorNav && navMode !== priorNav;
   const selection = {
     navMode,
@@ -68,5 +69,5 @@ export function describeModDraft(draft: ModProcessingDraft, state: AudioModSetup
           : !hasSelectedAudioModFeature(selection) ? (en ? "Select at least one Mod feature" : "请至少选择一个 Mod 功能")
             : augment && !updating && !roomOptionsChanged && !selectedAudioModFeatureAddsCapability(selection, inherited) ? (en ? "This Mod already contains every selected feature" : "当前 Mod 已包含所选功能，请选择一个尚未安装的功能")
               : nameError || "";
-  return { selected, inherited, selection, augment, updating, roomOptionsChanged, nameError, blockedReason };
+  return { selected, inherited, selection, augment, updating, roomOptionsChanged, nameError, blockedReason, navBlocked };
 }

@@ -41,6 +41,8 @@ use validation::{
 #[derive(Debug, Clone, Serialize)]
 pub struct InstalledMod {
     pub nav_version: Option<String>,
+    /// Ships its own copy of the shaders D2RNav replaces, without a Hub navigation record.
+    pub own_shaders: bool,
     pub name: String,
     pub source_mod_name: Option<String>,
     pub audio_ready: bool,
@@ -883,6 +885,7 @@ async fn prepare_audio_mod_impl(
             output_directory,
             mod_name: &mod_name,
             source_directory: source_directory.as_deref(),
+            replaces_navigation: false,
             requested_features,
             pause_options,
             progress_ceiling: 100,
@@ -1401,6 +1404,7 @@ async fn upgrade_audio_mod_impl(
             output_directory: temporary_output.path(),
             mod_name,
             source_directory: source_directory.as_deref(),
+            replaces_navigation: prior_nav.is_some(),
             requested_features,
             pause_options,
             progress_ceiling: 85,

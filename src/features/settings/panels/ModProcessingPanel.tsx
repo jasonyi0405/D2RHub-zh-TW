@@ -362,7 +362,7 @@ export function ModProcessingPanel({ workflow }: { workflow: ModWorkflowControll
                 disabled={preparing}
                 onChange={value => actions.changeFeatures({ includePartyLoot: value })}
               />
-              <NavigationChoice en={isEnglish} language={workflow.language} available={navigation} disabled={preparing}
+              <NavigationChoice en={isEnglish} language={workflow.language} available={navigation} blocked={analysis.navBlocked} disabled={preparing}
                 mode={analysis.selection.navMode} onChange={navMode => actions.changeFeatures({ navMode })} />
               <FeatureChoice
                 title={isEnglish ? "Inventory and stash" : tw("背包与仓库")}

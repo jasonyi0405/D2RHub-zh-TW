@@ -1466,6 +1466,7 @@ mod tests {
             installed: InstalledMod {
                 source_only: false,
                 nav_version: None,
+                own_shaders: false,
                 requires_unpack: false,
                 unpack_recovery_required: false,
                 name: "Sample".to_string(),

@@ -388,6 +388,8 @@ export interface AudioModRuntimeWarning {
 
 export interface InstalledAudioMod {
   nav_version?: string | null;
+  /** Ships its own copy of the shaders D2RNav replaces, without a Hub navigation record. */
+  own_shaders?: boolean;
   name: string;
   source_mod_name?: string | null;
   audio_ready: boolean;

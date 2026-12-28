@@ -1,4 +1,5 @@
 import { normalizeUiLanguage, uiCopy } from "./locale";
+import { formatBackendMessage } from "./backendMessages";
 import { translateLegacyCopy } from "./legacy";
 
 // Fixed messages from the pinned processor and Hub download, MPQ, and install tasks.
@@ -90,6 +91,8 @@ export function formatTaskMessage(message: string, language?: string | null): st
   if (locale === "zh-CN") return message;
   const english = Object.prototype.hasOwnProperty.call(TASK_COPY, message) ? TASK_COPY[message] : undefined;
   if (english) return uiCopy(message, english, locale);
+  const backend = formatBackendMessage(message, locale);
+  if (backend !== null) return backend;
   const audio = /^正在加工声纹资源（(\d+)\/(\d+)）…$/.exec(message);
   if (audio) return uiCopy("正在加工声纹资源（{done}/{total}）…", "Processing audio resources ({done}/{total})…", locale, { done: audio[1], total: audio[2] });
   const download = /^正在从 (GitHub|Gitee) 下载(?:：(\d+) \/ (\d+) MB)?$/.exec(message);

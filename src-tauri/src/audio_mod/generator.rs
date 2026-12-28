@@ -55,6 +55,8 @@ pub(super) struct GeneratorInvocation<'a> {
     pub(super) output_directory: &'a Path,
     pub(super) mod_name: &'a str,
     pub(super) source_directory: Option<&'a Path>,
+    /// The Mod being rebuilt already carried navigation from this Hub.
+    pub(super) replaces_navigation: bool,
     pub(super) requested_features: RequestedFeatureGroups,
     pub(super) pause_options: PauseOptions,
     pub(super) progress_ceiling: u8,
@@ -97,6 +99,7 @@ pub(super) async fn run_audio_mod_generator(
         output_directory,
         mod_name,
         source_directory,
+        replaces_navigation,
         requested_features,
         pause_options,
         progress_ceiling,
@@ -111,7 +114,7 @@ pub(super) async fn run_audio_mod_generator(
     let options = audio_options.unwrap_or(&default_options);
     let mut generator_features = requested_features;
     if let Some(mode) = requested_features.nav_mode {
-        let needs_package = super::nav_resource::needed(source_directory, mode)?;
+        let needs_package = super::nav_resource::needed(source_directory, mode, replaces_navigation)?;
         if !needs_package {
             // An additive build copies the installed navigation resources.
             generator_features.nav_mode = None;

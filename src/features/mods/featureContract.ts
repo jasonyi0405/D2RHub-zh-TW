@@ -26,6 +26,14 @@ const navigationLabels: Record<NavMode, readonly [string, string]> = {
 export function navigationModeLabel(mode: NavMode, en: boolean, language?: string | null) {
   return uiCopy(navigationLabels[mode][0], navigationLabels[mode][1], en ? "en-US" : language);
 }
+/** D2RNav would overwrite shaders that belong to this Mod. */
+export function navigationBlocked(mod?: Pick<InstalledAudioMod, "own_shaders" | "feature_groups"> | null) {
+  return !!mod?.own_shaders && !installedNavigation(mod.feature_groups);
+}
+export function navigationBlockedReason(en: boolean, language?: string | null) {
+  return uiCopy("这个 Mod 自带修改过的着色器，加入 D2RNav 会盖掉它，所以不能使用",
+    "This Mod ships its own modified shaders. Adding D2RNav would overwrite them, so it is not available", en ? "en-US" : language);
+}
 export function installedNavigation(groups: readonly string[]) {
   return navigationModes.find(mode => groups.includes("d2rnav_" + mode.toLowerCase()));
 }
