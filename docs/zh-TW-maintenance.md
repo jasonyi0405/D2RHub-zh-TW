@@ -1,8 +1,8 @@
 # D2RHub 最新版整合與完整繁中化維護
 
-文件更新日期為 2026-12-24。下次開新工作可直接使用[完整整合提示詞](zh-TW-task-prompt.md)，包含全案盤點、動態加工訊息、TZ 原生逐項驗收及六組方案要求。執行時重新查詢官方最新正式版並固定完整 SHA。
+文件更新日期為 2026-12-28。下次開新工作可直接使用[完整整合提示詞](zh-TW-task-prompt.md)，包含全案盤點、動態加工訊息、TZ 原生逐項驗收及六組方案要求。執行時重新查詢官方最新正式版並固定完整 SHA。
 
-本機維護原碼在 `D:\D2rHub-main` 的 `codex/zh-tw-0.9.125-r11` 分支。本輪整合為 **0.9.125／zh-TW-r17**（r16 加上跟房密碼每次重新輸入、追蹤器新功能與圓角視窗），保留簡中、英文及既有設定格式。
+目前的版本以作者的 **1.0.5** 為底，修訂標示見 `src/localization/buildInfo.json` 的 `revision`。Hub 與加工器各是一個 git 儲存庫，客製內容都在分支 `zh-TW`，兩邊放在同一層資料夾，名稱是 `hub` 和 `processor`。r17 以前的 0.9.125 版留在 `D:\D2rHub-main` 與舊的封存裡，不再修改。
 
 ## 下次使用的提示詞
 
@@ -221,39 +221,34 @@ r3 依使用者圖片補上外觀整區、主題說明、帳號頁籤／遊戲�
 
 r3 隔離安裝、24 個資源、兩次原生啟動及解除安裝通過；兩次啟動都保留 6 套常用方案與 6 組快捷鍵。原生主頁文字有「視窗配置」，但擷取重試仍逾時，鍵盤未取得可確認進展，設定頁／加工進度的完整互動與字型／裁切仍未驗。測試已停止並解除安裝，資料／紀錄保留。詳細對照、SHA 與 source manifest 在本次封存 delivery/驗證與交付報告.md。
 
+## 合併作者的新版
+
+1. 兩個儲存庫都先確認 `git status` 是乾淨的，再各自抓作者的新標籤：`git fetch upstream --tags`。遠端 `upstream` 只用來抓取，不推送。
+2. 加工器先做。要用哪個 commit 看作者 Hub 新版的 `.github/workflows/` 裡指定的加工器版本。在 `zh-TW` 分支上合併那個 commit，解完衝突跑加工器測試。
+3. Hub 在 `zh-TW` 分支上合併作者的新標籤。衝突以作者的新結構為底，再把這個版本的功能放回去。不要整份檔案蓋掉。
+4. 有新元件時執行 `node scripts/zh-tw/localize-modules.mjs`，再執行 `npm run sync:zh-tw`。標了 `data-i18n-skip` 的元素不會自動轉繁中，要用 `useUiCopy`、`useChineseUiCopy` 或 `uiCopy`。
+5. 後端會顯示在畫面上的新訊息，把簡中與英文加進 `src/localization/backendMessages.ts`；測試會檢查三種語言，並確認後端還有那句話。
+6. 更新 `src/localization/buildInfo.json`：作者的版本與 commit、加工器的 commit、`processorCustomTree`（在加工器資料夾執行 `git rev-parse HEAD^{tree}`）和新的 `revision`。
+7. 兩邊都提交、測試通過後再建置，並在建置安裝檔用的那個 commit 加標籤。
+
+客製加工器以前靠 `customize-processor.py` 和修補檔套到作者原碼上，1.0.5 起改成加工器自己的 `zh-TW` 分支，合併時由 git 處理，不再有這兩個檔案。
+
 ## 再次建置
 
-先核對當次上游文件與 CI 要求。r3 的歷史入口需要 Windows x64、Node.js 20 以上、Rust MSVC stable（rustfmt、Clippy）、Visual Studio C++ 與 Windows SDK、Python 3.10 以上及 WebView2；當時使用 Node.js 26.13.0、npm 11.20.0、Python 3.12 與 Rust 1.98.0。下次先檢查實際工具版本與路徑，再決定必要調整。
-
-1. 在獨立本機分支保留使用者修改，重新查詢官方最新正式 tag，固定完整 SHA；先讀新版 CI、README、建置與資源規範。
-2. 使用 Git rebase／cherry-pick 移植本機修訂，逐一解決結構差異。不可把舊版整份檔案覆蓋到新版。`localize-modules.mjs` 是 AST 輔助工具，識別已接線的入口後不重複插入；找不到指定元件或文案結構時明確失敗。
-3. 加工器使用新版 CI 指定提交。`customize-processor.py` 對本次 SHA 以完整函式錨點套用 Esc r5 修訂，重跑不重複；基準變更會拒絕套用，需先人工核對控制器、Hub 成品驗證及測試再調整腳本。
-4. 更新 `buildInfo.json`、正式維護說明、必要版本檔及目錄，完成測試後只提交相關檔案到本機分支，不推送。
-5. 先依下段「建置入口的環境前置核對」處理歷史設定，再執行以下入口。使用已核對的 Python 執行檔及新的封存任務目錄；不得重用舊日誌與安裝包冒充新建置。
+需要 Windows x64、Node.js 22 以上、Rust MSVC stable（含 rustfmt、Clippy）、Visual Studio C++ 與 Windows SDK、Python 3.10 以上（裝好 `scripts/publisher-requirements.txt`）和 WebView2。
 
 ```powershell
-Set-Location -LiteralPath 'D:\D2rHub-main'
-$d2rPythonExe = (& py -3.13 -c 'import sys; print(sys.executable)').Trim()
-$d2rArchive = Join-Path 'E:\ClaudeTemp\ProjectArchives' ((Get-Date -Format 'yyyyMMdd') + '_D2RHub_繁中整合\' + (Get-Date -Format 'HHmmss'))
-powershell -NoProfile -ExecutionPolicy Bypass -File 'D:\D2rHub-main\scripts\zh-tw\build.ps1' -PythonExe $d2rPythonExe -ArchiveRoot $d2rArchive
-if ($LASTEXITCODE -ne 0) { throw 'D2RHub 建置失敗，請保留並檢查本輪封存日誌。' }
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\zh-tw\build.ps1 -ArchiveRoot E:\ClaudeTemp\ProjectArchives\<日期>_D2RHub_<任務>\build
 ```
 
-### 建置入口的環境前置核對
+- `-ArchiveRoot` 必填，要在專案外面，日誌、`build-manifest.json` 和安裝檔都放在裡面。
+- `-ProcessorRepo` 預設是旁邊的 `processor` 資料夾。`-PythonExe` 指定 Python。`-SkipTests` 只在同一個 commit 已經完整測過時使用。
+- 建置直接在原本的資料夾進行，沿用編好的 `target`。兩個儲存庫都要是乾淨的，加工器的內容也要和 `buildInfo.json` 記的一樣，不符合會直接停止。
+- 只編 NSIS 安裝檔，不連到作者的發布流程，也不簽章。
+- Node.js 22 以上跑測試時會關閉 Node 的實驗性 Web Storage，改用 jsdom 的。
+- 中文路徑下執行 Rust 測試時，由 `ascii-test-runner.ps1` 把測試的工作目錄換成英文路徑，測試內容不變。
 
-依目前共用規則，Codex 使用 `C:\Users\Administrator\.codex` 實體目錄；TEMP／TMP／TMPDIR 繼承 Windows 環境，不設定其他 CODEX_HOME／CODEX_SQLITE_HOME，不使用舊版 InitializeChat 或 junction 轉址。施工備份、快照與驗證紀錄仍放 `E:\CodexTemp\ProjectArchives`，與系統暫存分開管理。
-
-`scripts/zh-tw/build.ps1` 已移除 r3 的 TEMP／TMP 覆寫，繼承 Windows 環境。若實測遇特殊測試限制，保存原始失敗，限縮至必要子程序或測試工作目錄並還原。
-
-入口從包含全部修改的本機 Git commit 建立乾淨快照，依序執行 npm ci、build、check、加工器格式／Clippy／測試／Release、Hub 格式／Clippy／測試，最後執行 `npm run build:nsis`。不呼叫線上發布流程。`-ProcessorRepo` 可指定已固定的加工器來源；`-ArchiveRoot` 可指定新的 `E:\CodexTemp\ProjectArchives` 子目錄。`-CargoTargetDir`、`-ProcessorCargoTargetDir` 可指定封存內的對應 Rust 快取，但必須等前一輪建置結束；不可搬入帶舊絕對路徑的 build-script 輸出。來源快照與檢查日誌仍為新建，NSIS 時間與摘要重新核對。加工器會先格式化，再核對預期 Git tree，避免未記錄來源混入。
-
-加工器上游的 CASC 測試將 ASCII 別名測試目錄放在目前工作目錄內，直接從中文封存路徑執行會自行排除該路徑；`ascii-test-runner.ps1` 因此只調整測試執行目錄，未刪除或放寬測試。Node.js 22 以上的測試程序停用 Node 的實驗性 Web Storage，全程使用上游 jsdom 的瀏覽器儲存環境。
-
-建置入口支援 Windows PowerShell 5.1 與 PowerShell 7，依原生命令的實際結束碼判斷成功，完整保留標準輸出與錯誤輸出；不把 Cargo 的正常進度訊息當成失敗。Cargo runner 設定使用 UTF-8 無 BOM 保留中文路徑，非零結束碼仍立即中止。r3 當時的 Rust 測試使用 Win32 verbatim TEMP，未改動產品 durable_fs 或降低 reparse point 保護；這不是後續任務須固定沿用的環境配置。r3 的格式／嚴格 Clippy 通過，完整循序測試為 **762 通過、0 失敗、21 忽略**；證據在 r3 封存的 `verification-final-native.json`、`native-summary-final.json` 與 `logs/cargo-test-serial-final.log`，該輪 `allNativeChecksPassed=true`。r2 曾有長路徑及未修改本機 TCP 的 Winsock 10054 失敗，獨立探針與原始日誌仍保留於 r2 封存；r3 通過不代表已修復該間歇環境現象。後續若再失敗，保留並診斷，不可用單例重試冒充整套通過。原生建置前須先產生離線資源，避免缺少 docs/zh-tw-offline.js。
-
-建置產物在任務的 `delivery` 內，附 SHA-256、位元組大小、簽章狀態與來源 manifest。編譯／離線測試不代表實際登入、遊戲辨識、跟房或 Esc 退場驗收。
-
-UI 工具與操作規則在每次執行時重新核對；r3 擷取逾時不表示下次仍不可用。依當次技能做有界恢復，有可確認狀態才操作；限制無法排除時，逐項記錄未驗及原因，保留可交付成果與後續驗收清單。
+編譯與離線測試不代表實際登入、遊戲內辨識、跟房或 Esc 退房已經驗收，要在有遊戲的電腦上另外確認。
 
 ## 文件更新封存
 
