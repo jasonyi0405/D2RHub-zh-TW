@@ -94,9 +94,9 @@ export function SettingsCenter({ open, onClose, onReconfigure, onInitializeAccou
     readCommitted: () => useGlobalConfig.getState().config,
     persistPatch: patchConfig,
   });
-  const { accounts, loadAccounts, renameAccount } = useAccounts();
+  const { accounts, loadAccounts, renameAccount, reorderAccounts } = useAccounts();
   const initializedTrackingAccounts = accounts.filter((account) => account.initialized);
-  const shortcutAccounts = sortAccountsByCardOrder(accounts);
+  const sortedAccounts = sortAccountsByCardOrder(accounts);
   const trackingTarget = validateTrackingTarget(config?.rune_audio_target_account ?? "", accounts);
   const trackingTargetId = trackingTarget.valid ? trackingTarget.account.id : "";
   const installedModules = normalizeInstalledOptionalModules(config?.installed_optional_modules);
@@ -223,13 +223,13 @@ export function SettingsCenter({ open, onClose, onReconfigure, onInitializeAccou
     const opening = !accountPickerOpened.current;
     accountPickerOpened.current = true;
     if (!opening && !initialAccountId) return;
-    const activeAccounts = accounts.filter(a => a.initialized);
+    const activeAccounts = sortedAccounts.filter(a => a.initialized);
     if (initialAccountId) {
       setSelectedAccountId(initialAccountId);
     } else if (activeAccounts.length > 0) {
       setSelectedAccountId(activeAccounts[0].id);
-    } else if (accounts.length > 0) {
-      setSelectedAccountId(accounts[0].id);
+    } else if (sortedAccounts.length > 0) {
+      setSelectedAccountId(sortedAccounts[0].id);
     }
   }, [open, initialAccountId]);
 
@@ -550,7 +550,8 @@ export function SettingsCenter({ open, onClose, onReconfigure, onInitializeAccou
 
             {activeTab === "accounts" && (
               <AccountsPanel
-                accounts={accounts}
+                accounts={sortedAccounts}
+                onReorder={reorderAccounts}
                 selectedAccountId={selectedAccountId}
                 selectedAccount={selectedAccount}
                 setSelectedAccountId={handleSelectedAccountChange}
@@ -571,6 +572,7 @@ export function SettingsCenter({ open, onClose, onReconfigure, onInitializeAccou
                 setAccountWinYDraft={setAccountWinYDraft}
                 gameSettings={gameSettings}
                 gameSettingsLoading={gameSettingsLoading}
+                gameSettingsSaving={gameSettingsSaving}
                 gameSettingsLoadError={gameSettingsLoadError}
                 updateGameSetting={updateGameSetting}
                 loadGameSettings={loadGameSettings}
@@ -696,7 +698,7 @@ export function SettingsCenter({ open, onClose, onReconfigure, onInitializeAccou
             {activeTab === "shortcuts" && config && (
               <ShortcutsPanel
                 config={config}
-                accounts={shortcutAccounts}
+                accounts={sortedAccounts}
                 errors={shortcutErrors}
                 checkingTarget={checkingShortcut}
                 recordingPosition={recordingPos}

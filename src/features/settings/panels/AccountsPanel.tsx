@@ -1,5 +1,7 @@
 import { useChineseUiCopy } from "../../../localization/useUiCopy";
-import { useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { DndContext } from "@dnd-kit/core";
+import { rectSortingStrategy, SortableContext } from "@dnd-kit/sortable";
 import { Button } from "../../../components/ui/Button";
 import { Modal } from "../../../components/ui/Modal";
 import { taiwanCopy, toTaiwan, uiCopy } from "../../../localization/locale";
@@ -17,8 +19,10 @@ import {
 } from "../gameSettings/fields";
 import type { AccountMeta } from "../../../store/types";
 import { useGlobalConfig } from "../../../store/globalConfig";
+import { useAccountSorting } from "../../../hooks/useAccountSorting";
 import { useSelectionMotion } from "../../../hooks/useSelectionMotion";
 import { FRAMERATE_CAP_KEY, readFramerateCap } from "../../../utils/gameSettings";
+import { accountSortAccessibility, SortableAccountOption } from "./SortableAccountOption";
 import "./corePanels.css";
 
 export type GameSettingsTab =
@@ -30,7 +34,9 @@ export type GameSettingsTab =
   | "game_automap";
 
 interface AccountsPanelProps {
+  /** In card order, the same as the dashboard. */
   accounts: AccountMeta[];
+  onReorder: (accountIds: string[]) => void | Promise<void>;
   selectedAccountId: string;
   selectedAccount?: AccountMeta;
   setSelectedAccountId: (accountId: string) => void;
@@ -51,6 +57,7 @@ interface AccountsPanelProps {
   setAccountWinYDraft: Dispatch<SetStateAction<number | null>>;
   gameSettings: SettingsMap;
   gameSettingsLoading: boolean;
+  gameSettingsSaving?: boolean;
   gameSettingsLoadError: string | null;
   updateGameSetting: (key: string, value: unknown) => void;
   loadGameSettings: (accountId: string) => Promise<void>;
@@ -106,6 +113,7 @@ function describeGameSettingsLoadError(error: string, language?: string | null):
 
 export function AccountsPanel({
   accounts,
+  onReorder,
   selectedAccountId,
   selectedAccount,
   setSelectedAccountId,
@@ -126,6 +134,7 @@ export function AccountsPanel({
   setAccountWinYDraft,
   gameSettings,
   gameSettingsLoading,
+  gameSettingsSaving = false,
   gameSettingsLoadError,
   updateGameSetting,
   loadGameSettings,
@@ -164,6 +173,19 @@ export function AccountsPanel({
     }
   }, [selectedAccountId, accounts.length]);
 
+  // Reordering locks every account, so wait for the operations that hold one.
+  const sortingDisabled = snapshotBusy || gameSettingsLoading || gameSettingsSaving;
+  const { orderedAccounts, sorting, dragContext } = useAccountSorting(accounts, onReorder);
+  useEffect(() => {
+    if (!sorting) return;
+    // Esc cancels the drag (handled on the document), not the dialog around it (on the window).
+    const keepDialogOpen = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      document.addEventListener("keydown", current => { if (current === event) current.stopPropagation(); }, { once: true });
+    };
+    window.addEventListener("keydown", keepDialogOpen, true);
+    return () => window.removeEventListener("keydown", keepDialogOpen, true);
+  }, [sorting]);
   const gameSubTabs = GAME_SETTINGS_TABS;
   const gameSettingsError = gameSettingsLoadError
     ? describeGameSettingsLoadError(gameSettingsLoadError, language)
@@ -175,15 +197,14 @@ export function AccountsPanel({
   ) : (
     <div className="grid grid-cols-[230px_minmax(0,1fr)] max-[880px]:grid-cols-1 gap-4">
       <div ref={accountStrip} className="account-settings-strip space-y-2 max-[880px]:flex max-[880px]:gap-2 max-[880px]:space-y-0 max-[880px]:overflow-x-auto">
-        {accounts.map(a => {
+        <DndContext {...dragContext(orderedAccounts, sortingDisabled)} accessibility={accountSortAccessibility(orderedAccounts, language)}>
+        <SortableContext items={orderedAccounts.map(account => account.id)} strategy={rectSortingStrategy}>
+        {orderedAccounts.map(a => {
           const active = a.id === selectedAccountId;
           const overrideEnabled = !!a.has_customized_settings;
           return (
-            <div
-              key={a.id}
-              className="account-option w-full text-left"
-              data-selected={active ? "true" : "false"}
-            >
+            <SortableAccountOption key={a.id} id={a.id} name={a.display_name || a.id}
+              language={language} selected={active} disabled={sortingDisabled}>
               <button
                 type="button"
                 aria-label={`${copy.select} ${a.display_name || a.id}`}
@@ -212,9 +233,11 @@ export function AccountsPanel({
                 <span className={overrideEnabled ? "check-box checked" : "check-box"} />
                 <span>{copy.override}</span>
               </label>
-            </div>
+            </SortableAccountOption>
           );
         })}
+        </SortableContext>
+        </DndContext>
       </div>
 
       {selectedAccountId && selectedAccount && (

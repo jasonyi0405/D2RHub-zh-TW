@@ -58,6 +58,18 @@
 .maintenance-settings-panel .maintenance-utilities .maintenance-action-row {
   grid-template-columns: minmax(0, 1fr); align-content: space-between; align-items: start; gap: 12px; padding-block: 14px 2px;
 }
+.accounts-settings-panel .account-option:not([data-sortable-disabled]),
+.accounts-settings-panel .account-option:not([data-sortable-disabled]) > button { cursor: grab; }
+.accounts-settings-panel .account-option-custom { cursor: pointer; }
+.accounts-settings-panel .account-option:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:root[data-theme] .settings-workspace .account-option[data-dragging] {
+  z-index: 10;
+  background: var(--surface-card);
+  border-color: var(--border-focus);
+  box-shadow: var(--shadow-elevated);
+}
+.accounts-settings-panel .account-option[data-dragging],
+.accounts-settings-panel .account-option[data-dragging] > button { cursor: grabbing; }
 .maintenance-utilities button { justify-self: start; }
 .maintenance-utilities p { margin-top: 5px; }
 

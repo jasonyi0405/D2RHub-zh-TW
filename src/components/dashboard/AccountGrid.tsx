@@ -8,23 +8,9 @@ import { useAccounts } from "../../store/accounts";
 import { useGlobalConfig } from "../../store/globalConfig";
 import type { AccountMeta, AccountRosterView } from "../../store/types";
 import { showToast } from "../ui/Toast";
-import {
-  closestCenter,
-  DndContext,
-  type DragEndEvent,
-  KeyboardSensor,
-  MouseSensor,
-  TouchSensor,
-  useSensor,
-  useSensors,
-} from "@dnd-kit/core";
-import {
-  arrayMove,
-  rectSortingStrategy,
-  sortableKeyboardCoordinates,
-  SortableContext,
-  verticalListSortingStrategy,
-} from "@dnd-kit/sortable";
+import { DndContext } from "@dnd-kit/core";
+import { rectSortingStrategy, SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { useAccountSorting } from "../../hooks/useAccountSorting";
 
 const LEGACY_ROSTER_VIEW_KEY = "hub-account-view";
 
@@ -61,12 +47,7 @@ export function AccountGrid({ accounts, children, issue, isSelectionMode, onReor
   const filters = useSelectionMotion<HTMLDivElement>(filter);
   const views = useSelectionMotion<HTMLDivElement>(view);
   const grid = useRef<HTMLDivElement>(null);
-  const [sorting, setSorting] = useState(false);
-  const [pendingOrder, setPendingOrder] = useState<string[]>();
-  const reorderQueue = useRef(Promise.resolve());
-  const orderRanks = new Map(pendingOrder?.map((id, index) => [id, index]));
-  const orderedAccounts = pendingOrder ? [...accounts].sort((a, b) =>
-    (orderRanks.get(a.id) ?? orderRanks.size) - (orderRanks.get(b.id) ?? orderRanks.size)) : accounts;
+  const { orderedAccounts, sorting, dragContext } = useAccountSorting(accounts, onReorder);
   const attention = orderedAccounts.filter(account => matchesAccountFilter(account, "attention", issue));
   const visible = filter === "all" ? orderedAccounts : filter === "attention" ? attention
     : orderedAccounts.filter(account => matchesAccountFilter(account, filter, issue));
@@ -98,27 +79,6 @@ export function AccountGrid({ accounts, children, issue, isSelectionMode, onReor
       if (latestViewChange.current === change) setPendingView(undefined);
     }
   };
-  const sensors = useSensors(
-    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 8 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  );
-
-  const handleDragEnd = ({ active, over }: DragEndEvent) => {
-    setSorting(false);
-    if (isSelectionMode || !over || active.id === over.id) return;
-    const oldIndex = visible.findIndex(account => account.id === active.id);
-    const newIndex = visible.findIndex(account => account.id === over.id);
-    if (oldIndex < 0 || newIndex < 0) return;
-    const reordered = arrayMove(visible, oldIndex, newIndex);
-    const visibleIds = new Set(visible.map(account => account.id));
-    let next = 0;
-    const nextOrder = orderedAccounts.map(account => visibleIds.has(account.id) ? reordered[next++].id : account.id);
-    setPendingOrder(nextOrder);
-    const settle = () => setPendingOrder(current => current === nextOrder ? undefined : current);
-    reorderQueue.current = reorderQueue.current.then(() => onReorder(nextOrder)).then(settle, settle);
-  };
-
   return (
     <div className="dashboard-accounts flex-1 overflow-auto px-5 pb-5">
       <header className="account-grid-heading">
@@ -136,8 +96,7 @@ export function AccountGrid({ accounts, children, issue, isSelectionMode, onReor
         {(en ? ["Account", "Region", "Active Mod", "Status", "Actions"] : ["账号名称", "区服", "当前 Mod", "状态", "操作"]).map(label => <span key={label}>{label}</span>)}
       </div>}
       {!visible.length && <p className="roster-empty" role="status">{en ? "No accounts match this filter." : tw("当前筛选下没有账号。")}</p>}
-      <DndContext sensors={sensors} collisionDetection={closestCenter}
-        onDragStart={() => setSorting(true)} onDragEnd={handleDragEnd} onDragCancel={() => setSorting(false)}>
+      <DndContext {...dragContext(visible, isSelectionMode)}>
         <SortableContext items={visible.map(account => account.id)} strategy={view === "list" ? verticalListSortingStrategy : rectSortingStrategy}>
           <div ref={grid} data-view={view} className={`spatial-grid ${isSelectionMode ? "scheme-spatial-grid" : ""}`}>
             {visible.map(children)}
