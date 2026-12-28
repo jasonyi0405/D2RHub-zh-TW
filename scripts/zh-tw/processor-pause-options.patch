@@ -1,0 +1,798 @@
+diff --git a/README.md b/README.md
+index 061f755..7ebe29c 100644
+--- a/README.md
++++ b/README.md
+@@ -2,6 +2,8 @@
+ 
+ 基準加工器 1.4.0-beta.31；本版獨立雙擊 Esc 模組為 r5。局內 0.5 秒內雙擊 Esc 僅離開目前遊戲、返回大廳，不載入角色或自動建立下一局。敵對處理也只離局。單擊、逾時返回與其他房間工具保持原有流程。舊 Mod 請重新加工並重啟遊戲。以下保留上游歷史說明。
+ 
++加工選項：`--esc-action next-game` 讓雙擊 Esc 離開後直接開始下一局地獄（敵對處理一律只回大廳）；`--keep-source-pause` 讓房間工具與雙擊 Esc 保留來源 Mod 的暫停選單按鈕與外觀，原檔存於成品 `.mpq` 內的 `d2rhub-pause-original`。兩者預設關閉，行為與前一版相同。
++
+ # 1.4.0-beta.28
+ 
+ 声纹配方 r10 修复崔凡克神殿环境音覆盖区域声纹的问题，并兼容空白轻量预设。
+diff --git a/src/generator.rs b/src/generator.rs
+index d3ee184..3c3419d 100644
+--- a/src/generator.rs
++++ b/src/generator.rs
+@@ -53,6 +53,18 @@ const PAUSE_LAYOUTS: [&str; 2] = [
+     "data/global/ui/layouts/pauselayouthd.json",
+     "data/global/ui/layouts/pauselayoutgardenhd.json",
+ ];
++/// Untouched pause menus of the source Mod, kept so a processed Mod can be augmented again.
++const PAUSE_ORIGINAL_DIRECTORY: &str = "d2rhub-pause-original";
++/// YTE hints describing its own Esc/Enter bindings, which no longer apply once Esc returns to game.
++const STALE_PAUSE_HINTS: [&str; 3] = [
++    "@yteescexitgametips01",
++    "@yteescexitgametips02",
++    "@yteescexitgametips03",
++];
++const ESC_EXIT_LOBBY_FINGERPRINT: &str =
++    "esc-exit-lobby-v5;window_ms=500;pause_timeout=1;hud_cleanup=0";
++const ESC_NEW_GAME_FINGERPRINT: &str =
++    "esc-next-game-v5;window_ms=500;pause_timeout=1;hud_cleanup=0";
+ const ROOM_TOOLBAR_PANEL: &str = "D2RHubRoomToolbar";
+ const ROOM_FORM_FOCUS_SINK: &str = "D2RHubRoomFormFocusSink";
+ const KEYBOARD_GATEWAY_HUB: &str = "D2RHubKeyboardGatewayHub";
+@@ -131,9 +143,17 @@ pub struct BuildAudioModRequest {
+     /// opt-in because it changes gameplay flow and cannot prevent a death that already occurred.
+     #[serde(default)]
+     pub include_auto_exit_on_death: bool,
+-    /// Independently opt into double-Esc next Hell game.
++    /// Keep the source Mod's pause menu instead of rebuilding both pause layouts from the native
++    /// game when the room tools or the double-Esc module are installed.
++    #[serde(default)]
++    pub keep_source_pause: bool,
++    /// Independently opt into the double-Esc module.
+     #[serde(default)]
+     pub include_esc_next_game: bool,
++    /// Double Esc starts the next Hell game instead of returning to the lobby. `None` keeps the
++    /// action already installed in the source Mod. Hostile handling always returns to the lobby.
++    #[serde(default)]
++    pub esc_starts_next_game: Option<bool>,
+     #[serde(default)]
+     pub include_scene_shortcuts: bool,
+     #[serde(default)]
+@@ -1579,23 +1599,102 @@ fn wrap_pause_actions(
+     Ok(())
+ }
+ 
++/// Read the source Mod's own pause menu, or `None` when it does not override this layout.
++/// The untouched file is stored beside the generated assets before anything is rewritten.
++fn read_source_pause_layout(
++    mpq_directory: &Path,
++    relative_path: &str,
++) -> Result<Option<serde_json::Value>, String> {
++    let installed = mpq_directory.join(relative_path);
++    let file_name = installed
++        .file_name()
++        .ok_or_else(|| format!("{relative_path} 缺少文件名"))?;
++    let original = mpq_directory.join(PAUSE_ORIGINAL_DIRECTORY).join(file_name);
++    // Remember "no source override" too; after processing, the installed file is always ours.
++    let native = original.with_extension("native");
++    if native.is_file() {
++        return Ok(None);
++    }
++    let text = if original.is_file() {
++        read_utf8(&original)?
++    } else if installed.is_file() {
++        let text = read_utf8(&installed)?;
++        if text.contains("D2RHub") {
++            return Err(format!(
++                "{relative_path} 已被旧加工替换，无法还原原 Mod 的暂停菜单；请从未经加工的原始 Mod 重新加工"
++            ));
++        }
++        write_file(&original, &text)?;
++        text
++    } else {
++        write_file(&native, b"")?;
++        return Ok(None);
++    };
++    let mut document =
++        parse_json_value(&text).map_err(|error| format!("解析 {relative_path} 失败: {error}"))?;
++    if document.get("type").and_then(serde_json::Value::as_str) != Some("PausePanel") {
++        return Err(format!("原 Mod 的 {relative_path} 不是暂停菜单，无法保留"));
++    }
++    remove_unsafe_pause_widgets(&mut document);
++    Ok(Some(document))
++}
++
++/// Timers in a source menu fire whenever Escape opens it, including while D2RHub navigates to the
++/// room forms, so they cannot stay. Buttons and all other widgets are preserved.
++fn remove_unsafe_pause_widgets(node: &mut serde_json::Value) {
++    let Some(children) = node
++        .get_mut("children")
++        .and_then(serde_json::Value::as_array_mut)
++    else {
++        return;
++    };
++    children.retain(|child| {
++        child.get("type").and_then(serde_json::Value::as_str) != Some("TimerWidget")
++            && !child
++                .pointer("/fields/text")
++                .and_then(serde_json::Value::as_str)
++                .is_some_and(|text| STALE_PAUSE_HINTS.contains(&text))
++    });
++    for child in children {
++        remove_unsafe_pause_widgets(child);
++    }
++}
++
+ fn rebuild_pause_keyboard_gateway(
+     mpq_directory: &Path,
+     storage: &crate::game_storage::Storage,
+     relative_path: &str,
++    keep_source: bool,
++) -> Result<(), String> {
++    // By default a source layout is not trusted: it can run arbitrary panel
++    // messages as soon as Escape opens it. Rebuild from this installation's
++    // native data so source widgets, timers and message chains never enter the
++    // generated pause layout. Keeping the source menu is an explicit opt-in.
++    let source = if keep_source {
++        read_source_pause_layout(mpq_directory, relative_path)?
++    } else {
++        None
++    };
++    let document = match source {
++        Some(document) => document,
++        None => read_casc_json_asset(storage, relative_path)
++            .map_err(|error| format!("从游戏原版重建暂停布局失败：{error}"))?,
++    };
++    install_pause_keyboard_gateway(mpq_directory, document, relative_path)
++}
++
++fn install_pause_keyboard_gateway(
++    mpq_directory: &Path,
++    mut document: serde_json::Value,
++    relative_path: &str,
+ ) -> Result<(), String> {
+-    // A source layout can run arbitrary panel messages as soon as Escape opens
+-    // it. Rebuild from this installation's native data so source widgets, timers
+-    // and message chains never enter the generated pause layout.
+-    let mut document = read_casc_json_asset(storage, relative_path)
+-        .map_err(|error| format!("从游戏原版重建暂停布局失败：{error}"))?;
+     if find_layout_node(&document, "ReturnToGame")
+         .and_then(|node| node.get("type"))
+         .and_then(serde_json::Value::as_str)
+         != Some("ButtonWidget")
+     {
+         return Err(format!(
+-            "游戏原版 {relative_path} 缺少返回游戏按钮 ReturnToGame，无法接管 Esc"
++            "{relative_path} 缺少返回游戏按钮 ReturnToGame，无法接管 Esc"
+         ));
+     }
+ 
+@@ -2275,11 +2374,16 @@ fn esc_exit_to_lobby_layout() -> serde_json::Value {
+     })
+ }
+ 
+-fn esc_next_game_feature_group() -> ModFeatureGroup {
++fn esc_next_game_feature_group(starts_next_game: bool) -> ModFeatureGroup {
+     ModFeatureGroup {
+         id: ESC_NEXT_GAME_FEATURE_ID.to_string(),
+         recipe_version: 5,
+-        fingerprint: "esc-exit-lobby-v5;window_ms=500;pause_timeout=1;hud_cleanup=0".to_string(),
++        fingerprint: if starts_next_game {
++            ESC_NEW_GAME_FINGERPRINT
++        } else {
++            ESC_EXIT_LOBBY_FINGERPRINT
++        }
++        .to_string(),
+         reused_from_source: false,
+     }
+ }
+@@ -2288,9 +2392,16 @@ fn install_esc_next_game(
+     mpq_directory: &Path,
+     storage: Option<&crate::game_storage::Storage>,
+     room_tools_available: bool,
++    keep_source_pause: bool,
++    starts_next_game: bool,
+ ) -> Result<(), String> {
++    let arm = if starts_next_game {
++        quick_recreate_esc_arm_layout()
++    } else {
++        esc_exit_arm_layout()
++    };
+     for (panel, document) in [
+-        (QUICK_RECREATE_ESC_ARM_PANEL, esc_exit_arm_layout()),
++        (QUICK_RECREATE_ESC_ARM_PANEL, arm),
+         (QUICK_RECREATE_ARM_PANEL, quick_recreate_arm_layout()),
+         (QUICK_RECREATE_PANEL, quick_recreate_layout()),
+         ("D2RHubEscExitToLobby", esc_exit_to_lobby_layout()),
+@@ -2318,7 +2429,14 @@ fn install_esc_next_game(
+     write_json_layout(mpq_directory, HUD_WARNINGS_LAYOUT, &hud)?;
+     for relative_path in PAUSE_LAYOUTS {
+         // Preserve the room module's navigation; standalone mode starts from native pause.
+-        let mut document = if room_tools_available {
++        let source = if keep_source_pause && !room_tools_available {
++            read_source_pause_layout(mpq_directory, relative_path)?
++        } else {
++            None
++        };
++        let mut document = if let Some(source) = source {
++            source
++        } else if room_tools_available {
+             read_local_or_casc_json(mpq_directory, storage, relative_path)?
+         } else {
+             read_casc_json_asset(
+@@ -2402,6 +2520,7 @@ fn configure_standalone_pause_escape(node: &mut serde_json::Value) {
+ fn install_in_game_room_tools(
+     mpq_directory: &Path,
+     storage: Option<&crate::game_storage::Storage>,
++    keep_source_pause: bool,
+     compatibility: &mut Vec<AudioModCompatibility>,
+ ) -> Result<bool, String> {
+     let game_storage = storage.ok_or_else(|| {
+@@ -2520,7 +2639,12 @@ fn install_in_game_room_tools(
+         "GameNameInput",
+     )?;
+     for relative_path in PAUSE_LAYOUTS {
+-        rebuild_pause_keyboard_gateway(mpq_directory, game_storage, relative_path)?;
++        rebuild_pause_keyboard_gateway(
++            mpq_directory,
++            game_storage,
++            relative_path,
++            keep_source_pause,
++        )?;
+     }
+     patch_room_form_layout(
+         mpq_directory,
+@@ -2531,6 +2655,13 @@ fn install_in_game_room_tools(
+ 
+     install_lobby_return_hint(mpq_directory, storage)?;
+ 
++    if keep_source_pause {
++        compatibility.push(AudioModCompatibility {
++            target: "暂停菜单".to_string(),
++            action: "keep_source_pause_menu".to_string(),
++            detail: "已保留原 Mod 的暂停菜单按钮与外观，并加入创建/加入入口。单击 Esc 改为返回游戏；菜单内的定时器与失效的 Esc 提示已移除，原文件保存在 d2rhub-pause-original。".to_string(),
++        });
++    }
+     compatibility.push(AudioModCompatibility {
+         target: "局内房间工具".to_string(),
+         action: "add_in_game_create_join_and_recreate".to_string(),
+@@ -5006,6 +5137,7 @@ where
+         }
+     };
+     let source_feature_report = source_layout.as_ref().and_then(read_source_feature_report);
++    let mut hostile_available = request.include_hostile_auto_restart;
+     if let Some(group) = source_feature_report.as_ref().and_then(|report| {
+         report
+             .feature_groups
+@@ -5016,7 +5148,18 @@ where
+         // Inherited hostility handling has the same mandatory Esc dependency
+         // as an explicitly requested installation.
+         request.include_esc_next_game = true;
+-    }
++        hostile_available = true;
++    }
++    // Hostile handling presses Esc on its own and must only ever leave the game.
++    let esc_starts_next_game = !hostile_available
++        && request.esc_starts_next_game.unwrap_or_else(|| {
++            source_feature_report.as_ref().is_some_and(|report| {
++                report.feature_groups.iter().any(|group| {
++                    group.id == ESC_NEXT_GAME_FEATURE_ID
++                        && group.fingerprint == ESC_NEW_GAME_FINGERPRINT
++                })
++            })
++        });
+     if let Some(group) = source_feature_report.as_ref().and_then(|report| {
+         report
+             .feature_groups
+@@ -5221,7 +5364,12 @@ where
+         let source_auto_exit_on_death_enabled =
+             source_auto_exit_on_death_enabled(source_feature_report.as_ref(), &mpq_directory);
+         let room_tools_installed = if request.include_room_tools {
+-            install_in_game_room_tools(&mpq_directory, storage.as_ref(), &mut compatibility)?
++            install_in_game_room_tools(
++                &mpq_directory,
++                storage.as_ref(),
++                request.keep_source_pause,
++                &mut compatibility,
++            )?
+         } else {
+             false
+         };
+@@ -5234,7 +5382,13 @@ where
+                     .any(|group| group.id == ESC_NEXT_GAME_FEATURE_ID)
+             });
+         if esc_next_game_available {
+-            install_esc_next_game(&mpq_directory, storage.as_ref(), room_tools_available)?;
++            install_esc_next_game(
++                &mpq_directory,
++                storage.as_ref(),
++                room_tools_available,
++                request.keep_source_pause,
++                esc_starts_next_game,
++            )?;
+         }
+         let scene_shortcuts_available = request.include_scene_shortcuts
+             || source_feature_report.as_ref().is_some_and(|report| {
+@@ -5342,7 +5496,7 @@ where
+         feature_groups.retain(|group| group.id != ESC_NEXT_GAME_FEATURE_ID);
+         capabilities.retain(|capability| capability != ESC_NEXT_GAME_CAPABILITY);
+         if esc_next_game_available {
+-            feature_groups.push(esc_next_game_feature_group());
++            feature_groups.push(esc_next_game_feature_group(esc_starts_next_game));
+             capabilities.push(ESC_NEXT_GAME_CAPABILITY.to_string());
+         }
+         feature_groups.retain(|group| group.id != scene_shortcuts::ID);
+@@ -5459,7 +5613,12 @@ where
+         let source_auto_exit_on_death_enabled =
+             source_auto_exit_on_death_enabled(source_feature_report.as_ref(), &mpq_directory);
+         let room_tools_installed = if request.include_room_tools {
+-            install_in_game_room_tools(&mpq_directory, storage.as_ref(), &mut compatibility)?
++            install_in_game_room_tools(
++                &mpq_directory,
++                storage.as_ref(),
++                request.keep_source_pause,
++                &mut compatibility,
++            )?
+         } else {
+             false
+         };
+@@ -5472,7 +5631,13 @@ where
+                     .any(|group| group.id == ESC_NEXT_GAME_FEATURE_ID)
+             });
+         if esc_next_game_available {
+-            install_esc_next_game(&mpq_directory, storage.as_ref(), room_tools_available)?;
++            install_esc_next_game(
++                &mpq_directory,
++                storage.as_ref(),
++                room_tools_available,
++                request.keep_source_pause,
++                esc_starts_next_game,
++            )?;
+         }
+         let scene_shortcuts_available = request.include_scene_shortcuts
+             || source_feature_report.as_ref().is_some_and(|report| {
+@@ -5623,7 +5788,7 @@ where
+         feature_groups.retain(|group| group.id != ESC_NEXT_GAME_FEATURE_ID);
+         capabilities.retain(|capability| capability != ESC_NEXT_GAME_CAPABILITY);
+         if esc_next_game_available {
+-            feature_groups.push(esc_next_game_feature_group());
++            feature_groups.push(esc_next_game_feature_group(esc_starts_next_game));
+             capabilities.push(ESC_NEXT_GAME_CAPABILITY.to_string());
+         }
+         feature_groups.retain(|group| group.id != scene_shortcuts::ID);
+@@ -5825,7 +5990,12 @@ where
+     let source_auto_exit_on_death_enabled =
+         source_auto_exit_on_death_enabled(source_feature_report.as_ref(), &mpq_directory);
+     let room_tools_installed = if request.include_room_tools {
+-        install_in_game_room_tools(&mpq_directory, storage.as_ref(), &mut compatibility)?
++        install_in_game_room_tools(
++            &mpq_directory,
++            storage.as_ref(),
++            request.keep_source_pause,
++            &mut compatibility,
++        )?
+     } else {
+         false
+     };
+@@ -5838,7 +6008,13 @@ where
+                 .any(|group| group.id == ESC_NEXT_GAME_FEATURE_ID)
+         });
+     if esc_next_game_available {
+-        install_esc_next_game(&mpq_directory, storage.as_ref(), room_tools_available)?;
++        install_esc_next_game(
++            &mpq_directory,
++            storage.as_ref(),
++            room_tools_available,
++            request.keep_source_pause,
++            esc_starts_next_game,
++        )?;
+     }
+     let scene_shortcuts_available = request.include_scene_shortcuts
+         || source_feature_report.as_ref().is_some_and(|report| {
+@@ -6332,7 +6508,7 @@ where
+     feature_groups.retain(|group| group.id != ESC_NEXT_GAME_FEATURE_ID);
+     capabilities.retain(|capability| capability != ESC_NEXT_GAME_CAPABILITY);
+     if esc_next_game_available {
+-        feature_groups.push(esc_next_game_feature_group());
++        feature_groups.push(esc_next_game_feature_group(esc_starts_next_game));
+         capabilities.push(ESC_NEXT_GAME_CAPABILITY.to_string());
+     }
+     feature_groups.retain(|group| group.id != scene_shortcuts::ID);
+@@ -6584,12 +6760,176 @@ mod tests {
+         .unwrap();
+     }
+ 
++    const CUSTOM_PAUSE_MENU: &str = r#"{
++        "type": "PausePanel", "name": "PauseLayout",
++        "fields": { "priority": 9001, "defaultWidget": "ReturnToGame", },
++        "children": [
++            { "type": "TimerWidget", "name": "AutoRun", "fields": { "time": 0.1, "message": "PausePanelMessage:ExitGame" } },
++            { "type": "TextBoxWidget", "name": "ExitGameTips1", "fields": { "text": "@yteescexitgametips02" } },
++            { "type": "TextBoxWidget", "name": "PauseText", "fields": { "text": "@Paused" } },
++            { "type": "TableWidget", "name": "PauseTable", "children": [
++                { "type": "ButtonWidget", "name": "Exit", "fields": { "onClickMessage": "PausePanelMessage:ExitGame", "acceptsEscKeyEverywhere": true, } },
++                { "type": "ButtonWidget", "name": "ExitAndRestart", "fields": { "textString": "@SaveAndRestart", "onClickMessage": "PanelManager:OpenPanel:RestartGame" } },
++                { "type": "ButtonWidget", "name": "ReturnToGame", "fields": { "onClickMessage": "PausePanelMessage:Close" } },
++            ] },
++        ],
++    }"#;
++
++    fn pause_action(root: &Path, pause: &serde_json::Value, button: &str) -> String {
++        let panel = find_layout_node(pause, button).unwrap()["fields"]["onClickMessage"]
++            .as_str()
++            .unwrap()
++            .strip_prefix("PanelManager:OpenPanel:")
++            .unwrap()
++            .to_string();
++        let helper = read_local_or_casc_json(
++            root,
++            None,
++            &format!("{UI_LAYOUTS_DIRECTORY}/{panel}hd.json"),
++        )
++        .unwrap();
++        find_layout_node(&helper, "D2RHubNativePauseAction").unwrap()["fields"]["message"]
++            .as_str()
++            .unwrap()
++            .to_string()
++    }
++
++    #[test]
++    fn keeping_the_source_pause_menu_preserves_its_buttons_and_is_repeatable() {
++        let root = std::env::temp_dir().join(format!("d2rhub-keep-pause-{}", uuid::Uuid::new_v4()));
++        write_room_tool_baseline(&root);
++        for path in PAUSE_LAYOUTS {
++            write_file(&root.join(path), CUSTOM_PAUSE_MENU).unwrap();
++        }
++        let mut previous = None;
++        for _ in 0..2 {
++            for path in PAUSE_LAYOUTS {
++                let source = read_source_pause_layout(&root, path).unwrap().unwrap();
++                install_pause_keyboard_gateway(&root, source, path).unwrap();
++            }
++            install_esc_next_game(&root, None, true, false, false).unwrap();
++            let menus =
++                PAUSE_LAYOUTS.map(|path| read_local_or_casc_json(&root, None, path).unwrap());
++            for pause in &menus {
++                assert!(pause_keyboard_gateway_layout_is_current(pause));
++                assert!(find_layout_node(pause, "AutoRun").is_none());
++                assert!(find_layout_node(pause, "ExitGameTips1").is_none());
++                assert!(find_layout_node(pause, "PauseText").is_some());
++                for (button, action) in [
++                    ("ExitAndRestart", "PanelManager:OpenPanel:RestartGame"),
++                    ("Exit", "PausePanelMessage:ExitGame"),
++                    ("ReturnToGame", "PausePanelMessage:Close"),
++                ] {
++                    assert_eq!(pause_action(&root, pause, button), action);
++                }
++            }
++            if let Some(previous) = &previous {
++                assert_eq!(previous, &menus);
++            }
++            previous = Some(menus);
++        }
++        for path in PAUSE_LAYOUTS {
++            let name = Path::new(path).file_name().unwrap();
++            assert_eq!(
++                std::fs::read_to_string(root.join(PAUSE_ORIGINAL_DIRECTORY).join(name)).unwrap(),
++                CUSTOM_PAUSE_MENU
++            );
++        }
++        // Without the saved original an already processed menu cannot be recovered.
++        std::fs::remove_dir_all(root.join(PAUSE_ORIGINAL_DIRECTORY)).unwrap();
++        assert!(read_source_pause_layout(&root, PAUSE_LAYOUTS[0])
++            .unwrap_err()
++            .contains("原始 Mod"));
++        // A source without its own menu stays recognisable after its first processing.
++        std::fs::remove_file(root.join(PAUSE_LAYOUTS[0])).unwrap();
++        for _ in 0..2 {
++            assert!(read_source_pause_layout(&root, PAUSE_LAYOUTS[0])
++                .unwrap()
++                .is_none());
++            write_file(&root.join(PAUSE_LAYOUTS[0]), br#"{"name":"D2RHub"}"#).unwrap();
++        }
++        std::fs::remove_dir_all(root).unwrap();
++    }
++
++    #[test]
++    #[ignore = "requires D2RHUB_PAUSE_SOURCE_MPQ and D2RHUB_PAUSE_OUTPUT"]
++    fn processes_the_pause_menus_of_an_external_mod() {
++        let source = PathBuf::from(std::env::var("D2RHUB_PAUSE_SOURCE_MPQ").unwrap());
++        let root = PathBuf::from(std::env::var("D2RHUB_PAUSE_OUTPUT").unwrap());
++        write_room_tool_baseline(&root);
++        for path in PAUSE_LAYOUTS {
++            std::fs::copy(source.join(path), root.join(path)).unwrap();
++            let document = read_source_pause_layout(&root, path).unwrap().unwrap();
++            install_pause_keyboard_gateway(&root, document, path).unwrap();
++        }
++        install_esc_next_game(&root, None, true, false, false).unwrap();
++        for path in PAUSE_LAYOUTS {
++            let pause = read_local_or_casc_json(&root, None, path).unwrap();
++            assert!(pause_keyboard_gateway_layout_is_current(&pause));
++        }
++    }
++
++    #[test]
++    fn double_esc_alone_can_keep_the_source_pause_menu() {
++        let root =
++            std::env::temp_dir().join(format!("d2rhub-esc-keep-pause-{}", uuid::Uuid::new_v4()));
++        write_room_tool_baseline(&root);
++        for path in PAUSE_LAYOUTS {
++            write_file(&root.join(path), CUSTOM_PAUSE_MENU).unwrap();
++        }
++        // No game storage: falling back to the native menu would fail here.
++        for _ in 0..2 {
++            install_esc_next_game(&root, None, false, true, false).unwrap();
++            for path in PAUSE_LAYOUTS {
++                let pause = read_local_or_casc_json(&root, None, path).unwrap();
++                assert_eq!(
++                    pause_action(&root, &pause, "ExitAndRestart"),
++                    "PanelManager:OpenPanel:RestartGame"
++                );
++                assert_eq!(
++                    find_layout_node(&pause, "Exit").unwrap()["fields"]["acceptsEscKeyEverywhere"],
++                    false
++                );
++                assert!(find_layout_node(&pause, "AutoRun").is_none());
++            }
++        }
++        std::fs::remove_dir_all(root).unwrap();
++    }
++
++    #[test]
++    fn double_esc_can_start_the_next_game_or_return_to_the_lobby() {
++        let root = std::env::temp_dir().join(format!("d2rhub-esc-action-{}", uuid::Uuid::new_v4()));
++        write_room_tool_baseline(&root);
++        for starts_next_game in [true, false, true] {
++            install_esc_next_game(&root, None, true, false, starts_next_game).unwrap();
++            let arm = read_local_or_casc_json(
++                &root,
++                None,
++                &format!("{UI_LAYOUTS_DIRECTORY}/{QUICK_RECREATE_ESC_ARM_PANEL}hd.json"),
++            )
++            .unwrap();
++            assert_eq!(
++                find_layout_node(&arm, "D2RHubEscNextGame").unwrap()["fields"]["onClickMessage"],
++                if starts_next_game {
++                    "PanelManager:OpenPanel:D2RHubQuickRecreate"
++                } else {
++                    "PanelManager:OpenPanel:D2RHubEscExitToLobby"
++                }
++            );
++        }
++        assert_ne!(
++            esc_next_game_feature_group(true).fingerprint,
++            esc_next_game_feature_group(false).fingerprint
++        );
++        std::fs::remove_dir_all(root).unwrap();
++    }
++
+     #[test]
+     fn local_double_esc_exits_without_recreating_and_is_idempotent() {
+         let root = std::env::temp_dir().join(format!("d2rhub-esc-lobby-{}", uuid::Uuid::new_v4()));
+         write_room_tool_baseline(&root);
+         for _ in 0..2 {
+-            install_esc_next_game(&root, None, true).unwrap();
++            install_esc_next_game(&root, None, true, false, false).unwrap();
+             let arm = read_local_or_casc_json(
+                 &root,
+                 None,
+@@ -6642,7 +6982,7 @@ mod tests {
+                 ));
+             }
+         }
+-        assert_eq!(esc_next_game_feature_group().recipe_version, 5);
++        assert_eq!(esc_next_game_feature_group(false).recipe_version, 5);
+         std::fs::remove_dir_all(root).unwrap();
+     }
+ 
+@@ -6655,7 +6995,7 @@ mod tests {
+         hud["children"] = serde_json::json!([custom, close_esc_arm_timer()]);
+         write_json_layout(&root, HUD_WARNINGS_LAYOUT, &hud).unwrap();
+         for _ in 0..2 {
+-            install_esc_next_game(&root, None, true).unwrap();
++            install_esc_next_game(&root, None, true, false, false).unwrap();
+             let hud = read_local_or_casc_json(&root, None, HUD_WARNINGS_LAYOUT).unwrap();
+             assert_eq!(hud["children"], serde_json::json!([custom]));
+             for path in PAUSE_LAYOUTS {
+@@ -6802,7 +7142,9 @@ mod tests {
+             gain_db: None,
+             include_audio_telemetry: false,
+             include_room_tools: true,
++            keep_source_pause: false,
+             include_esc_next_game: false,
++            esc_starts_next_game: None,
+             include_scene_shortcuts: false,
+             include_party_loot: false,
+             include_jcy_inventory: false,
+@@ -6882,7 +7224,9 @@ mod tests {
+             gain_db: None,
+             include_audio_telemetry: false,
+             include_room_tools: false,
++            keep_source_pause: false,
+             include_esc_next_game: false,
++            esc_starts_next_game: None,
+             include_scene_shortcuts: false,
+             include_party_loot: false,
+             include_jcy_inventory: false,
+@@ -6963,7 +7307,9 @@ mod tests {
+             gain_db: None,
+             include_audio_telemetry: false,
+             include_room_tools: false,
++            keep_source_pause: false,
+             include_esc_next_game: false,
++            esc_starts_next_game: None,
+             include_scene_shortcuts: false,
+             include_party_loot: false,
+             include_jcy_inventory: false,
+@@ -7070,7 +7416,9 @@ mod tests {
+             gain_db: None,
+             include_audio_telemetry: false,
+             include_room_tools: true,
++            keep_source_pause: false,
+             include_esc_next_game: true,
++            esc_starts_next_game: None,
+             include_scene_shortcuts: false,
+             include_party_loot: false,
+             include_jcy_inventory: false,
+@@ -7118,7 +7466,7 @@ mod tests {
+         write_room_tool_baseline(&root);
+         let hud_path = root.join(HUD_WARNINGS_LAYOUT);
+         let before = std::fs::read(&hud_path).unwrap();
+-        let error = install_in_game_room_tools(&root, None, &mut Vec::new()).unwrap_err();
++        let error = install_in_game_room_tools(&root, None, false, &mut Vec::new()).unwrap_err();
+         assert!(error.contains("游戏原版"));
+         assert_eq!(std::fs::read(hud_path).unwrap(), before);
+         assert!(!root
+@@ -7147,7 +7495,7 @@ mod tests {
+         write_json_layout(&root, HUD_WARNINGS_LAYOUT, &hud).unwrap();
+         let mut compatibility = Vec::new();
+         for _ in 0..2 {
+-            install_in_game_room_tools(&root, Some(&storage), &mut compatibility).unwrap();
++            install_in_game_room_tools(&root, Some(&storage), false, &mut compatibility).unwrap();
+             let hud = read_local_or_casc_json(&root, None, HUD_WARNINGS_LAYOUT).unwrap();
+             let children = hud["children"].as_array().unwrap();
+             assert!(children.contains(&custom));
+@@ -7899,7 +8247,9 @@ mod tests {
+             gain_db: None,
+             include_audio_telemetry: true,
+             include_room_tools: false,
++            keep_source_pause: false,
+             include_esc_next_game: false,
++            esc_starts_next_game: None,
+             include_scene_shortcuts: false,
+             include_party_loot: false,
+             include_jcy_inventory: false,
+@@ -8013,7 +8363,9 @@ mod tests {
+             gain_db: Some(-26.0),
+             include_audio_telemetry: true,
+             include_room_tools: false,
++            keep_source_pause: false,
+             include_esc_next_game: false,
++            esc_starts_next_game: None,
+             include_scene_shortcuts: false,
+             include_party_loot: false,
+             include_jcy_inventory: false,
+@@ -8045,7 +8397,9 @@ mod tests {
+             gain_db: Some(-26.0),
+             include_audio_telemetry: true,
+             include_room_tools: false,
++            keep_source_pause: false,
+             include_esc_next_game: false,
++            esc_starts_next_game: None,
+             include_scene_shortcuts: false,
+             include_party_loot: false,
+             include_jcy_inventory: false,
+@@ -8221,7 +8575,9 @@ mod tests {
+             gain_db: Some(-26.0),
+             include_audio_telemetry: true,
+             include_room_tools: false,
++            keep_source_pause: false,
+             include_esc_next_game: false,
++            esc_starts_next_game: None,
+             include_scene_shortcuts: false,
+             include_party_loot: false,
+             include_jcy_inventory: false,
+@@ -8265,7 +8621,9 @@ mod tests {
+             gain_db: None,
+             include_audio_telemetry: false,
+             include_room_tools: false,
++            keep_source_pause: false,
+             include_esc_next_game: false,
++            esc_starts_next_game: None,
+             include_scene_shortcuts: false,
+             include_party_loot: false,
+             include_jcy_inventory: false,
+@@ -8314,7 +8672,9 @@ mod tests {
+             gain_db: Some(-30.0),
+             include_audio_telemetry: true,
+             include_room_tools: true,
++            keep_source_pause: false,
+             include_esc_next_game: true,
++            esc_starts_next_game: None,
+             include_scene_shortcuts: false,
+             include_party_loot: false,
+             include_jcy_inventory: false,
+@@ -8364,7 +8724,9 @@ mod tests {
+             gain_db: Some(-30.0),
+             include_audio_telemetry: true,
+             include_room_tools: true,
++            keep_source_pause: false,
+             include_esc_next_game: true,
++            esc_starts_next_game: None,
+             include_scene_shortcuts: false,
+             include_party_loot: false,
+             include_jcy_inventory: false,
+diff --git a/src/gui.rs b/src/gui.rs
+index 1a34d4a..551a0f7 100644
+--- a/src/gui.rs
++++ b/src/gui.rs
+@@ -298,7 +298,9 @@ unsafe fn start_build(window: HWND, state: &mut AppState) {
+         include_room_tools: include_default_features,
+         include_jcy_inventory,
+         inventory_preset: generator::configured_inventory_preset(),
++        keep_source_pause: false,
+         include_esc_next_game: false,
++        esc_starts_next_game: None,
+         include_scene_shortcuts: false,
+         include_party_loot: false,
+         include_hostile_auto_restart: false,
+diff --git a/src/main.rs b/src/main.rs
+index 179ff08..c263c0c 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -31,6 +31,8 @@ struct Options {
+     features: Option<String>,
+     inventory_preset: Option<PathBuf>,
+     gain_db: Option<f32>,
++    keep_source_pause: bool,
++    esc_action: Option<String>,
+     json: bool,
+     events: bool,
+ }
+@@ -95,6 +97,14 @@ fn parse_options(args: &[OsString]) -> Result<Options, String> {
+                         format!("--gain 不是有效数字: {}", value.to_string_lossy())
+                     })?);
+             }
++            "--keep-source-pause" => options.keep_source_pause = true,
++            "--esc-action" => {
++                options.esc_action = Some(
++                    value_after(args, &mut index, key)?
++                        .to_string_lossy()
++                        .into_owned(),
++                )
++            }
+             "--json" => options.json = true,
+             "--events" => options.events = true,
+             "-h" | "--help" => return Err("__help__".to_string()),
+@@ -118,6 +128,17 @@ fn parse_area_coverage(raw: Option<&str>) -> Result<AudioAreaCoverage, String> {
+     }
+ }
+ 
++fn parse_esc_action(raw: Option<&str>) -> Result<Option<bool>, String> {
++    match raw {
++        None => Ok(None),
++        Some("lobby") => Ok(Some(false)),
++        Some("next-game") => Ok(Some(true)),
++        Some(value) => Err(format!(
++            "--esc-action 仅支持 lobby 或 next-game，收到: {value}"
++        )),
++    }
++}
++
+ fn parse_tracking(raw: Option<&str>) -> Result<Vec<String>, String> {
+     let Some(raw) = raw else {
+         return Ok(default_tracked_categories());
+@@ -270,7 +291,9 @@ fn run_build(mode: AudioModBuildMode, options: Options) -> Result<(), String> {
+         include_audio_telemetry,
+         include_room_tools,
+         include_auto_exit_on_death,
++        keep_source_pause: options.keep_source_pause,
+         include_esc_next_game,
++        esc_starts_next_game: parse_esc_action(options.esc_action.as_deref())?,
+         include_scene_shortcuts,
+         include_party_loot,
+         include_jcy_inventory,
+@@ -399,6 +422,8 @@ Mod 选项：
+   --track all|none|类别列表   默认 all；列表以英文逗号分隔
+   --features all|audio|rooms|esc-next-game|hostile-restart|scene-shortcuts|party-loot|inventory-stash|death-exit
+                               默认 all（audio+rooms）；双击 Esc、场景重开、玩家拾取按钮、背包与仓库及死亡退房需显式选择 esc-next-game、scene-shortcuts、party-loot、inventory-stash、death-exit
++  --keep-source-pause        房间工具与双击 Esc 保留源 Mod 的暂停菜单按钮与外观
++  --esc-action lobby|next-game 双击 Esc 返回大厅，或直接开始下一局地狱；省略时沿用源 Mod，默认返回大厅
+   --inventory-preset <文件>  为 inventory-stash 提供 JCY 布局与贴图，也可通过 D2RHUB_INVENTORY_PRESET 指定。
+   --gain <dBFS>              掉落声纹增益，范围 -42 到 -12，默认 -30；敌对提示固定 -18
+   --sound-environment <文件> 显式指定 soundenviron.txt

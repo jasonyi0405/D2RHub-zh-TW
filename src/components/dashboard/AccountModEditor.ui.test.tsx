@@ -1,9 +1,13 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AccountMeta, ModCapsulePool } from "../../store/types";
 import { AccountModEditor } from "./AccountModEditor";
+import { useState } from "react";
+import { useGlobalConfig } from "../../store/globalConfig";
+import type { GlobalConfig } from "../../store/types";
+import { I18nRuntime } from "../../i18n";
 
 const account: AccountMeta = {
   id: "account-1",
@@ -49,6 +53,44 @@ const pool: ModCapsulePool = {
 afterEach(cleanup);
 
 describe("AccountModEditor", () => {
+  it("switches downloaded NullHub, BoHub and LiteHub repeatedly in Simplified Chinese without a render or translation loop", async () => {
+    useGlobalConfig.setState({ config: { app_language: "zh-CN" } as GlobalConfig });
+    const downloaded = {
+      ...pool,
+      capsules: ["NullHub", "BoHub", "LiteHub"].map((name) => ({
+        ...pool.capsules[0], id: `scan:cn:${name.toLowerCase()}`, name,
+        launch_arguments: `-mod ${name} -txt -assettestmode 1`,
+        processed: false, feature_groups: [],
+      })),
+    };
+    const original = JSON.stringify(downloaded);
+    const assignments = vi.fn();
+    function DashboardFixture() {
+      const [current, setCurrent] = useState(account);
+      return <><I18nRuntime /><AccountModEditor account={current} modCapsulePool={downloaded} onAssign={async (_id, capsuleId) => {
+        assignments(capsuleId);
+        setCurrent({ ...current, mod_args: downloaded.capsules.find(capsule => capsule.id === capsuleId)?.launch_arguments ?? "" });
+      }} /></>;
+    }
+    const user = userEvent.setup();
+    render(<DashboardFixture />);
+    for (let round = 0; round < 2; round++) {
+      for (const name of ["NullHub", "BoHub", "LiteHub"]) {
+        await user.click(screen.getByTitle(/当前 Mod：/));
+        await user.click(screen.getByRole("menuitemradio", { name }));
+        await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+        expect(screen.getByTitle(`当前 Mod：${name}；点击选择 Mod`)).toBeTruthy();
+      }
+    }
+    expect(assignments).toHaveBeenCalledTimes(6);
+    expect(JSON.stringify(downloaded)).toBe(original);
+    let mutations = 0;
+    const observer = new MutationObserver(records => { mutations += records.length; });
+    observer.observe(document.body, { subtree: true, characterData: true, attributes: true, childList: true });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+    observer.disconnect();
+    expect(mutations).toBe(0);
+  });
   it("prevents another selection while a Mod assignment is pending", async () => {
     const user = userEvent.setup();
     const onAssign = vi.fn();

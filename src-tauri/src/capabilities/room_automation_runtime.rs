@@ -12,6 +12,7 @@ use super::room_automation_config::{
     RoomAutomationConfigController, RoomAutomationConfigControllerError,
     RoomAutomationConfigSnapshot, ROOM_AUTOMATION_MODULE_ID,
 };
+use super::room_float_button::{FloatButton, FloatButtonHost, PrimaryGame};
 use super::supervisor::CapabilitySupervisor;
 use crate::application::capability::{
     CapabilityDriver, CapabilityFailure, CapabilityHealth, CapabilityId,
@@ -25,8 +26,8 @@ use crate::domain::config::GlobalConfig;
 use crate::domain::room_automation::CollaborationMode;
 use crate::error::AppError;
 use crate::input_listener::{
-    register_unbounded_capability_shortcuts, replace_unbounded_capability_shortcuts,
-    CapabilityShortcutRegistration,
+    press_capability_shortcut, register_unbounded_capability_shortcuts,
+    replace_unbounded_capability_shortcuts, CapabilityShortcutRegistration,
 };
 use crate::state::SharedState;
 use parking_lot::{Mutex, RwLock};
@@ -36,7 +37,7 @@ use std::collections::{BTreeMap, BTreeSet};
 #[cfg(test)]
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Weak};
+use std::sync::{Arc, Condvar, OnceLock, Weak};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager};
@@ -147,6 +148,10 @@ trait RuntimeHost: Send + Sync {
         self.running_instance(account_id)
     }
     fn foreground_is_game(&self) -> bool;
+    /// Process id registered for an account, without guessing from titles.
+    fn registered_pid(&self, _account_id: &str) -> Option<u32> {
+        None
+    }
 
     fn validate_prepared_follower(&self, account_id: &str, room_name: &str) -> Result<(), String>;
 
@@ -336,6 +341,10 @@ impl RuntimeHost for WindowsRuntimeHost {
         {
             false
         }
+    }
+
+    fn registered_pid(&self, account_id: &str) -> Option<u32> {
+        self.state.multi_instance().instances().pid_for(account_id)
     }
 
     fn room_creation_instance(&self, account_id: &str) -> Result<RunningInstance, String> {
@@ -595,7 +604,44 @@ pub(crate) struct RoomAutomationManager {
     leases: AccountLeaseManager,
     host: Arc<dyn RuntimeHost>,
     bridge: Arc<dyn RuntimeBridge>,
+    float_button: OnceLock<FloatButton>,
     self_reference: Weak<RoomAutomationManager>,
+}
+
+/// The button's view of the manager. It holds no strong reference, so its
+/// thread can neither keep the manager alive nor wait for a lifecycle change.
+struct ManagerFloatButtonHost(Weak<RoomAutomationManager>);
+
+impl FloatButtonHost for ManagerFloatButtonHost {
+    fn primary_game(&self) -> PrimaryGame {
+        let Some(manager) = self.0.upgrade() else {
+            return PrimaryGame::NotRunning;
+        };
+        let account = manager.snapshot.read().config.primary_account_id.clone();
+        if account.is_empty() {
+            return PrimaryGame::NotConfigured;
+        }
+        manager
+            .host
+            .registered_pid(&account)
+            .map_or(PrimaryGame::NotRunning, PrimaryGame::Running)
+    }
+
+    fn auto_followers(&self) -> bool {
+        self.0
+            .upgrade()
+            .is_some_and(|manager| manager.snapshot.read().config.auto_followers_enabled)
+    }
+
+    fn workflow_running(&self) -> bool {
+        self.0
+            .upgrade()
+            .is_some_and(|manager| validate_primary_trigger(&manager.get_status()).is_err())
+    }
+
+    fn press_create_hotkey(&self) -> Result<(), String> {
+        press_capability_shortcut(ROOM_AUTOMATION_MODULE_ID, PRIMARY_ACTION)
+    }
 }
 
 type ManagerInitialization = Result<Arc<RoomAutomationManager>, CapabilityFailure>;
@@ -789,7 +835,9 @@ impl RoomAutomationManager {
                 unified_task: Mutex::new(None),
             });
             let leases = state.multi_instance().account_leases().clone();
-            Ok(Self::new(controller, snapshot, leases, host, bridge))
+            let manager = Self::new(controller, snapshot, leases, host, bridge);
+            manager.attach_float_button(state.app_data_dir.as_ref());
+            Ok(manager)
         }
     }
 
@@ -810,8 +858,31 @@ impl RoomAutomationManager {
             leases,
             host,
             bridge,
+            float_button: OnceLock::new(),
             self_reference: self_reference.clone(),
         })
+    }
+
+    /// The button is an extra: failing to open its settings never blocks the
+    /// hotkeys or the module.
+    fn attach_float_button(&self, app_data: &std::path::Path) {
+        let host = Arc::new(ManagerFloatButtonHost(self.self_reference.clone()));
+        match FloatButton::open(app_data, host) {
+            Ok(button) => {
+                let _ = self.float_button.set(button);
+            }
+            Err(error) => crate::logger::log_msg(
+                "ERROR",
+                "RoomAutomation",
+                &format!("浮动按钮不可用：{error}"),
+            ),
+        }
+    }
+
+    pub(crate) fn float_button(&self) -> Result<&FloatButton, String> {
+        self.float_button
+            .get()
+            .ok_or_else(|| "浮动按钮不可用，请查看日志".to_string())
     }
 
     pub(crate) fn requested_enabled(&self) -> bool {
@@ -2040,6 +2111,10 @@ impl CapabilityDriver for RoomAutomationManager {
         lifecycle.started = true;
         lifecycle.shortcut = Some(shortcut);
         lifecycle.last_error = None;
+        drop(lifecycle);
+        if let Some(button) = self.float_button.get() {
+            button.module_started();
+        }
         Ok(())
     }
 
@@ -2069,6 +2144,9 @@ impl CapabilityDriver for RoomAutomationManager {
         }
         drop(operation);
 
+        if let Some(button) = self.float_button.get() {
+            button.module_stopped();
+        }
         join_shortcut(shortcut);
         join_workflow(workflow)
             .map_err(|error| CapabilityFailure::new("workflow-stop-failed", error))?;
@@ -2180,7 +2258,11 @@ fn shortcut_dispatch_loop(
                     status.task_id, status.phase
                 ),
             ),
-            Ok(None) => {}
+            Ok(None) => crate::logger::log_msg(
+                "INFO",
+                "RoomAutomation",
+                &format!("快捷键动作未执行：{action}，前台不是 D2R 窗口"),
+            ),
             Err(error) => {
                 crate::logger::log_msg("WARN", "RoomAutomation", &error);
                 crate::logger::report_background_error("自动跟房", &error);
@@ -2264,6 +2346,9 @@ fn prune_missing_accounts(
     }
     Ok(snapshot)
 }
+#[cfg(all(test, target_os = "windows"))]
+#[path = "room_float_button/live_tests.rs"]
+mod float_button_live_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2907,6 +2992,55 @@ mod tests {
             .initialize_with(|| Err(CapabilityFailure::new("still-invalid", "second attempt")))
             .is_err());
         assert_eq!(deferred.manager().err().as_deref(), Some("second attempt"));
+    }
+
+    #[test]
+    fn float_button_presses_reach_the_create_hotkey_queue_and_its_checks() {
+        let _serial = TEST_SERIAL.lock().unwrap();
+        crate::input_listener::set_optional_shortcuts_allowed(true);
+        let (_root, manager, _leases, host) = manager("float_button_press", false, false);
+        let button = ManagerFloatButtonHost(Arc::downgrade(&manager));
+        assert!(button.press_create_hotkey().is_err());
+        manager.start().unwrap();
+
+        // The hotkey's own foreground check still applies to the button.
+        host.foreground_game.store(false, Ordering::Release);
+        button.press_create_hotkey().unwrap();
+        std::thread::sleep(Duration::from_millis(150));
+        assert!(host.primary_calls.lock().is_empty());
+
+        host.foreground_game.store(true, Ordering::Release);
+        button.press_create_hotkey().unwrap();
+        wait_for_phase(&manager, WorkflowPhase::Waiting);
+        assert_eq!(host.primary_calls.lock().len(), 1);
+        // Waiting for a manual join is not a running workflow.
+        assert!(!button.workflow_running());
+
+        manager.stop().unwrap();
+        assert!(button.press_create_hotkey().is_err());
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn float_button_runs_only_while_the_module_and_its_switch_are_on() {
+        use super::super::room_float_button::FloatButtonSize;
+        let _serial = TEST_SERIAL.lock().unwrap();
+        let (root, manager, _leases, _host) = manager("float_button_lifecycle", false, false);
+        manager.attach_float_button(&root.0);
+        let button = manager.float_button().unwrap();
+        manager.start().unwrap();
+        assert!(!button.is_active());
+        button.save(true, FloatButtonSize::Large).unwrap();
+        assert!(button.is_active());
+        button.save(false, FloatButtonSize::Large).unwrap();
+        assert!(!button.is_active());
+        button.save(true, FloatButtonSize::Large).unwrap();
+        manager.stop().unwrap();
+        assert!(!button.is_active());
+        manager.start().unwrap();
+        assert!(button.is_active());
+        manager.stop().unwrap();
+        assert!(!button.is_active());
     }
 
     #[test]

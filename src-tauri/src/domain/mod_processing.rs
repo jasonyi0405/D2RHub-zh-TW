@@ -41,7 +41,10 @@ pub(crate) const SCENE_SHORTCUTS_FINGERPRINT: &str =
     "scene-shortcuts-v7;mymod-exact-chain;actinfo=a3-a4-waypoints;hud=unload-then-arrival;arrival_ms=1000;help_only=1";
 pub(crate) const ESC_NEXT_GAME_FEATURE_ID: &str = "esc_next_game";
 pub(crate) const ESC_NEXT_GAME_FINGERPRINT: &str =
-    "esc-next-game-v4;window_ms=500;pause_timeout=1;hud_cleanup=0";
+    "esc-exit-lobby-v5;window_ms=500;pause_timeout=1;hud_cleanup=0";
+/// Same module and recipe; the second Esc starts the next Hell game instead of stopping in the lobby.
+pub(crate) const ESC_NEW_GAME_FINGERPRINT: &str =
+    "esc-next-game-v5;window_ms=500;pause_timeout=1;hud_cleanup=0";
 const LEGACY_ESC_NEXT_GAME_FINGERPRINT: &str = "esc-next-game-v2;window_ms=500;pause_timeout=1";
 pub(crate) const PREVIOUS_IN_GAME_ROOM_TOOLS_FEATURE_RECIPE_VERSIONS: [u32; 12] =
     [21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32];
@@ -75,6 +78,19 @@ pub(crate) struct GeneratorReport {
     pub(crate) mod_directory: String,
     #[serde(default)]
     pub(crate) feature_groups: Vec<GeneratorFeatureGroup>,
+}
+
+fn is_current_esc_fingerprint(fingerprint: &str) -> bool {
+    matches!(
+        fingerprint,
+        ESC_NEXT_GAME_FINGERPRINT | ESC_NEW_GAME_FINGERPRINT
+    )
+}
+
+pub(crate) fn esc_starts_next_game(groups: &[GeneratorFeatureGroup]) -> bool {
+    groups.iter().any(|group| {
+        group.id == ESC_NEXT_GAME_FEATURE_ID && group.fingerprint == ESC_NEW_GAME_FINGERPRINT
+    })
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -163,7 +179,7 @@ impl RequestedFeatureGroups {
             (
                 self.hostile_auto_restart,
                 "hostile_auto_restart",
-                "敌对自动重开",
+                "敌对自动退房",
             ),
             (
                 self.party_loot,
@@ -176,7 +192,7 @@ impl RequestedFeatureGroups {
             (
                 self.esc_next_game,
                 ESC_NEXT_GAME_FEATURE_ID,
-                "双击 Esc 下一局地狱",
+                "双击 Esc 返回大厅",
             ),
             (
                 self.room_tools,
@@ -370,9 +386,15 @@ pub(crate) fn validate_upgrade_source_feature_group_entries(
             {
                 return Err("旧版拾取按钮指纹无效".into());
             }
-        } else if group.id == ESC_NEXT_GAME_FEATURE_ID && matches!(group.recipe_version, 2 | 3) {
+        } else if group.id == "hostile_auto_restart" && group.recipe_version == 1 {
+            if group.fingerprint != "hostile-restart-v1;control=1;esc=4" {
+                return Err("旧版敌对模块指纹无效，不能作为升级来源".into());
+            }
+        } else if group.id == ESC_NEXT_GAME_FEATURE_ID && matches!(group.recipe_version, 2..=4) {
             let expected = if group.recipe_version == 2 {
                 LEGACY_ESC_NEXT_GAME_FINGERPRINT
+            } else if group.recipe_version == 4 {
+                "esc-next-game-v4;window_ms=500;pause_timeout=1;hud_cleanup=0"
             } else {
                 "esc-next-game-v3;window_ms=500;pause_timeout=1;hud_cleanup=0"
             };
@@ -444,12 +466,36 @@ pub(crate) fn validate_preserved_feature_groups(
             {
                 return true;
             }
+            if required.id == "hostile_auto_restart"
+                && required.recipe_version == 1
+                && required.fingerprint == "hostile-restart-v1;control=1;esc=4"
+                && actual.id == "hostile_auto_restart"
+                && actual.recipe_version == 2
+                && actual.fingerprint == "hostile-exit-lobby-v2;control=1;esc=5"
+            {
+                return true;
+            }
             if required.id == ESC_NEXT_GAME_FEATURE_ID
-                && required.recipe_version == 2
-                && required.fingerprint == LEGACY_ESC_NEXT_GAME_FINGERPRINT
+                && matches!(required.recipe_version, 2..=4)
+                && required.fingerprint
+                    == match required.recipe_version {
+                        2 => LEGACY_ESC_NEXT_GAME_FINGERPRINT,
+                        3 => "esc-next-game-v3;window_ms=500;pause_timeout=1;hud_cleanup=0",
+                        _ => "esc-next-game-v4;window_ms=500;pause_timeout=1;hud_cleanup=0",
+                    }
                 && actual.id == ESC_NEXT_GAME_FEATURE_ID
-                && actual.recipe_version == 4
-                && actual.fingerprint == ESC_NEXT_GAME_FINGERPRINT
+                && actual.recipe_version == 5
+                && is_current_esc_fingerprint(&actual.fingerprint)
+            {
+                return true;
+            }
+            // The double-Esc action is a processing option, so either current variant preserves it.
+            if required.id == ESC_NEXT_GAME_FEATURE_ID
+                && required.recipe_version == 5
+                && is_current_esc_fingerprint(&required.fingerprint)
+                && actual.id == required.id
+                && actual.recipe_version == 5
+                && is_current_esc_fingerprint(&actual.fingerprint)
             {
                 return true;
             }
@@ -482,10 +528,10 @@ fn validate_supported_feature_group(
 ) -> Result<(), String> {
     match group.id.as_str() {
         "hostile_auto_restart" => {
-            if group.recipe_version != 1
-                || group.fingerprint != "hostile-restart-v1;control=1;esc=4"
+            if group.recipe_version != 2
+                || group.fingerprint != "hostile-exit-lobby-v2;control=1;esc=5"
             {
-                return Err("敌对自动重开配方不受支持".into());
+                return Err("敌对自动退房配方不受支持".into());
             }
             Ok(())
         }
@@ -541,8 +587,8 @@ fn validate_supported_feature_group(
             Ok(())
         }
         ESC_NEXT_GAME_FEATURE_ID => {
-            if group.recipe_version != 4 || group.fingerprint != ESC_NEXT_GAME_FINGERPRINT {
-                return Err("双击 Esc 下一局地狱功能组无效，请重新加工".to_string());
+            if group.recipe_version != 5 || !is_current_esc_fingerprint(&group.fingerprint) {
+                return Err("双击 Esc 返回大厅功能组无效，请重新加工".to_string());
             }
             Ok(())
         }
@@ -865,6 +911,33 @@ mod tests {
     }
 
     #[test]
+    fn double_esc_action_can_change_without_losing_the_module() {
+        let lobby = GeneratorFeatureGroup {
+            id: ESC_NEXT_GAME_FEATURE_ID.to_string(),
+            recipe_version: 5,
+            fingerprint: ESC_NEXT_GAME_FINGERPRINT.to_string(),
+            reused_from_source: false,
+        };
+        let next_game = GeneratorFeatureGroup {
+            fingerprint: ESC_NEW_GAME_FINGERPRINT.to_string(),
+            ..lobby.clone()
+        };
+        let lobby = [lobby];
+        let next_game = [next_game];
+        assert!(!esc_starts_next_game(&lobby));
+        assert!(esc_starts_next_game(&next_game));
+        for (before, after) in [(&lobby, &next_game), (&next_game, &lobby)] {
+            validate_feature_group_entries(after, TEST_AUDIO_PROTOCOL).unwrap();
+            validate_preserved_feature_groups(before, after).unwrap();
+        }
+        let mut forged = next_game.clone();
+        forged[0].fingerprint = "esc-next-game-v5".into();
+        assert!(validate_feature_group_entries(&forged, TEST_AUDIO_PROTOCOL).is_err());
+        assert!(validate_preserved_feature_groups(&lobby, &forged).is_err());
+        assert!(validate_preserved_feature_groups(&lobby, &[]).is_err());
+    }
+
+    #[test]
     fn legacy_esc_can_upgrade_but_is_not_a_current_result() {
         let old = GeneratorFeatureGroup {
             id: ESC_NEXT_GAME_FEATURE_ID.to_string(),
@@ -873,7 +946,7 @@ mod tests {
             reused_from_source: false,
         };
         let current = GeneratorFeatureGroup {
-            recipe_version: 4,
+            recipe_version: 5,
             fingerprint: ESC_NEXT_GAME_FINGERPRINT.to_string(),
             ..old.clone()
         };
@@ -1029,5 +1102,52 @@ mod tests {
             ..normalized.clone()
         };
         assert!(validate_preserved_feature_groups(&[different_recipe], &[normalized]).is_err());
+    }
+}
+
+#[cfg(test)]
+mod local_lobby_upgrade_tests {
+    use super::*;
+    #[test]
+    fn old_restart_modules_are_upgrade_sources_but_not_current_exit_modules() {
+        for (id, version, fingerprint, next_version, next_fingerprint) in [
+            (
+                "hostile_auto_restart",
+                1,
+                "hostile-restart-v1;control=1;esc=4",
+                2,
+                "hostile-exit-lobby-v2;control=1;esc=5",
+            ),
+            (
+                "esc_next_game",
+                3,
+                "esc-next-game-v3;window_ms=500;pause_timeout=1;hud_cleanup=0",
+                5,
+                ESC_NEXT_GAME_FINGERPRINT,
+            ),
+            (
+                "esc_next_game",
+                4,
+                "esc-next-game-v4;window_ms=500;pause_timeout=1;hud_cleanup=0",
+                5,
+                ESC_NEXT_GAME_FINGERPRINT,
+            ),
+        ] {
+            let old = GeneratorFeatureGroup {
+                id: id.into(),
+                recipe_version: version,
+                fingerprint: fingerprint.into(),
+                reused_from_source: false,
+            };
+            let current = GeneratorFeatureGroup {
+                recipe_version: next_version,
+                fingerprint: next_fingerprint.into(),
+                ..old.clone()
+            };
+            validate_upgrade_source_feature_group_entries(std::slice::from_ref(&old), 7).unwrap();
+            assert!(validate_feature_group_entries(std::slice::from_ref(&old), 7).is_err());
+            validate_feature_group_entries(std::slice::from_ref(&current), 7).unwrap();
+            validate_preserved_feature_groups(&[old], &[current]).unwrap();
+        }
     }
 }

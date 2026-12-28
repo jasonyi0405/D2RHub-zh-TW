@@ -1,7 +1,9 @@
 import { useCallback, useEffect } from "react";
 import { useGlobalConfig } from "./store/globalConfig";
+import { normalizeUiLanguage, toTaiwan, uiCopy, type UiLanguage } from "./localization/locale";
+import { translateLegacyCopy } from "./localization/legacy";
 
-type Lang = "zh-CN" | "en-US";
+type Lang = UiLanguage;
 
 const keyedMessages = {
   "account.selection.label": { zh: "批量选择账号", en: "Select accounts for batch actions" },
@@ -40,7 +42,7 @@ const keyedMessages = {
   "launch.favorite.addLabel": { zh: "设为常用启动方案“{name}”", en: "Add launch scheme “{name}” to favorites" },
   "launch.favorite.removeLabel": { zh: "取消常用启动方案“{name}”", en: "Remove launch scheme “{name}” from favorites" },
   "launch.favorite.addTitle": { zh: "添加到主界面，点击即可启动", en: "Add to the main action bar for direct launch" },
-  "launch.favorite.limitTitle": { zh: "常用方案最多 3 套", en: "Up to 3 favorite schemes" },
+  "launch.favorite.limitTitle": { zh: "常用方案最多 6 套", en: "Up to 6 favorite schemes" },
   "launch.favorite.removeTitle": { zh: "从主界面移除", en: "Remove from the main action bar" },
   "launch.favorite.launchTitle": { zh: "启动常用方案“{name}”", en: "Launch favorite scheme “{name}”" },
   "launch.favorite.emptyReason": { zh: "方案尚未选择账号", en: "No accounts selected" },
@@ -55,11 +57,7 @@ export type I18nKey = keyof typeof keyedMessages;
 type I18nValues = Record<string, string | number>;
 
 export function translateKey(key: I18nKey, language: string, values: I18nValues = {}): string {
-  let message: string = isEnglishLanguage(language) ? keyedMessages[key].en : keyedMessages[key].zh;
-  for (const [name, value] of Object.entries(values)) {
-    message = message.replaceAll(`{${name}}`, String(value));
-  }
-  return message;
+  return uiCopy(keyedMessages[key].zh, keyedMessages[key].en, language, values);
 }
 
 export function useI18n() {
@@ -665,14 +663,15 @@ const textMap: Record<string, string> = {
   "完成": "Done",
   "输入昵称": "Enter Nickname",
   "创建配置": "Create Config",
-  "浏览器配置": "Browser Config",
+  "无痕浏览器": "Private Browser",
   "启动浏览器": "Launch Browser",
   "启动战网": "Launch Battle.net",
   "等待登录": "Waiting for Login",
   "收集快照": "Collect Snapshot",
   "为账号设置一个本地昵称": "Set a local nickname for this account",
   "创建本地账号存储目录": "Create local account storage directory",
-  "创建独立浏览器配置": "Create isolated browser profile",
+  "准备无痕浏览器窗口": "Prepare a private browser window",
+  "正在打开无痕浏览器窗口": "Opening a private browser window",
   "打开浏览器": "Open browser",
   "打开 Battle.net 登录界面": "Open Battle.net login",
   "请在战网中完成登录": "Complete login in Battle.net",
@@ -1206,8 +1205,6 @@ const phraseMap: Record<string, string> = {
 };
 
 const attrNames = ["title", "placeholder", "aria-label", "alt"];
-const textOriginals = new WeakMap<Text, string>();
-const attrOriginals = new WeakMap<Element, Record<string, string>>();
 
 export function isEnglishLanguage(language?: string | null): boolean {
   return language === "en-US" || language === "en";
@@ -1227,6 +1224,7 @@ function translateCore(text: string): string {
 }
 
 export function translateUiText(value: string, language?: string | null): string {
+  if (language === "zh-TW") return toTaiwan(value);
   if (!isEnglishLanguage(language)) return value;
   const leading = value.match(/^\s*/)?.[0] ?? "";
   const trailing = value.match(/\s*$/)?.[0] ?? "";
@@ -1236,46 +1234,48 @@ export function translateUiText(value: string, language?: string | null): string
   return `${leading}${translated}${trailing}`;
 }
 
+interface OriginalCopy { source: string; displayed: string }
+const textCopies = new WeakMap<Text, OriginalCopy>();
+const attributeCopies = new WeakMap<Element, Record<string, OriginalCopy>>();
+
+function legacyText(value: string, language: Lang): string {
+  return translateLegacyCopy(value, language, translateCore);
+}
+
 function translateTextNode(node: Text, language: Lang) {
   const current = node.nodeValue ?? "";
-  const previousOriginal = textOriginals.get(node);
-  const previousTranslated = previousOriginal ? translateUiText(previousOriginal, "en-US") : null;
-  const original =
-    !previousOriginal || (current !== previousOriginal && current !== previousTranslated)
-      ? current
-      : previousOriginal;
-
-  textOriginals.set(node, original);
-  const next = language === "en-US" ? translateUiText(original, language) : original;
+  const previous = textCopies.get(node);
+  const original = previous && (current === previous.displayed || current === previous.source)
+    ? previous.source : current;
+  const next = legacyText(original, language);
+  textCopies.set(node, { source: original, displayed: next });
   if (current !== next) node.nodeValue = next;
 }
 
 function translateElementAttributes(element: Element, language: Lang) {
-  const record = attrOriginals.get(element) ?? {};
+  if (element.hasAttribute("data-i18n-skip-attrs")) return;
+  const record = attributeCopies.get(element) ?? {};
   let changed = false;
 
   for (const attr of attrNames) {
     const current = element.getAttribute(attr);
     if (current == null) continue;
 
-    const previousOriginal = record[attr];
-    const previousTranslated = previousOriginal ? translateUiText(previousOriginal, "en-US") : null;
-    const original =
-      !previousOriginal || (current !== previousOriginal && current !== previousTranslated)
-        ? current
-        : previousOriginal;
-
-    record[attr] = original;
+    const previous = record[attr];
+    const original = previous && (current === previous.displayed || current === previous.source)
+      ? previous.source : current;
+    const next = legacyText(original, language);
+    record[attr] = { source: original, displayed: next };
     changed = true;
-    const next = language === "en-US" ? translateUiText(original, language) : original;
     if (current !== next) element.setAttribute(attr, next);
   }
 
-  if (changed) attrOriginals.set(element, record);
+  if (changed) attributeCopies.set(element, record);
 }
 
 function shouldSkipElement(element: Element): boolean {
-  return element.closest("[data-i18n-skip]") != null || ["SCRIPT", "STYLE"].includes(element.tagName);
+  return element.closest('[data-i18n-skip], textarea, pre, code, [contenteditable="true"]') != null
+    || ["SCRIPT", "STYLE"].includes(element.tagName);
 }
 
 function translateTree(root: Node, language: Lang) {
@@ -1291,15 +1291,14 @@ function translateTree(root: Node, language: Lang) {
   if (shouldSkipElement(element)) return;
 
   translateElementAttributes(element, language);
-  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
+    acceptNode: node => node instanceof Element && shouldSkipElement(node)
+      ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+  });
   let node = walker.nextNode();
   while (node) {
     if (node.nodeType === Node.ELEMENT_NODE) {
       const el = node as Element;
-      if (shouldSkipElement(el)) {
-        node = walker.nextSibling();
-        continue;
-      }
       translateElementAttributes(el, language);
     } else if (node.nodeType === Node.TEXT_NODE) {
       const parent = node.parentElement;
@@ -1310,10 +1309,10 @@ function translateTree(root: Node, language: Lang) {
 }
 
 export function I18nRuntime() {
-  const language = (useGlobalConfig(s => s.config?.app_language) || "zh-CN") as Lang;
+  const language = normalizeUiLanguage(useGlobalConfig(s => s.config?.app_language));
 
   useEffect(() => {
-    document.documentElement.lang = language === "en-US" ? "en" : "zh-CN";
+    document.documentElement.lang = language;
     translateTree(document.body, language);
 
     const observer = new MutationObserver(mutations => {

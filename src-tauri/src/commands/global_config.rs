@@ -8,8 +8,8 @@ use crate::application::configuration::{
 use crate::commands::account::{recover_account_transactions, AccountManager, AccountMeta};
 use crate::domain::config::{
     default_enable_bongo_cat, default_enable_overlay, CURRENT_CONFIG_VERSION,
-    OPTIONAL_MODULE_AUTOMATION, OPTIONAL_MODULE_OVERLAYS, OPTIONAL_MODULE_PET,
-    OPTIONAL_MODULE_ROOM_AUTOMATION,
+    MAX_FAVORITE_LAUNCH_GROUPS, MAX_LAUNCH_SCHEME_SHORTCUTS, OPTIONAL_MODULE_AUTOMATION,
+    OPTIONAL_MODULE_OVERLAYS, OPTIONAL_MODULE_PET, OPTIONAL_MODULE_ROOM_AUTOMATION,
 };
 use crate::error::AppError;
 use crate::state::SharedState;
@@ -392,10 +392,10 @@ fn normalize_and_validate_main_window_shortcuts(config: &mut GlobalConfig) -> Re
             )));
         }
     }
-    if config.launch_scheme_shortcuts.len() > 3 {
-        return Err(AppError::ConfigWriteError(
-            "最多配置三个启动方案快捷键".into(),
-        ));
+    if config.launch_scheme_shortcuts.len() > MAX_LAUNCH_SCHEME_SHORTCUTS {
+        return Err(AppError::ConfigWriteError(format!(
+            "最多配置 {MAX_LAUNCH_SCHEME_SHORTCUTS} 个启动方案快捷键"
+        )));
     }
     let mut assigned: std::collections::HashSet<String> = assigned.into_keys().collect();
     assigned.insert(config.show_main_window_shortcut.to_ascii_lowercase());
@@ -446,14 +446,14 @@ mod validation_tests {
     fn scheme_shortcuts_validate_limit_targets_and_collisions() {
         use crate::domain::config::LaunchSchemeShortcut;
         let mut config = GlobalConfig {
-            launch_groups: (0..4)
+            launch_groups: (0..7)
                 .map(|index| LaunchGroup {
                     id: format!("scheme-{index}"),
                     name: format!("Scheme {index}"),
                     ..Default::default()
                 })
                 .collect(),
-            launch_scheme_shortcuts: (0..3)
+            launch_scheme_shortcuts: (0..6)
                 .map(|index| LaunchSchemeShortcut {
                     group_id: format!("scheme-{index}"),
                     shortcut: format!("Ctrl+Alt+F{}", index + 1),
@@ -464,8 +464,8 @@ mod validation_tests {
         assert!(super::normalize_and_validate_main_window_shortcuts(&mut config).is_ok());
         let valid = config.clone();
         config.launch_scheme_shortcuts.push(LaunchSchemeShortcut {
-            group_id: "scheme-3".into(),
-            shortcut: "Ctrl+Alt+F4".into(),
+            group_id: "scheme-6".into(),
+            shortcut: "Ctrl+Alt+F7".into(),
         });
         assert!(super::normalize_and_validate_main_window_shortcuts(&mut config).is_err());
         config = valid.clone();
@@ -1002,6 +1002,51 @@ mod validation_tests {
 
         assert!(config.normalize_favorite_launch_group_ids());
         assert_eq!(config.favorite_launch_group_ids, ["group-b", "group-a"]);
+    }
+
+    #[test]
+    fn six_favorite_schemes_and_shortcuts_survive_reload_and_route_the_sixth_slot() {
+        use crate::domain::config::LaunchSchemeShortcut;
+        let mut config = GlobalConfig {
+            launch_groups: (0..7)
+                .map(|index| LaunchGroup {
+                    id: format!("scheme-{index}"),
+                    name: format!("Scheme {index}"),
+                    ..Default::default()
+                })
+                .collect(),
+            favorite_launch_group_ids: (0..7).map(|index| format!("scheme-{index}")).collect(),
+            launch_scheme_shortcuts: (0..6)
+                .map(|index| LaunchSchemeShortcut {
+                    group_id: format!("scheme-{index}"),
+                    shortcut: format!("Ctrl+Alt+F{}", index + 1),
+                })
+                .collect(),
+            ..Default::default()
+        };
+        assert!(config.normalize_favorite_launch_group_ids());
+        assert_eq!(config.favorite_launch_group_ids.len(), 6);
+        assert_eq!(config.favorite_launch_group_ids[5], "scheme-5");
+        super::normalize_and_validate_main_window_shortcuts(&mut config).unwrap();
+        let encoded = serde_json::to_string(&config).unwrap();
+        let mut reloaded: GlobalConfig = serde_json::from_str(&encoded).unwrap();
+        assert!(!reloaded.normalize_favorite_launch_group_ids());
+        super::normalize_and_validate_main_window_shortcuts(&mut reloaded).unwrap();
+        assert_eq!(
+            reloaded.favorite_launch_group_ids,
+            config.favorite_launch_group_ids
+        );
+        assert_eq!(
+            reloaded.launch_scheme_shortcuts,
+            config.launch_scheme_shortcuts
+        );
+        let state = std::sync::Arc::new(crate::state::AppState::new());
+        super::update_shortcut_map(&state, &reloaded);
+        assert!(matches!(
+            state.shortcut_map.read().get("ctrl+alt+f6"),
+            Some(crate::state::CoreShortcutAction::LaunchScheme(5))
+        ));
+        assert!(!state.shortcut_map.read().contains_key("ctrl+alt+f7"));
     }
 
     #[test]
@@ -2417,7 +2462,7 @@ impl GlobalConfig {
             .filter(|group_id| launch_group_ids.contains(group_id))
             .filter(|group_id| seen.insert((*group_id).to_string()))
             .map(str::to_string)
-            .take(3)
+            .take(MAX_FAVORITE_LAUNCH_GROUPS)
             .collect();
         original != self.favorite_launch_group_ids
     }
@@ -3427,7 +3472,12 @@ pub fn update_shortcut_map(state: &SharedState, cfg: &GlobalConfig) {
             .entry(shortcut.to_ascii_lowercase())
             .or_insert(crate::state::CoreShortcutAction::ToggleMainWindow);
     }
-    for (slot, binding) in cfg.launch_scheme_shortcuts.iter().take(3).enumerate() {
+    for (slot, binding) in cfg
+        .launch_scheme_shortcuts
+        .iter()
+        .take(MAX_LAUNCH_SCHEME_SHORTCUTS)
+        .enumerate()
+    {
         if !binding.shortcut.is_empty()
             && cfg
                 .launch_groups

@@ -8,6 +8,46 @@ use crate::state::SharedState;
 use std::path::Path;
 use tauri::Emitter;
 
+/// Choices for the pause menu shared by the room tools and the double-Esc module.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct PauseOptions {
+    pub(super) keep_source: bool,
+    pub(super) esc_starts_next_game: bool,
+}
+
+impl PauseOptions {
+    /// Drop choices that do not apply to the selected modules. Hostile auto-exit presses Esc on
+    /// its own, so it always requires the double-Esc module to stop in the lobby.
+    pub(super) fn applicable(self, features: RequestedFeatureGroups) -> Self {
+        Self {
+            keep_source: self.keep_source && (features.room_tools || features.esc_next_game),
+            esc_starts_next_game: self.esc_starts_next_game
+                && features.esc_next_game
+                && !features.hostile_auto_restart,
+        }
+    }
+
+    fn arguments(self, features: RequestedFeatureGroups) -> Vec<String> {
+        let options = self.applicable(features);
+        let mut arguments = Vec::new();
+        if options.keep_source {
+            arguments.push("--keep-source-pause".to_string());
+        }
+        if features.esc_next_game {
+            arguments.push("--esc-action".to_string());
+            arguments.push(
+                if options.esc_starts_next_game {
+                    "next-game"
+                } else {
+                    "lobby"
+                }
+                .to_string(),
+            );
+        }
+        arguments
+    }
+}
+
 pub(super) struct GeneratorInvocation<'a> {
     pub(super) processor: &'a Path,
     pub(super) account_id: &'a str,
@@ -16,6 +56,7 @@ pub(super) struct GeneratorInvocation<'a> {
     pub(super) mod_name: &'a str,
     pub(super) source_directory: Option<&'a Path>,
     pub(super) requested_features: RequestedFeatureGroups,
+    pub(super) pause_options: PauseOptions,
     pub(super) progress_ceiling: u8,
     pub(super) audio_options: Option<&'a super::rebuild::AudioOptions>,
 }
@@ -57,6 +98,7 @@ pub(super) async fn run_audio_mod_generator(
         mod_name,
         source_directory,
         requested_features,
+        pause_options,
         progress_ceiling,
         audio_options,
     } = invocation;
@@ -84,6 +126,7 @@ pub(super) async fn run_audio_mod_generator(
         "--features".to_string(),
         requested_features.generator_value().to_string(),
     ];
+    arguments.extend(pause_options.arguments(requested_features));
     if let Some(source) = source_directory {
         arguments.push("--source".to_string());
         arguments.push(source.to_string_lossy().into_owned());
@@ -187,4 +230,49 @@ pub(super) async fn run_audio_mod_generator(
         });
     }
     report.ok_or_else(|| "生成器没有返回完成结果".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn features(rooms: bool, esc: bool, hostile: bool) -> RequestedFeatureGroups {
+        RequestedFeatureGroups::from_options(
+            Some(true),
+            Some(rooms),
+            Some(esc),
+            None,
+            None,
+            Some(hostile),
+            None,
+            None,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn pause_options_only_reach_modules_that_use_them() {
+        let all = PauseOptions {
+            keep_source: true,
+            esc_starts_next_game: true,
+        };
+        assert!(all.arguments(features(false, false, false)).is_empty());
+        assert_eq!(
+            all.arguments(features(true, false, false)),
+            ["--keep-source-pause"]
+        );
+        assert_eq!(
+            all.arguments(features(false, true, false)),
+            ["--keep-source-pause", "--esc-action", "next-game"]
+        );
+        // Hostile auto-exit must never start another game.
+        assert_eq!(
+            all.arguments(features(true, true, true)),
+            ["--keep-source-pause", "--esc-action", "lobby"]
+        );
+        assert_eq!(
+            PauseOptions::default().arguments(features(true, true, false)),
+            ["--esc-action", "lobby"]
+        );
+    }
 }

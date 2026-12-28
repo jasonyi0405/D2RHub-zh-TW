@@ -23,6 +23,15 @@ function setup(occupied = false) {
   return { ...hook, config, updateConfig };
 }
 describe("launch scheme shortcut recording", () => {
+  it("records and clears the sixth scheme without changing the preceding bindings", async () => {
+    const { result, config } = setup();
+    config.launch_scheme_shortcuts = Array.from({ length: 6 }, (_, index) => ({ group_id: `scheme-${index}`, shortcut: "" }));
+    await act(() => result.current.handleShortcutKeyDown(event(), "scheme:5"));
+    expect(config.launch_scheme_shortcuts[5]).toEqual({ group_id: "scheme-5", shortcut: "Ctrl+Alt+1" });
+    expect(config.launch_scheme_shortcuts.slice(0, 5).every(binding => !binding.shortcut)).toBe(true);
+    act(() => result.current.handleClearShortcut("scheme:5"));
+    expect(config.launch_scheme_shortcuts[5]).toEqual({ group_id: "scheme-5", shortcut: "" });
+  });
   it("records and clears the shortcut while preserving its selected scheme", async () => {
     const { result, config } = setup();
     await act(() => result.current.handleShortcutKeyDown(event(), "scheme:0"));

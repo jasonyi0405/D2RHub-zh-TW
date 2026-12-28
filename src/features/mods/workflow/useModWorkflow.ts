@@ -259,7 +259,7 @@ export function useModWorkflow(options: Options) {
   return {
     view, libraryEdition, openAdd, draft, inspection, analysis, blockedReason, busy: busy || batch.busy, progress, error, notice, prepared, processorReady,
     preparationTask, batch,
-    en, minimalMode: !options.optionalFeaturesAvailable,
+    en, language: options.language, minimalMode: !options.optionalFeaturesAvailable,
     accounts: options.accounts.filter(account => account.initialized),
     readyCapsules: options.catalog.pool?.capsules.filter(capsule => capsule.ready && capsule.processed && capsule.edition === draft?.edition) ?? [],
     catalog: options.catalog,

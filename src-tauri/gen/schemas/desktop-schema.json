@@ -1125,10 +1125,22 @@
           "markdownDescription": "Enables the room_automation_get_config command without any pre-configured scope."
         },
         {
+          "description": "Enables the room_automation_get_float_button command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-room-automation-get-float-button",
+          "markdownDescription": "Enables the room_automation_get_float_button command without any pre-configured scope."
+        },
+        {
           "description": "Enables the room_automation_get_status command without any pre-configured scope.",
           "type": "string",
           "const": "allow-room-automation-get-status",
           "markdownDescription": "Enables the room_automation_get_status command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the room_automation_reset_float_button command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-room-automation-reset-float-button",
+          "markdownDescription": "Enables the room_automation_reset_float_button command without any pre-configured scope."
         },
         {
           "description": "Enables the room_automation_retry command without any pre-configured scope.",
@@ -1143,6 +1155,12 @@
           "markdownDescription": "Enables the room_automation_save_config command without any pre-configured scope."
         },
         {
+          "description": "Enables the room_automation_save_float_button command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-room-automation-save-float-button",
+          "markdownDescription": "Enables the room_automation_save_float_button command without any pre-configured scope."
+        },
+        {
           "description": "Enables the room_automation_start_followers command without any pre-configured scope.",
           "type": "string",
           "const": "allow-room-automation-start-followers",
@@ -1153,6 +1171,54 @@
           "type": "string",
           "const": "allow-room-automation-start-primary",
           "markdownDescription": "Enables the room_automation_start_primary command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the runeword_add_runes command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-runeword-add-runes",
+          "markdownDescription": "Enables the runeword_add_runes command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the runeword_export_progress command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-runeword-export-progress",
+          "markdownDescription": "Enables the runeword_export_progress command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the runeword_get_progress command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-runeword-get-progress",
+          "markdownDescription": "Enables the runeword_get_progress command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the runeword_open_window command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-runeword-open-window",
+          "markdownDescription": "Enables the runeword_open_window command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the runeword_replace_completed command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-runeword-replace-completed",
+          "markdownDescription": "Enables the runeword_replace_completed command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the runeword_set_always_on_top command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-runeword-set-always-on-top",
+          "markdownDescription": "Enables the runeword_set_always_on_top command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the runeword_set_completed command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-runeword-set-completed",
+          "markdownDescription": "Enables the runeword_set_completed command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the runeword_set_wanted command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-runeword-set-wanted",
+          "markdownDescription": "Enables the runeword_set_wanted command without any pre-configured scope."
         },
         {
           "description": "Enables the save_account_settings command without any pre-configured scope.",
@@ -2181,10 +2247,22 @@
           "markdownDescription": "Denies the room_automation_get_config command without any pre-configured scope."
         },
         {
+          "description": "Denies the room_automation_get_float_button command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-room-automation-get-float-button",
+          "markdownDescription": "Denies the room_automation_get_float_button command without any pre-configured scope."
+        },
+        {
           "description": "Denies the room_automation_get_status command without any pre-configured scope.",
           "type": "string",
           "const": "deny-room-automation-get-status",
           "markdownDescription": "Denies the room_automation_get_status command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the room_automation_reset_float_button command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-room-automation-reset-float-button",
+          "markdownDescription": "Denies the room_automation_reset_float_button command without any pre-configured scope."
         },
         {
           "description": "Denies the room_automation_retry command without any pre-configured scope.",
@@ -2199,6 +2277,12 @@
           "markdownDescription": "Denies the room_automation_save_config command without any pre-configured scope."
         },
         {
+          "description": "Denies the room_automation_save_float_button command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-room-automation-save-float-button",
+          "markdownDescription": "Denies the room_automation_save_float_button command without any pre-configured scope."
+        },
+        {
           "description": "Denies the room_automation_start_followers command without any pre-configured scope.",
           "type": "string",
           "const": "deny-room-automation-start-followers",
@@ -2209,6 +2293,54 @@
           "type": "string",
           "const": "deny-room-automation-start-primary",
           "markdownDescription": "Denies the room_automation_start_primary command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the runeword_add_runes command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-runeword-add-runes",
+          "markdownDescription": "Denies the runeword_add_runes command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the runeword_export_progress command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-runeword-export-progress",
+          "markdownDescription": "Denies the runeword_export_progress command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the runeword_get_progress command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-runeword-get-progress",
+          "markdownDescription": "Denies the runeword_get_progress command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the runeword_open_window command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-runeword-open-window",
+          "markdownDescription": "Denies the runeword_open_window command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the runeword_replace_completed command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-runeword-replace-completed",
+          "markdownDescription": "Denies the runeword_replace_completed command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the runeword_set_always_on_top command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-runeword-set-always-on-top",
+          "markdownDescription": "Denies the runeword_set_always_on_top command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the runeword_set_completed command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-runeword-set-completed",
+          "markdownDescription": "Denies the runeword_set_completed command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the runeword_set_wanted command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-runeword-set-wanted",
+          "markdownDescription": "Denies the runeword_set_wanted command without any pre-configured scope."
         },
         {
           "description": "Denies the save_account_settings command without any pre-configured scope.",
@@ -2509,6 +2641,12 @@
           "type": "string",
           "const": "main-window-commands",
           "markdownDescription": "Allows the main application window to invoke the complete D2RHub command surface."
+        },
+        {
+          "description": "Allows the runeword tracker to read display settings and manage only its own progress.",
+          "type": "string",
+          "const": "runeword-tracker-commands",
+          "markdownDescription": "Allows the runeword tracker to read display settings and manage only its own progress."
         },
         {
           "description": "Allows the statistics overlay to operate telemetry and window focus without administrative account or process commands.",

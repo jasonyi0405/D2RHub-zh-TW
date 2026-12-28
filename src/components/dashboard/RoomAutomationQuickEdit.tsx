@@ -1,3 +1,5 @@
+import { useChineseUiCopy } from "../../localization/useUiCopy";
+import { withTaiwanLocale } from "../../localization/locale";
 import { useAccounts } from "../../store/accounts";
 import { switchPrimary } from "../../features/roomAutomation/roles";
 import { RoomCollaborationMode, roomModeLabel } from "../../features/roomAutomation/RoomCollaborationMode";
@@ -64,7 +66,7 @@ interface QuickEditCopy {
   invalidSequence: string;
 }
 
-const QUICK_EDIT_COPY: Record<SettingsLanguage, QuickEditCopy> = {
+const QUICK_EDIT_COPY: Record<SettingsLanguage, QuickEditCopy> = withTaiwanLocale({
   "zh-CN": {
     trigger: "跟房配置",
     triggerTitle: "修改下一局跟房配置",
@@ -101,7 +103,7 @@ const QUICK_EDIT_COPY: Record<SettingsLanguage, QuickEditCopy> = {
     roomTooLong: "Generated room names and passwords are limited to 15 UTF-16 characters.",
     invalidSequence: "Sequence must be an integer from 0–4294967295; width must be 1–6.",
   },
-};
+});
 
 function namingDraft(config: RoomAutomationConfig): RoomNamingDraft {
   return {
@@ -145,6 +147,7 @@ export function RoomAutomationQuickEdit({
   language,
   onOpenSettings,
 }: RoomAutomationQuickEditProps) {
+  const tw = useChineseUiCopy();
   const allAccounts = useAccounts(state => state.accounts);
   const accounts = allAccounts.filter(account => account.initialized);
   const locale = normalizeSettingsLanguage(language);
@@ -328,7 +331,7 @@ export function RoomAutomationQuickEdit({
         next_sequence: Number(draft.nextSequence),
         sequence_width: Number(draft.sequenceWidth),
       }));
-      showToast("success", en ? "Room rule copied (includes password)" : "规则已复制（包含房间密码）");
+      showToast("success", en ? "Room rule copied (includes password)" : tw("规则已复制（包含房间密码）"));
     } catch (error) {
       setError(errorMessage(error));
     }
@@ -373,7 +376,7 @@ export function RoomAutomationQuickEdit({
         <DoorOpen size={13} strokeWidth={1.9} aria-hidden="true" />
         <span>{copy.trigger}</span>
         {snapshot?.config.collaboration_mode && snapshot.config.collaboration_mode !== "default"
-          && (snapshot.config.collaboration_mode !== "uber_diablo" || snapshot.config.show_uber_diablo_in_quick_settings) && <span className="text-2xs text-text-muted">{roomModeLabel(snapshot.config.collaboration_mode, locale === "en-US")}</span>}
+          && (snapshot.config.collaboration_mode !== "uber_diablo" || snapshot.config.show_uber_diablo_in_quick_settings) && <span className="text-2xs text-text-muted">{tw(roomModeLabel(snapshot.config.collaboration_mode, locale === "en-US"))}</span>}
         <ChevronDown size={12} strokeWidth={1.9} aria-hidden="true" />
       </button>
 
@@ -384,7 +387,7 @@ export function RoomAutomationQuickEdit({
           title={copy.title}
           width={760}
           className="room-naming-panel"
-          closeLabel={en ? "Close" : "关闭"}
+          closeLabel={en ? "Close" : tw("关闭")}
           onClose={() => { void closeEditor(); }}
         >
           <form
@@ -407,7 +410,7 @@ export function RoomAutomationQuickEdit({
                 onClick={() => setEditing(current => !current)}
               >
                 <ChevronDown size={14} aria-hidden="true" />
-                {editing ? (en ? "Hide details" : "收起详情") : (en ? "Edit room settings" : "编辑跟房设置")}
+                {editing ? (en ? "Hide details" : tw("收起详情")) : (en ? "Edit room settings" : tw("编辑跟房设置"))}
               </button>
             </div>
 
@@ -415,9 +418,9 @@ export function RoomAutomationQuickEdit({
               <div id={editFieldsId} className="room-quick-options-body" inert={!editing} aria-hidden={!editing}>
                 <fieldset className="room-quick-edit-fields" disabled={saving}>
                   <div className="room-quick-participants">
-                    <h3>{en ? "Participants" : "参与账号"}</h3>
+                    <h3>{en ? "Participants" : tw("参与账号")}</h3>
                     <label className="room-quick-role-label">
-                      <span>{en ? "Leader" : "主号"}</span>
+                      <span>{en ? "Leader" : tw("主号")}</span>
                       <select
                         className="line-input"
                         value={draft.primary_account_id}
@@ -439,7 +442,7 @@ export function RoomAutomationQuickEdit({
                       </select>
                     </label>
                     <fieldset className="room-quick-followers">
-                      <legend className="room-quick-role-label">{en ? "Followers" : "小号"}</legend>
+                      <legend className="room-quick-role-label">{en ? "Followers" : tw("小号")}</legend>
                       <div className="room-quick-account-picker">
                         {accounts.filter(account => account.id !== draft.primary_account_id).map(account => (
                           <label key={account.id}>
@@ -458,19 +461,19 @@ export function RoomAutomationQuickEdit({
                       </div>
                     </fieldset>
                     <p className="room-quick-role-help">
-                      {en ? "When you switch leaders, the previous leader becomes a follower." : "切换主号时，旧主号自动加入小号。"}
+                      {en ? "When you switch leaders, the previous leader becomes a follower." : tw("切换主号时，旧主号自动加入小号。")}
                     </p>
                   </div>
 
                   <div className="room-quick-rules">
                     <div className="room-quick-toolbar">
-                      <span>{en ? "Room rule" : "房间规则"}</span>
+                      <span>{en ? "Room rule" : tw("房间规则")}</span>
                       <div>
                         <Button type="button" size="sm" variant="ghost" onClick={copyRule}>
-                          <Copy size={13} aria-hidden="true" />{en ? "Copy" : "复制"}
+                          <Copy size={13} aria-hidden="true" />{en ? "Copy" : tw("复制")}
                         </Button>
                         <Button type="button" size="sm" variant="ghost" onClick={pasteRule}>
-                          <ClipboardPaste size={13} aria-hidden="true" />{en ? "Paste" : "粘贴"}
+                          <ClipboardPaste size={13} aria-hidden="true" />{en ? "Paste" : tw("粘贴")}
                         </Button>
                       </div>
                     </div>
@@ -520,11 +523,11 @@ export function RoomAutomationQuickEdit({
             <footer className="room-automation-quick-footer">
               <div>
                 <Button type="submit" size="sm" variant="secondary" disabled={saving || !draftDirtyRef.current}>
-                  {en ? "Save" : "保存"}
+                  {en ? "Save" : tw("保存")}
                 </Button>
                 <span className="room-quick-save-status" role="status">
                   {saving && <LoaderCircle className="animate-spin" size={12} aria-hidden="true" />}
-                  {saving ? copy.saving : en ? "Saves when you leave" : "离开时自动保存"}
+                  {saving ? copy.saving : en ? "Saves when you leave" : tw("离开时自动保存")}
                 </span>
               </div>
               <button type="button" className="room-automation-quick-settings" disabled={saving}

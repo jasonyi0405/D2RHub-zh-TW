@@ -3,6 +3,7 @@ use crate::capabilities::room_automation_config::RoomAutomationConfigSnapshot;
 use crate::capabilities::room_automation_runtime::{
     RoomAutomationCommandState, RoomAutomationManager, RoomAutomationSaveOutcome,
 };
+use crate::capabilities::room_float_button::{FloatButtonSettings, FloatButtonSize};
 use crate::state::SharedState;
 use std::sync::Arc;
 use tauri::Manager;
@@ -122,4 +123,32 @@ pub(crate) fn room_automation_retry(
 #[tauri::command(async)]
 pub(crate) fn room_automation_cancel(app: tauri::AppHandle) -> Result<WorkflowStatus, String> {
     manager(&app)?.cancel()
+}
+
+#[tauri::command(async)]
+pub(crate) fn room_automation_get_float_button(
+    app: tauri::AppHandle,
+) -> Result<FloatButtonSettings, String> {
+    Ok(manager(&app)?.float_button()?.settings())
+}
+
+#[tauri::command(async)]
+pub(crate) fn room_automation_save_float_button(
+    app: tauri::AppHandle,
+    global: tauri::State<'_, SharedState>,
+    enabled: bool,
+    size: FloatButtonSize,
+) -> Result<FloatButtonSettings, String> {
+    let _profile = global
+        .runtime_activation_lock
+        .try_lock()
+        .ok_or_else(|| "模式切换或模块操作进行中，请稍后重试".to_string())?;
+    manager(&app)?.float_button()?.save(enabled, size)
+}
+
+#[tauri::command(async)]
+pub(crate) fn room_automation_reset_float_button(
+    app: tauri::AppHandle,
+) -> Result<FloatButtonSettings, String> {
+    manager(&app)?.float_button()?.reset_position()
 }

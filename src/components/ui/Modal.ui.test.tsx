@@ -1,7 +1,10 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Modal } from "./Modal";
+import { I18nRuntime } from "../../i18n";
+import { useGlobalConfig } from "../../store/globalConfig";
+import type { GlobalConfig } from "../../store/types";
 
 function Harness() {
   const [open, setOpen] = useState(false);
@@ -19,6 +22,25 @@ function Harness() {
 afterEach(cleanup);
 
 describe("Modal focus management", () => {
+  it("preserves explicitly localized draft headings and dialog names while the saved language differs", async () => {
+    const previous = useGlobalConfig.getState().config;
+    const view = (title: string) => (
+      <><I18nRuntime /><Modal open onClose={() => {}} title={title} titleIsLocalized>Settings</Modal></>
+    );
+    try {
+      useGlobalConfig.setState({ config: { ...previous, app_language: "en-US" } as GlobalConfig });
+      const { rerender } = render(view("Settings Center"));
+      for (const title of ["设置中心 · 有未保存的修改", "設定中心 · 有未儲存的修改", "設定中心 · 儲存中"]) {
+        await act(async () => rerender(view(title)));
+        expect(screen.getByRole("dialog", { name: title })).toBeTruthy();
+        expect(screen.getByRole("heading", { name: title })).toBeTruthy();
+      }
+    } finally {
+      cleanup();
+      useGlobalConfig.setState({ config: previous });
+    }
+  });
+
   it("renders outside the app shell so its fixed positioning cannot be overridden or clipped", () => {
     render(<div className="app-shell"><Modal open onClose={() => {}} title="Account">Account</Modal></div>);
     const dialog = screen.getByRole("dialog", { name: "Account" });
@@ -40,15 +62,25 @@ describe("Modal focus management", () => {
     expect(closeSettings).not.toHaveBeenCalled();
   });
 
-  it("ignores backdrop click while supporting right click and Escape", () => {
+  it("ignores backdrop clicks while supporting the dialog's context action and Escape", () => {
     const close = vi.fn();
-    render(<Modal open onClose={close} title="Settings" closeOnContextMenu closeOnBackdropClick={false}>Settings</Modal>);
+    render(<Modal open onClose={close} title="Settings" closeOnContextMenu><p>Settings content</p></Modal>);
     const dialog = screen.getByRole("dialog");
     fireEvent.click(dialog);
-    expect(close).not.toHaveBeenCalled();
     fireEvent.contextMenu(dialog);
+    expect(close).not.toHaveBeenCalled();
+    fireEvent.contextMenu(screen.getByText("Settings content"));
     fireEvent.keyDown(window, { key: "Escape" });
     expect(close).toHaveBeenCalledTimes(2);
+  });
+
+  it("allows a read-only dialog to opt in to backdrop dismissal", () => {
+    const close = vi.fn();
+    render(<Modal open onClose={close} title="Details" closeOnBackdropClick><p>Launch details</p></Modal>);
+    fireEvent.click(screen.getByText("Launch details"));
+    expect(close).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("dialog"));
+    expect(close).toHaveBeenCalledTimes(1);
   });
 
   it("skips hidden sections when wrapping keyboard focus", () => {

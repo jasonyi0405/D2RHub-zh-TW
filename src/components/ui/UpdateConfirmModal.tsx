@@ -1,54 +1,19 @@
-import { ProgressBar } from "./ProgressBar";
-import { useEffect, useState } from "react";
 import { Download } from "lucide-react";
 import { Modal } from "./Modal";
 import { Button } from "./Button";
-import { invokeCommand } from "../../platform/tauri";
-import { taskGateway } from "../../features/tasks/gateway";
-import { subscribeBeforeReadingTasks } from "../../features/tasks/taskSync";
-import type { TaskSnapshot } from "../../features/tasks/types";
+import { useUiCopy } from "../../localization/useUiCopy";
 
 interface Props { open: boolean; onClose: () => void; version: string; downloadUrl?: string }
 export default function UpdateConfirmModal({ open, onClose, version }: Props) {
-  const [busy, setBusy] = useState(false);
-  const [downloaded, setDownloaded] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [task, setTask] = useState<TaskSnapshot | null>(null);
-  useEffect(() => { setDownloaded(false); setError(null); setTask(null); }, [version]);
-  useEffect(() => {
-    if (!open) return;
-    let live = true; let stop: (() => void) | undefined;
-    void subscribeBeforeReadingTasks(taskGateway, snapshot => {
-      if (!live) return;
-      const current = [...snapshot.values()].filter(t => t.kind === "software-update-download" && t.subject === version).sort((a,b) => b.task_id-a.task_id)[0];
-      if (current) { setTask(current); if (current.state === "succeeded") setDownloaded(true); }
-    }).then(s => { if (live) stop=s; else s(); }).catch(e => { if (live) setError(String(e)); });
-    return () => { live=false; stop?.(); };
-  }, [open, version]);
-  const running = busy || task?.state === "running";
-  const liveTask = task?.state === "running" ? task : null;
-  const act = async () => {
-    setBusy(true); setError(null);
-    try {
-      if (downloaded) await invokeCommand("launch_downloaded_update", { version });
-      else { await invokeCommand("download_software_update", { version }); setDownloaded(true); }
-    } catch (e) { setError(String(e)); if (downloaded) setDownloaded(false); }
-    finally { setBusy(false); }
-  };
-  return <Modal open={open} onClose={onClose} title="软件更新" width="max-w-sm" footer={<>
-    <Button variant="ghost" onClick={onClose}>{running ? "后台下载" : "稍后"}</Button>
-    {task?.state === "running" ? <Button disabled={task.cancel_requested} onClick={() => void taskGateway.cancel(task.task_id).catch(e => setError(String(e)))}>取消下载</Button>
-      : <Button variant="primary" disabled={running} onClick={() => void act()}>{downloaded ? "安装更新" : "下载安装包"}</Button>}
-  </>}>
-    <div className="space-y-3">
-      <p className="text-sm font-semibold"><Download size={17} className="inline mr-2" />发现新版本 v{version.replace(/^v/, "")}</p>
-      <p className="text-xs text-text-muted">{downloaded ? "下载完成，校验通过。点击安装将退出 Hub 并启动完整安装器。" : "应用内下载安装包，首选源失败时自动切换；校验通过后才允许安装。"}</p>
-      {running && <div className="software-update-progress" role="status" aria-live="polite">
-        <div><span>{liveTask?.message || (downloaded ? "正在启动安装器…" : "正在准备下载…")}</span>
-          {liveTask && <span>{liveTask.progress}%</span>}</div>
-        <ProgressBar value={liveTask?.progress} label="安装包下载进度" />
-      </div>}
-      {error && <p role="alert" className="text-xs text-error break-words">{error}</p>}
+  const copy = useUiCopy();
+  return <Modal open={open} onClose={onClose} title={copy("软件更新", "Software update")} width="max-w-sm" closeOnBackdropClick
+    footer={<Button variant="primary" onClick={onClose}>{copy("我知道了", "Got it")}</Button>}>
+    <div className="space-y-3" data-i18n-skip>
+      <p className="text-sm font-semibold"><Download size={17} className="inline mr-2" />{copy("发现新版本 v{version}", "New version v{version}", { version: version.replace(/^v/, "") })}</p>
+      <p className="text-xs text-text-muted">{copy(
+        "此版本包含繁体中文与双击 Esc 返回大厅修订。请重新执行本机繁中整合建置流程，取得新版安装包；直接安装官方版本会覆盖这些修改。",
+        "This build includes Traditional Chinese and Double Esc to lobby changes. Run the local integration/build workflow again for updates; installing the official build would replace these changes.")}</p>
+      <p className="text-xs text-text-muted">{copy("官方版本提示与 Mod 资源检查仍然保留。", "Official version notices and Mod resource checks remain available.")}</p>
     </div>
   </Modal>;
 }

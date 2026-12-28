@@ -1,3 +1,4 @@
+import { uiCopy } from "../localization/locale";
 import type {
   AccountMeta,
   GlobalConfig,
@@ -30,7 +31,8 @@ export interface LaunchGroupAvailability {
   issues: LaunchGroupMemberIssue[];
 }
 
-export const MAX_FAVORITE_LAUNCH_GROUPS = 3;
+export const MAX_FAVORITE_LAUNCH_GROUPS = 6;
+export const MAX_LAUNCH_SCHEME_SHORTCUTS = 6;
 
 export function launchGroupIssueReason(issue: LaunchGroupMemberIssue): string {
   if (issue.reason === "missing") return "账号已删除";
@@ -255,11 +257,12 @@ export function launchEntriesForGroup(
     });
 }
 
-export function nextLaunchGroupName(groups: readonly LaunchGroup[]): string {
+export function nextLaunchGroupName(groups: readonly LaunchGroup[], language?: string | null): string {
   const names = new Set(groups.map(group => group.name.trim().toLocaleLowerCase()));
+  const nameFor = (index: number) => uiCopy("启动方案 {number}", "Launch scheme {number}", language, { number: index });
   let index = 1;
-  while (names.has(`启动方案 ${index}`.toLocaleLowerCase())) index += 1;
-  return `启动方案 ${index}`;
+  while (names.has(nameFor(index).toLocaleLowerCase())) index += 1;
+  return nameFor(index);
 }
 
 export function launchGroupNameExists(

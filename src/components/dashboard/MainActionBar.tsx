@@ -14,6 +14,7 @@ import type { BatchSelection } from "../../hooks/useAccountBatch";
 import { useI18n } from "../../i18n";
 import { AccountSelectionMenu } from "./AccountSelectionMenu";
 import type { BatchMode } from "../../hooks/useAccountBatch";
+import { RunewordQuickOpen } from "../../features/runewords/RunewordQuickOpen";
 import { WindowLayoutQuickControls } from "../../features/windowLayouts/WindowLayoutQuickControls";
 
 interface MainActionBarProps {
@@ -119,6 +120,7 @@ export function MainActionBar({
             />
           )}
           {showOptionalFeatures && !batchSelection?.mode && <RecognitionQuickEdit />}
+          {showOptionalFeatures && !batchSelection?.mode && <RunewordQuickOpen />}
           {onOpenWindowLayouts && <WindowLayoutQuickControls onOpenSettings={onOpenWindowLayouts} disabled={launching || !!batchBusy || !!draft} />}
         </div>
         <div className="dashboard-manage-controls" role="group" aria-label={config?.app_language === "en-US" ? "Management" : "管理工具"}>

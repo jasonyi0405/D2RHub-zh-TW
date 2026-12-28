@@ -36,7 +36,7 @@ export function workflowFixture({ draft: draftOverrides, state = modState, en = 
     inspection: { state, loading: false, error: null, scannedAt: 1,
       refresh: vi.fn(async () => state), inspect: vi.fn(async () => state), accept: vi.fn() },
     analysis, blockedReason: analysis.blockedReason, busy: false, progress: null, error: null, notice: null,
-    prepared: false, processorReady: true, en, minimalMode: false, accounts: [testAccount], readyCapsules: [], catalog: testCatalog(),
+    prepared: false, processorReady: true, en, language: en ? "en-US" : "zh-CN", minimalMode: false, accounts: [testAccount], readyCapsules: [], catalog: testCatalog(),
     batch: {} as ModWorkflowController["batch"],
     preparationTask: { currentTask: null, cancel: vi.fn(async () => {}), cancelError: null, cancelling: false },
     actions: { requestProcessing: vi.fn(), openLibrary: vi.fn(), discardDraft: vi.fn(), changeRecipe: vi.fn(), changeFeatures: vi.fn(), chooseTarget: vi.fn(),

@@ -1,16 +1,18 @@
 import type { WindowLayout } from "../../store/types";
 import { useId } from "react";
 import { visibleSlotRect } from "../../features/windowLayouts/model";
+import { useUiCopy } from "../../localization/useUiCopy";
 
 export function SchemeLayoutPreview({ layout, names }: { layout: WindowLayout; names?: string[] }) {
   const previewId = useId().replaceAll(":", "");
+  const copy = useUiCopy();
   if (!layout.monitors.length) return null;
   const left = Math.min(...layout.monitors.map(monitor => monitor.bounds.x));
   const top = Math.min(...layout.monitors.map(monitor => monitor.bounds.y));
   const width = Math.max(...layout.monitors.map(monitor => monitor.bounds.x + monitor.bounds.width)) - left;
   const height = Math.max(...layout.monitors.map(monitor => monitor.bounds.y + monitor.bounds.height)) - top;
   if (width <= 0 || height <= 0) return null;
-  return <svg className={names ? "scheme-layout-preview" : "layout-footprint"} role={names ? "img" : undefined} aria-hidden={!names || undefined} aria-label={names ? "方案窗口位置预览" : undefined} viewBox={`${left - 30} ${top - 30} ${width + 60} ${height + 60}`}>
+  return <svg className={names ? "scheme-layout-preview" : "layout-footprint"} role={names ? "img" : undefined} aria-hidden={!names || undefined} aria-label={names ? copy("方案窗口位置预览", "Scheme window position preview") : undefined} viewBox={`${left - 30} ${top - 30} ${width + 60} ${height + 60}`} data-i18n-skip>
     {names && <defs>{layout.windows.map((slot, index) => {
       const rect = visibleSlotRect(slot, layout.monitors);
       return <clipPath id={`${previewId}-${index}`} key={index}><rect x={rect.x + 8} y={rect.y + 8} width={Math.max(0, rect.width - 16)} height={Math.max(0, rect.height - 16)} /></clipPath>;

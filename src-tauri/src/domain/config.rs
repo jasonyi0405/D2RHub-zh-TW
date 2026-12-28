@@ -33,6 +33,8 @@ use std::collections::BTreeMap;
 /// The command/application layer owns migrations, while this domain module owns
 /// the stable serialized shape and defaults.
 pub(crate) const CURRENT_CONFIG_VERSION: u32 = 13;
+pub(crate) const MAX_FAVORITE_LAUNCH_GROUPS: usize = 6;
+pub(crate) const MAX_LAUNCH_SCHEME_SHORTCUTS: usize = 6;
 
 pub(crate) const FEATURE_PROFILE_NORMAL: &str = "normal";
 pub(crate) const FEATURE_PROFILE_MINIMAL: &str = "minimal";
@@ -42,11 +44,13 @@ pub(crate) const OPTIONAL_MODULE_OVERLAYS: &str = "overlays";
 pub(crate) const OPTIONAL_MODULE_PET: &str = "pet";
 pub(crate) const OPTIONAL_MODULE_AUTOMATION: &str = "automation";
 pub(crate) const OPTIONAL_MODULE_ROOM_AUTOMATION: &str = "room-automation";
-const OPTIONAL_MODULE_ORDER: [&str; 4] = [
+pub(crate) const OPTIONAL_MODULE_RUNEWORDS: &str = "runeword-tracker";
+const OPTIONAL_MODULE_ORDER: [&str; 5] = [
     OPTIONAL_MODULE_OVERLAYS,
     OPTIONAL_MODULE_PET,
     OPTIONAL_MODULE_AUTOMATION,
     OPTIONAL_MODULE_ROOM_AUTOMATION,
+    OPTIONAL_MODULE_RUNEWORDS,
 ];
 
 /// These values are persistence defaults, not runtime feature registration.
@@ -274,7 +278,7 @@ pub struct GlobalConfig {
     /// 是否为每个游戏账号窗口设置独立的任务栏 AppUserModelID。
     #[serde(default)]
     pub separate_game_taskbar_icons: bool,
-    /// 应用界面语言 ("zh-CN" / "en-US")
+    /// 应用界面语言 ("zh-CN" / "zh-TW" / "en-US")
     #[serde(default = "default_app_language")]
     pub app_language: String,
     /// Missing on older installations that stored their selection in the WebView.
@@ -659,5 +663,25 @@ mod tests {
         assert_eq!(first_serialized, second_serialized);
         assert_eq!(first_serialized["unknown_legacy_marker"], "ignored");
         assert!(first_serialized.get("legacy_path_migration").is_none());
+    }
+}
+
+#[cfg(test)]
+mod localization_tests {
+    #[test]
+    fn saved_ui_language_roundtrips_without_changing_account_or_game_data() {
+        for language in ["zh-CN", "zh-TW", "en-US"] {
+            let config = super::GlobalConfig {
+                app_language: language.into(),
+                ..Default::default()
+            };
+            let json = serde_json::to_string(&config).unwrap();
+            let loaded: super::GlobalConfig = serde_json::from_str(&json).unwrap();
+            assert_eq!(loaded.app_language, language);
+        }
+        let mut legacy_json = serde_json::to_value(super::GlobalConfig::default()).unwrap();
+        legacy_json.as_object_mut().unwrap().remove("app_language");
+        let legacy: super::GlobalConfig = serde_json::from_value(legacy_json).unwrap();
+        assert_eq!(legacy.app_language, "zh-CN");
     }
 }

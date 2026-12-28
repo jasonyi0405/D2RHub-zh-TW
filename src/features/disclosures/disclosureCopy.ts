@@ -1,3 +1,4 @@
+import { uiCopy, withTaiwanLocale } from "../../localization/locale";
 import type { OptionalModuleTabId, SettingsLanguage } from "../settings/settingsRegistry";
 
 export interface DisclosureSection {
@@ -16,7 +17,7 @@ export interface DisclosureCopy {
   waiting: string;
 }
 
-const APPLICATION_COPY: Record<SettingsLanguage, Omit<DisclosureCopy, "context">> = {
+const APPLICATION_COPY: Record<SettingsLanguage, Omit<DisclosureCopy, "context">> = withTaiwanLocale({
   "zh-CN": {
     title: "使用须知与免责声明",
     summary: "请在使用 D2RHub 前了解它的工作方式、系统权限与账号风险。",
@@ -69,9 +70,9 @@ const APPLICATION_COPY: Record<SettingsLanguage, Omit<DisclosureCopy, "context">
     accept: "I understand and accept",
     waiting: "Review the notice above. The accept button will unlock when the countdown ends.",
   },
-};
+});
 
-const MODULE_COPY: Record<SettingsLanguage, Record<OptionalModuleTabId, Omit<DisclosureCopy, "context">>> = {
+const MODULE_COPY: Record<SettingsLanguage, Record<OptionalModuleTabId, Omit<DisclosureCopy, "context">>> = withTaiwanLocale({
   "zh-CN": {
     overlays: {
       title: "添加“桌面悬浮窗”前请了解",
@@ -139,6 +140,24 @@ const MODULE_COPY: Record<SettingsLanguage, Record<OptionalModuleTabId, Omit<Dis
           title: "风险与免责",
           tone: "warning",
           body: "游戏延迟、界面状态、窗口识别或版本更新可能造成输入错误、进入错误房间或流程失败；键位文件也可能发生冲突或恢复失败。自动化行为可能被暴雪认定为违反规则并导致账号处罚。启用前请核对账号、窗口和配置；在法律允许范围内，相关账号、游戏内及配置后果与损失由使用者自行承担。",
+        },
+      ],
+      cancel: "暂不添加",
+      accept: "我已了解并添加",
+      waiting: "接受按钮将在倒计时结束后启用",
+    },
+    "runeword-tracker": {
+      title: "添加“符文之语追踪器”前请了解",
+      summary: "此说明仅在你第一次添加本模块时出现。",
+      sections: [
+        {
+          title: "功能与原理",
+          body: "本模块在独立窗口列出符文之语配方。你手动勾选已做出的配方，模块会合计其余配方所需的符文。进度按 D2RHub 账号分开记录，只保存在本机；删除账号后其进度仍会保留，可在追踪器中清除。模块只使用账号名称，不使用网络，也不会读取游戏内存或操作游戏。",
+        },
+        {
+          title: "资料来源与限制",
+          tone: "warning",
+          body: "配方、名称与天梯限定标记改编自 awdrrawd 的 MIT 授权项目，魔法属性整理自 blizzhackers/d2data 的游戏数据表，可能与当前游戏版本不同，请以游戏内实际信息为准。尚需符文按未完成配方计算，不代表你的库存。",
         },
       ],
       cancel: "暂不添加",
@@ -219,8 +238,26 @@ const MODULE_COPY: Record<SettingsLanguage, Record<OptionalModuleTabId, Omit<Dis
       accept: "Understand and add",
       waiting: "The add button will unlock when the countdown ends.",
     },
+    "runeword-tracker": {
+      title: "Before adding Runeword Tracker",
+      summary: "This notice appears only the first time you add this module.",
+      sections: [
+        {
+          title: "What it does",
+          body: "This module lists runeword recipes in its own window. You check off the ones you have made, and it totals the runes for the rest. Progress is kept separately for each D2RHub account and stays on this computer. Deleting an account keeps its progress until you clear it in the tracker. The module uses only account names. It does not use the network, read game memory, or operate the game.",
+        },
+        {
+          title: "Data source and limits",
+          tone: "warning",
+          body: "Recipes, names, and ladder marks are adapted from awdrrawd's MIT-licensed project, and magic properties come from the game tables in blizzhackers/d2data. They may differ from the current game version. Treat the game as the source of truth. Runes needed are calculated from unfinished recipes and do not reflect your stash.",
+        },
+      ],
+      cancel: "Not now",
+      accept: "Understand and add",
+      waiting: "The add button will unlock when the countdown ends.",
+    },
   },
-};
+});
 
 export function applicationDisclosureCopy(language: SettingsLanguage, version: string | null): DisclosureCopy {
   return {
@@ -232,6 +269,6 @@ export function applicationDisclosureCopy(language: SettingsLanguage, version: s
 export function moduleDisclosureCopy(language: SettingsLanguage, module: OptionalModuleTabId): DisclosureCopy {
   return {
     ...MODULE_COPY[language][module],
-    context: language === "en-US" ? "Optional module" : "可选模块",
+    context: uiCopy("可选模块", "Optional module", language),
   };
 }

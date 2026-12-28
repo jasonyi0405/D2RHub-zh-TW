@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useLaunchGroupController } from "./useLaunchGroupController";
 import { useAccounts } from "../store/accounts";
@@ -7,6 +7,7 @@ import { useLaunch } from "../store/launch";
 import type { AccountMeta, GlobalConfig, LaunchGroup, SchemeEnvironment, WindowLayout } from "../store/types";
 import { invokeCommand } from "../platform/tauri";
 import { LaunchGroupEditor } from "../components/dashboard/LaunchGroupEditor";
+import { showToast } from "../components/ui/Toast";
 
 vi.mock("../platform/tauri", () => ({ invokeCommand: vi.fn(), listenEvent: vi.fn(), emitEvent: vi.fn() }));
 vi.mock("../components/ui/Toast", () => ({ showToast: vi.fn() }));
@@ -36,7 +37,77 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+function ExistingSchemeEditor({ group = scheme }: { group?: LaunchGroup }) {
+  const controller = useLaunchGroupController();
+  return <><button onClick={() => controller.edit(group)}>Open test scheme</button><button onClick={controller.create}>New test scheme</button>
+    <LaunchGroupEditor launchGroups={controller} /></>;
+}
+
 describe("independent launch scheme drafts", () => {
+  it.each(["Open test scheme", "New test scheme"])("keeps unsaved changes when clicking outside after %s", async (opener) => {
+    render(<ExistingSchemeEditor />);
+    fireEvent.click(screen.getByRole("button", { name: opener }));
+    const name = await screen.findByRole<HTMLInputElement>("textbox", { name: "方案名称" });
+    fireEvent.change(name, { target: { value: "未儲存草稿" } });
+    const dialog = screen.getByRole("dialog");
+    fireEvent.mouseDown(dialog);
+    fireEvent.click(dialog);
+    expect(name.value).toBe("未儲存草稿");
+    expect(screen.getByRole("dialog")).toBe(dialog);
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(mutatingCalls()).toEqual([]);
+  });
+  it("captures read-only system settings into the selected scheme member while keeping explicit FPS and resolution", async () => {
+    const systemSettings = { "Framerate Cap": 60, "Framerate Target": 60, "Screen Resolution (Windowed)": "2560x1440", "Texture Quality": 3, "Master Volume": 17 };
+    vi.mocked(invokeCommand).mockResolvedValueOnce(systemSettings as never);
+    act(() => useGlobalConfig.setState(state => ({ config: { ...state.config!, app_language: "zh-TW" } })));
+    render(<ExistingSchemeEditor />);
+    fireEvent.click(screen.getByRole("button", { name: "Open test scheme" }));
+    const fps = await screen.findByRole<HTMLInputElement>("spinbutton", { name: "b 方案 FPS 上限" });
+    const member = within(fps.closest("section")!);
+    fireEvent.change(fps, { target: { value: "31" } });
+    fireEvent.change(fps, { target: { value: "30" } });
+    fireEvent.click(member.getByText("獨立遊戲設定"));
+    fireEvent.click(member.getByRole("button", { name: "快照系統配置" }));
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith("success", "已將系統設定快照到方案草稿"));
+    expect(invokeCommand).toHaveBeenCalledWith("get_game_settings", { accountId: "b" });
+    expect(mutatingCalls()).toEqual([]);
+    expect(fps.value).toBe("30");
+    expect(member.getByRole<HTMLInputElement>("textbox", { name: "b 分辨率" }).value).toBe("1280x720");
+    expect(systemSettings["Framerate Cap"]).toBe(60);
+    fireEvent.click(screen.getByRole("button", { name: "保存方案" }));
+    await waitFor(() => expect(invokeCommand).toHaveBeenCalledWith("save_launch_scheme", expect.objectContaining({
+      expectedRevision: 4,
+      scheme: expect.objectContaining({
+        members: [
+          expect.objectContaining({ account_id: "b", fps: 30, resolution: "1280x720", snapshot: expect.objectContaining({ game_settings: systemSettings }) }),
+          expect.objectContaining({ account_id: "a", snapshot: expect.objectContaining({ game_settings: { Quality: 2 } }) }),
+        ],
+      }),
+    })));
+    expect(mutatingCalls().map(([command]) => command)).toEqual(["save_launch_scheme"]);
+  });
+
+  it("keeps the member draft when a system snapshot is missing and allows saving an unlimited cap", async () => {
+    vi.mocked(invokeCommand).mockResolvedValueOnce({} as never);
+    render(<ExistingSchemeEditor />);
+    fireEvent.click(screen.getByRole("button", { name: "Open test scheme" }));
+    const fps = await screen.findByRole<HTMLInputElement>("spinbutton", { name: "b 方案 FPS 上限" });
+    const member = within(fps.closest("section")!);
+    fireEvent.click(member.getByText("独立游戏设置"));
+    fireEvent.click(member.getByRole("button", { name: "快照系统配置" }));
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith("error", expect.stringContaining("系统 Settings.json 没有可用的设置")));
+    fireEvent.change(fps, { target: { value: "" } });
+    expect((screen.getByRole("button", { name: "保存方案" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(fps, { target: { value: "0" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存方案" }));
+    await waitFor(() => expect(invokeCommand).toHaveBeenCalledWith("save_launch_scheme", expect.objectContaining({
+      scheme: expect.objectContaining({ members: expect.arrayContaining([
+        expect.objectContaining({ account_id: "b", fps: 0, snapshot: expect.objectContaining({ game_settings: { Quality: 2 } }) }),
+      ]) }),
+    })));
+  });
   it("uses the bound window title and keeps position fields available for unmatched accounts", async () => {
     const { result } = renderHook(() => useLaunchGroupController());
     await act(async () => result.current.edit(scheme));
@@ -49,6 +120,9 @@ describe("independent launch scheme drafts", () => {
     expect(screen.getByText(/方案布局 · 位置 1/)).toBeTruthy();
     expect(screen.queryByRole("textbox", { name: "a 分辨率" })).toBeNull();
     expect((screen.getByRole("textbox", { name: "b 分辨率" }) as HTMLInputElement).disabled).toBe(false);
+    const boundMember = within(screen.getByRole("spinbutton", { name: "a 方案 FPS 上限" }).closest("section")!);
+    fireEvent.click(boundMember.getByText("独立游戏设置"));
+    expect(boundMember.getByRole("switch", { name: "垂直同步" })).toBeTruthy();
     act(() => result.current.updateMember("a", { snapshot: { ...result.current.draft!.members[1].snapshot!, game_settings: {} } }));
     view.rerender(<LaunchGroupEditor launchGroups={result.current} />);
     expect(mutatingCalls()).toEqual([]);

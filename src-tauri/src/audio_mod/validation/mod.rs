@@ -353,7 +353,10 @@ fn validate_compatible_audio_mod_directory_with_policy(
             .iter()
             .any(|g| g.id == ESC_NEXT_GAME_FEATURE_ID)
         {
-            return Err("敌对自动重开缺少双击 Esc 模块".into());
+            return Err("敌对自动退房缺少双击 Esc 模块".into());
+        }
+        if crate::domain::mod_processing::esc_starts_next_game(&feature_groups) {
+            return Err("敌对自动退房要求双击 Esc 返回大厅，请重新加工".into());
         }
         let root = mod_directory.join(format!("{mod_name}.mpq"));
         let table = std::fs::read_to_string(root.join("data/global/excel/sounds.txt"))
@@ -403,7 +406,12 @@ fn validate_compatible_audio_mod_directory_with_policy(
         .iter()
         .find(|group| current_feature_protocol && group.id == ESC_NEXT_GAME_FEATURE_ID)
     {
-        validate_esc_next_game_layouts(&mod_directory, mod_name, group.recipe_version)?;
+        validate_esc_next_game_layouts(
+            &mod_directory,
+            mod_name,
+            group.recipe_version,
+            crate::domain::mod_processing::esc_starts_next_game(&feature_groups),
+        )?;
     }
     if current_feature_protocol
         && feature_groups
@@ -728,6 +736,8 @@ pub(super) fn installed_mods(mods_directory: &Path) -> Vec<InstalledMod> {
                             audio_reusable: false,
                             auto_exit_on_death_enabled: false,
                             room_tools_default_hell: true,
+                            keep_source_pause: false,
+                            esc_starts_next_game: false,
                             scene_audio_enabled: true,
                         });
                     }
@@ -747,6 +757,8 @@ pub(super) fn installed_mods(mods_directory: &Path) -> Vec<InstalledMod> {
                     audio_reusable: false,
                     auto_exit_on_death_enabled: false,
                     room_tools_default_hell: true,
+                    keep_source_pause: false,
+                    esc_starts_next_game: false,
                     scene_audio_enabled: true,
                 });
             }
@@ -826,6 +838,9 @@ pub(super) fn installed_mods(mods_directory: &Path) -> Vec<InstalledMod> {
                     .is_none_or(|options| options.areas != "none"),
                 room_tools_default_hell: super::room_tool_options::default_hell(&entry.path())
                     .unwrap_or(true),
+                keep_source_pause: super::room_tool_options::keep_source_pause(&entry.path())
+                    .unwrap_or(false),
+                esc_starts_next_game: super::room_tool_options::esc_starts_next_game(&entry.path()),
             })
         })
         .collect::<Vec<_>>();

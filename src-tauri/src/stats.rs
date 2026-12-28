@@ -1773,6 +1773,10 @@ pub fn open_stats_page(
         .map_err(|error| format!("序列化统计页偏好失败: {error}"))?
         .unwrap_or_else(|| "null".to_string());
     let preferences_json = escape_json_for_html_script(&preferences_json);
+    let config = state.configuration().snapshot();
+    let language = config
+        .as_ref()
+        .map_or("zh-CN", |config| config.app_language.as_str());
     let html = render_stats_template(
         &template,
         &stats_json,
@@ -1780,12 +1784,18 @@ pub fn open_stats_page(
         api_port,
         &api_token,
         "sand",
+        language,
     );
 
     // 4. 写入 stateData/stats.html（使相对路径 img/ 可用）
     let state_data_dir = Path::new(&state.app_data_dir).join("stateData");
     std::fs::create_dir_all(&state_data_dir)
         .map_err(|e| format!("创建 stateData 目录失败: {}", e))?;
+    std::fs::copy(
+        template_path.with_file_name("zh-tw-offline.js"),
+        state_data_dir.join("zh-tw-offline.js"),
+    )
+    .map_err(|error| format!("复制离线语言资源失败: {error}"))?;
     let html_path = state_data_dir.join("stats.html");
     std::fs::write(&html_path, html).map_err(|e| format!("写入 stats.html 失败: {}", e))?;
 

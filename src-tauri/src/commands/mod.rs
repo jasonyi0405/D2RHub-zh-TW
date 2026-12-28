@@ -13,6 +13,7 @@ pub(crate) mod launch_scheme;
 pub(crate) mod launch_scheme_recovery;
 pub mod pet;
 pub mod room_automation;
+pub(crate) mod runeword_tracker;
 pub mod settings;
 pub mod system;
 pub mod task;

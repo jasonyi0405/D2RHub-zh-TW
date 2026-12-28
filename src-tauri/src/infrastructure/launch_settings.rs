@@ -52,7 +52,7 @@ pub(super) fn atomic_write(path: &Path, bytes: &[u8], replace: bool) -> Result<(
 
 #[derive(Deserialize, Serialize)]
 struct Backup {
-    original: String,
+    original: Option<String>,
     applied_sha256: String,
 }
 
@@ -72,7 +72,11 @@ pub(crate) fn recover(path: &Path) -> Result<(), AppError> {
     let backup: Backup = serde_json::from_slice(&bytes)?;
     match fs::read(path) {
         Ok(current) if format!("{:x}", Sha256::digest(&current)) == backup.applied_sha256 => {
-            atomic_write(path, backup.original.as_bytes(), true)?;
+            if let Some(original) = backup.original {
+                atomic_write(path, original.as_bytes(), true)?;
+            } else {
+                fs::remove_file(path)?;
+            }
         }
         Ok(_) => {}
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -82,33 +86,82 @@ pub(crate) fn recover(path: &Path) -> Result<(), AppError> {
     Ok(())
 }
 
-pub(crate) struct TemporarySettingsOverride(PathBuf);
+pub(crate) struct TemporarySettingsOverride {
+    path: PathBuf,
+    staged: Vec<u8>,
+}
 
 impl TemporarySettingsOverride {
     pub(crate) fn install(
         path: PathBuf,
-        original: Vec<u8>,
+        original: Option<Vec<u8>>,
         settings: &[u8],
     ) -> Result<Self, AppError> {
         let backup = Backup {
-            original: String::from_utf8(original)
+            original: original
+                .map(String::from_utf8)
+                .transpose()
                 .map_err(|e| AppError::ConfigReadError(e.to_string()))?,
             applied_sha256: format!("{:x}", Sha256::digest(settings)),
         };
         atomic_write(&journal(&path), &serde_json::to_vec(&backup)?, false)?;
-        let guard = Self(path);
-        atomic_write(&guard.0, settings, true)?;
+        let guard = Self {
+            path,
+            staged: settings.to_vec(),
+        };
+        atomic_write(&guard.path, settings, backup.original.is_some())?;
         Ok(guard)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub(crate) fn verify_for_game_dispatch(&self, account_id: &str) -> Result<(), AppError> {
+        let verify = || match fs::read(&self.path) {
+            Ok(current) => Ok(current == self.staged),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(error) => Err(error),
+        };
+        let failed = |error: &dyn std::fmt::Display| {
+            AppError::LaunchSettingsVerification(format!(
+                "游戏启动前核对临时 Settings.json 失败 ({}): {error}",
+                self.path.display()
+            ))
+        };
+        if !verify().map_err(|error| failed(&error))? {
+            let replace = self.path.try_exists().map_err(|error| failed(&error))?;
+            atomic_write(&self.path, &self.staged, replace).map_err(|error| failed(&error))?;
+            if !verify().map_err(|error| failed(&error))? {
+                return Err(AppError::LaunchSettingsVerification(format!(
+                    "游戏启动前的临时 Settings.json 已被改写 ({})",
+                    self.path.display()
+                )));
+            }
+        }
+        crate::logger::log_msg(
+            "INFO",
+            "Launch",
+            &format!(
+                "[Account {account_id}] 已核对方案游戏设置 ({})",
+                self.path.display()
+            ),
+        );
+        Ok(())
     }
 }
 
 impl Drop for TemporarySettingsOverride {
     fn drop(&mut self) {
-        if let Err(error) = recover(&self.0) {
+        if let Err(error) = recover(&self.path) {
             crate::logger::log_msg(
                 "WARN",
                 "Launch",
-                &format!("恢复 {} 失败，将在下次启动重试：{error}", self.0.display()),
+                &format!(
+                    "恢复 {} 失败，将在下次启动重试：{error}",
+                    self.path.display()
+                ),
             );
         }
     }
@@ -163,9 +216,12 @@ mod tests {
         let temporary = br#"{"VSync":false}"#;
         for external_edit in [false, true] {
             fs::write(&path, original).unwrap();
-            let guard =
-                TemporarySettingsOverride::install(path.clone(), original.to_vec(), temporary)
-                    .unwrap();
+            let guard = TemporarySettingsOverride::install(
+                path.clone(),
+                Some(original.to_vec()),
+                temporary,
+            )
+            .unwrap();
             std::mem::forget(guard);
             assert_eq!(fs::read(&path).unwrap(), temporary);
             if external_edit {

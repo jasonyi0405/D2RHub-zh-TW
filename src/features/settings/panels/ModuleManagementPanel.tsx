@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ArrowRight, Cat, Monitor, Plus, Route, ScanEye, type LucideIcon } from "lucide-react";
+import { ArrowRight, BookOpenCheck, Cat, Monitor, Plus, Route, ScanEye, type LucideIcon } from "lucide-react";
 import { Button } from "../../../components/ui/Button";
 import { showToast } from "../../../components/ui/Toast";
 import type { GlobalConfig } from "../../../store/types";
@@ -19,6 +19,7 @@ const MODULES: readonly { id: OptionalModuleTabId; icon: LucideIcon; benefit: st
   { id: "automation", icon: ScanEye, benefit: "自动识别场景和掉落，记录每一轮刷图。", enBenefit: "Recognize scenes and drops, and keep a history of your runs." },
   { id: "room-automation", icon: Route, benefit: "主账号创建房间，其他账号按顺序跟随。", enBenefit: "Create a room on the primary account and bring the others along." },
   { id: "pet", icon: Cat, benefit: "用桌面角色呈现输入反馈与运行状态。", enBenefit: "A desktop companion with input reactions and status feedback." },
+  { id: "runeword-tracker", icon: BookOpenCheck, benefit: "勾选已做出的符文之语，统计尚需符文。", enBenefit: "Check off finished runewords and total the runes you still need." },
 ];
 
 export function ModuleManagementPanel({ config, installedModules, onInstall, onUninstall, onOpen }: ModuleManagementPanelProps) {

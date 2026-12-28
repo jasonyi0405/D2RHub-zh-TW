@@ -3,23 +3,79 @@ use std::path::Path;
 
 const MANIFESTS: [&str; 2] = ["d2rhub-mod-manifest.json", "audio-telemetry-manifest.json"];
 const OPTION: &str = "room_tools_default_hell";
+const KEEP_SOURCE_PAUSE: &str = "keep_source_pause";
 
 pub(super) fn default_hell(directory: &Path) -> Result<bool, String> {
+    read_option(directory, OPTION, true)
+}
+
+/// Whether the installed Mod was processed with its own pause menu kept.
+pub(super) fn keep_source_pause(directory: &Path) -> Result<bool, String> {
+    read_option(directory, KEEP_SOURCE_PAUSE, false)
+}
+
+/// Read the installed double-Esc action from the module metadata.
+pub(super) fn esc_starts_next_game(directory: &Path) -> bool {
+    MANIFESTS
+        .iter()
+        .map(|name| directory.join(name))
+        .find(|path| path.is_file())
+        .and_then(|path| std::fs::read(path).ok())
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+        .and_then(|document| crate::domain::mod_processing::parse_feature_groups(&document).ok())
+        .is_some_and(|groups| crate::domain::mod_processing::esc_starts_next_game(&groups))
+}
+
+/// Record the choice so later updates of this Mod inherit it.
+pub(super) fn record_keep_source_pause(
+    output: &Path,
+    name: &str,
+    enabled: bool,
+) -> Result<(), String> {
+    crate::domain::mod_arguments::plain_mod_name(name)?;
+    let directory = output.join(name);
+    super::filesystem::validate_safe_directory_tree(output, &directory)?;
+    for path in MANIFESTS.iter().map(|file| directory.join(file)) {
+        if !path.is_file() {
+            continue;
+        }
+        let mut document: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).map_err(|e| e.to_string())?)
+                .map_err(|e| e.to_string())?;
+        if enabled {
+            document[KEEP_SOURCE_PAUSE] = true.into();
+        } else if document
+            .as_object_mut()
+            .is_none_or(|fields| fields.remove(KEEP_SOURCE_PAUSE).is_none())
+        {
+            continue;
+        }
+        std::fs::write(
+            path,
+            serde_json::to_vec_pretty(&document).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+fn read_option(directory: &Path, option: &str, default: bool) -> Result<bool, String> {
     let Some(path) = MANIFESTS
         .iter()
         .map(|name| directory.join(name))
         .find(|p| p.is_file())
     else {
-        return Ok(true);
+        return Ok(default);
     };
     let document: serde_json::Value = serde_json::from_slice(
         &std::fs::read(path).map_err(|e| format!("读取房间工具加工选项失败：{e}"))?,
     )
     .map_err(|e| format!("房间工具加工选项损坏：{e}"))?;
-    match document.get(OPTION) {
-        None => Ok(true),
+    match document.get(option) {
+        None => Ok(default),
         Some(serde_json::Value::Bool(enabled)) => Ok(*enabled),
-        _ => Err("创建房间默认地狱的加工选项无效".into()),
+        _ if option == OPTION => Err("创建房间默认地狱的加工选项无效".into()),
+        _ => Err("保留原 Mod 暂停菜单的加工选项无效".into()),
     }
 }
 

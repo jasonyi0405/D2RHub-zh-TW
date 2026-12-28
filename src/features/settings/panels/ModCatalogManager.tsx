@@ -1,3 +1,7 @@
+import { useChineseUiCopy } from "../../../localization/useUiCopy";
+import { formatTaskMessage } from "../../../localization/taskMessages";
+import { uiCopy, toTaiwan } from "../../../localization/locale";
+import { normalizeUiLanguage, withTaiwanLocale } from "../../../localization/locale";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, FolderOpen, LayoutGrid, Rows3, Layers3, PackageOpen, PackagePlus, Plus, RefreshCw, Trash2, X } from "lucide-react";
 
@@ -26,7 +30,7 @@ interface ModCatalogManagerProps {
   onCreate?: (edition: "CN" | "Global" | "Steam") => Promise<void> | void;
 }
 
-const COPY = {
+const COPY = withTaiwanLocale({
   "zh-CN": {
     title: "Mod 管理", description: "管理游戏加载的内容。在账号卡片中选用 Mod，重启游戏后生效。",
     scan: "扫描目录", openFolder: "打开文件夹", openFolderTitle: "打开当前版本的 mods 文件夹", editions: "游戏版本", cn: "国服", global: "国际服", add: "添加自定义参数",
@@ -59,11 +63,17 @@ const COPY = {
     deleteCustomAction: "Delete arguments", deleteCustomSuccess: "Custom arguments deleted",
     empty: (value: string) => `No ${value === "Steam" ? "Steam" : value === "CN" ? "China" : "Global"} Mods found`,
   },
-} as const;
+}, /* zh-TW formatters */ {
+  deleteScannedTitle: (name: string) => uiCopy("删除 Mod“{0}”？", "", "zh-TW", { "0": name }),
+  deleteScannedDescription: (name: string) => uiCopy("删除此参数会同时永久删除游戏目录中的 Mod 文件夹“mods\\{0}”。其中的 back 备份也会被删除。此操作不可撤销。", "", "zh-TW", { "0": name }),
+  deleteScannedSuccess: (name: string) => uiCopy("Mod“{0}”及其参数已删除", "", "zh-TW", { "0": name }),
+  empty: (value: string) => uiCopy("没有扫描到 {0} Mod", "", "zh-TW", { "0": value === "Steam" ? "Steam" : toTaiwan(value === "CN" ? "国服" : "国际服") })
+});
 
 export function ModCatalogManager({ catalog, accounts, autoOpenAdd, initialEdition, edition: controlledEdition, onEditionChange, language, minimalMode = false, onProcess, onCreate, onBatch }: ModCatalogManagerProps) {
+  const tw = useChineseUiCopy(language);
   const isEnglish = language === "en-US";
-  const copy = COPY[isEnglish ? "en-US" : "zh-CN"];
+  const copy = COPY[normalizeUiLanguage(language)];
   const [localEdition, setLocalEdition] = useState<"CN" | "Global" | "Steam">(
     (initialEdition ?? catalog.pool?.capsules[0]?.edition) === "Steam" ? "Steam" : (initialEdition ?? catalog.pool?.capsules[0]?.edition) === "Global" ? "Global" : "CN",
   );
@@ -134,7 +144,7 @@ export function ModCatalogManager({ catalog, accounts, autoOpenAdd, initialEditi
       <ModPageHeader title={copy.title} description={minimalMode
             ? (isEnglish
               ? "Scan, organize, assign, and process shared Mods for your accounts."
-              : "扫描、整理、分配并加工账号共用的 Mod。")
+              : tw("扫描、整理、分配并加工账号共用的 Mod。"))
             : copy.description}>
           <Button
             size="sm"
@@ -152,9 +162,9 @@ export function ModCatalogManager({ catalog, accounts, autoOpenAdd, initialEditi
       </ModPageHeader>
 
       <div className="mod-library-navigation">
-        <div className="section-nav" role="group" aria-label={isEnglish ? "Mod library views" : "Mod 库视图"}>
-          <button type="button" aria-pressed={!generateOpen} onClick={() => setGenerateOpen(false)}>{isEnglish ? "Installed" : "已安装"}</button>
-          <button type="button" aria-pressed={generateOpen} onClick={() => setGenerateOpen(true)}>{isEnglish ? "Downloads & updates" : "下载与更新"}</button>
+        <div className="section-nav" role="group" aria-label={isEnglish ? "Mod library views" : tw("Mod 库视图")}>
+          <button type="button" aria-pressed={!generateOpen} onClick={() => setGenerateOpen(false)}>{isEnglish ? "Installed" : tw("已安装")}</button>
+          <button type="button" aria-pressed={generateOpen} onClick={() => setGenerateOpen(true)}>{isEnglish ? "Downloads & updates" : tw("下载与更新")}</button>
         </div>
         <div className="mod-catalog-editions" role="tablist" aria-label={copy.editions}>
           {(["CN", "Global", "Steam"] as const).map((value) => (
@@ -167,14 +177,14 @@ export function ModCatalogManager({ catalog, accounts, autoOpenAdd, initialEditi
 
       {!generateOpen && <div className="mod-library-custom-actions">
         {onCreate && <Button size="sm" variant={capsules.length ? "primary" : "secondary"} disabled={busy} onClick={() => void onCreate(edition)}>
-          <PackagePlus size={13} />{isEnglish ? "Process a new Mod" : "加工新 Mod"}
+          <PackagePlus size={13} />{isEnglish ? "Process a new Mod" : tw("加工新 Mod")}
         </Button>}
-        {onBatch && <Button size="sm" disabled={busy} onClick={() => onBatch(edition)}><Layers3 size={13} />{isEnglish ? "Batch process / update" : "批量加工／更新"}</Button>}
+        {onBatch && <Button size="sm" disabled={busy} onClick={() => onBatch(edition)}><Layers3 size={13} />{isEnglish ? "Batch process / update" : tw("批量加工／更新")}</Button>}
         <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setGenerateOpen(false); setAddOpen(true); setAddDraft(""); }}>
-          <Plus size={13} />{isEnglish ? "Custom launch preset" : "自定义启动预设"}
+          <Plus size={13} />{isEnglish ? "Custom launch preset" : tw("自定义启动预设")}
         </Button>
-        <div className="roster-views" role="group" aria-label={isEnglish ? "Installed Mod view" : "已安装 Mod 视图"}>
-          {([["cards", isEnglish ? "Cards" : "卡片", LayoutGrid], ["list", isEnglish ? "List" : "列表", Rows3]] as const).map(([id, label, Icon]) =>
+        <div className="roster-views" role="group" aria-label={isEnglish ? "Installed Mod view" : tw("已安装 Mod 视图")}>
+          {([["cards", isEnglish ? "Cards" : tw("卡片"), LayoutGrid], ["list", isEnglish ? "List" : tw("列表"), Rows3]] as const).map(([id, label, Icon]) =>
             <button key={id} type="button" title={label} aria-label={label} aria-pressed={view === id} onClick={() => changeView(id)}>
               <Icon size={15} aria-hidden="true" />
             </button>)}
@@ -194,7 +204,7 @@ export function ModCatalogManager({ catalog, accounts, autoOpenAdd, initialEditi
             disabled={busy}
             aria-label={copy.customTitle}
             autoFocus
-            placeholder={isEnglish ? "Example: -mod MyMod -txt -assettestmode 1" : "例如：-mod MyMod -txt -assettestmode 1"}
+            placeholder={isEnglish ? "Example: -mod MyMod -txt -assettestmode 1" : tw("例如：-mod MyMod -txt -assettestmode 1")}
             onChange={(event) => setAddDraft(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Escape") { event.stopPropagation(); if (!busy) setAddOpen(false); }
@@ -219,33 +229,35 @@ export function ModCatalogManager({ catalog, accounts, autoOpenAdd, initialEditi
         </section>
       )}
 
-      {catalog.unpackingCapsuleId && <section aria-label={isEnglish ? "MPQ unpacking" : "MPQ 解压"}>
-        <p role="status">{isEnglish ? "Unpacking MPQ…" : (catalog.unpackProgress?.message ?? "正在准备解压…")}</p>
-        <ProgressBar value={catalog.unpackProgress?.percent} label={isEnglish ? "MPQ unpacking progress" : "MPQ 解压进度"} />
+      {catalog.unpackingCapsuleId && <section aria-label={isEnglish ? "MPQ unpacking" : tw("MPQ 解压")}>
+        <p role="status">{catalog.unpackProgress?.message
+          ? formatTaskMessage(catalog.unpackProgress.message, language)
+          : isEnglish ? "Preparing to unpack…" : tw("正在准备解压…")}</p>
+        <ProgressBar value={catalog.unpackProgress?.percent} label={isEnglish ? "MPQ unpacking progress" : tw("MPQ 解压进度")} />
         <Button size="sm" variant="ghost" disabled={!catalog.unpackProgress} onClick={() => void catalog.cancelUnpack().catch(error => showToast("error", String(error)))}>
-          {isEnglish ? "Cancel unpacking" : "取消解压"}
+          {isEnglish ? "Cancel unpacking" : tw("取消解压")}
         </Button>
       </section>}
-      {catalog.unpackResult && <p role="status">{isEnglish ? "Unpacked. You can now process this Mod." : "解压完成，现在可以加工此 Mod。"}
-        {catalog.unpackResult.backup_path && <><br />{isEnglish ? "Original MPQ backup: " : "原 MPQ 备份："}<code>{catalog.unpackResult.backup_path}</code></>}
-        {catalog.unpackResult.escaped_name_count > 0 && <><br />{isEnglish ? "Some resource names were escaped; the original names are recorded with the backup." : "部分资源文件名已转义，原始名称记录在备份清单中。"}</>}
+      {catalog.unpackResult && <p role="status">{isEnglish ? "Unpacked. You can now process this Mod." : tw("解压完成，现在可以加工此 Mod。")}
+        {catalog.unpackResult.backup_path && <><br />{isEnglish ? "Original MPQ backup: " : tw("原 MPQ 备份：")}<code>{catalog.unpackResult.backup_path}</code></>}
+        {catalog.unpackResult.escaped_name_count > 0 && <><br />{isEnglish ? "Some resource names were escaped; the original names are recorded with the backup." : tw("部分资源文件名已转义，原始名称记录在备份清单中。")}</>}
       </p>}
-      {catalog.error && <p className="mod-catalog-error" role="status">{catalog.error}</p>}
+      {catalog.error && <p className="mod-catalog-error" role="status">{formatTaskMessage(catalog.error, language)}</p>}
       <div className="mod-catalog-list" data-mod-view={view} aria-busy={busy}>
         {capsules.map(capsule => <ModCatalogEntry key={capsule.id} capsule={capsule}
-          accounts={accounts} en={isEnglish} minimalMode={minimalMode} busy={busy}
+          accounts={accounts} en={isEnglish} language={language} minimalMode={minimalMode} busy={busy}
           onUpdate={args => run(() => catalog.update(capsule.id, args), copy.updateSuccess)}
           onDelete={() => setDeleteTarget(capsule)}
           onProcess={() => void onProcess(capsule)}
           unpacking={catalog.unpackingCapsuleId === capsule.id}
-          onUnpack={() => void run(() => catalog.unpack(capsule.id), isEnglish ? "Unpacked; ready to process" : "解压完成，可以加工了")}
+          onUnpack={() => void run(() => catalog.unpack(capsule.id), isEnglish ? "Unpacked; ready to process" : tw("解压完成，可以加工了"))}
           onToggleDeathExit={enabled => void run(() => catalog.setAutoExitOnDeathEnabled(capsule.id, enabled), enabled ? copy.autoExitEnabled : copy.autoExitDisabled)} />)}
         {!catalog.loading && capsules.length === 0 && (
           <div className="mod-catalog-empty">
             <PackageOpen size={22} />
             <strong>{copy.empty(edition)}</strong>
-            <p>{isEnglish ? "Download a ready-to-use Mod, or scan Mods already in your game folder." : "下载成品 Mod，或将已有 Mod 放入游戏目录后重新扫描。"}</p>
-            <Button size="sm" variant="primary" onClick={() => setGenerateOpen(true)}><PackagePlus size={13} />{isEnglish ? "Download Mods" : "下载 Mod"}</Button>
+            <p>{isEnglish ? "Download a ready-to-use Mod, or scan Mods already in your game folder." : tw("下载成品 Mod，或将已有 Mod 放入游戏目录后重新扫描。")}</p>
+            <Button size="sm" variant="primary" onClick={() => setGenerateOpen(true)}><PackagePlus size={13} />{isEnglish ? "Download Mods" : tw("下载 Mod")}</Button>
           </div>
         )}
       </div>

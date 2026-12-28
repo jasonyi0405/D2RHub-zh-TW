@@ -1,4 +1,4 @@
-import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
+import { open as openFileDialog } from "../../platform/tauri/dialogs";
 import { invokeCommand } from "../../platform/tauri";
 import type { ModResourceState } from "./types";
 

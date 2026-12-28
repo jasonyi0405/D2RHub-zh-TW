@@ -1,4 +1,5 @@
 import { prefersReducedMotion } from "../store/motionPreference";
+import { useChineseUiCopy } from "../localization/useUiCopy";
 import { formatCombatTime } from "../utils/combatTimeFormat";
 import { matchesRecognitionSource } from "../utils/recognitionSource";
 import React, { useEffect, useState, useRef } from "react";
@@ -21,6 +22,7 @@ import {
 } from "@tauri-apps/api/window";
 import { surfaceOpacityVars } from "../styles/surfaceOpacity";
 import { isEnglishLanguage } from "../i18n";
+import { normalizeUiLanguage, uiCopy, type UiLanguage } from "../localization/locale";
 import { translateTerrorZoneAreaName } from "../data/terrorZoneAreaNames";
 import {
   calculateMiniOverlaySize,
@@ -77,7 +79,7 @@ interface TerrorZoneImmunity {
   color: string;
 }
 
-interface TerrorZoneForecast {
+export interface TerrorZoneForecast {
   start_time: number;
   end_time: number;
   display_time: string;
@@ -88,7 +90,7 @@ interface TerrorZoneForecast {
   immunities: TerrorZoneImmunity[];
 }
 
-interface TerrorZoneSnapshot {
+export interface TerrorZoneSnapshot {
   current: TerrorZoneForecast | null;
   next: TerrorZoneForecast | null;
 }
@@ -339,28 +341,36 @@ function getImmunityTextColor(code: string) {
   return ["l", "p", "m", "ph"].includes(code) ? "#18181b" : "#ffffff";
 }
 
-function getImmunityLabel(immunity: TerrorZoneImmunity, useEnglish: boolean) {
-  return useEnglish ? (IMMUNITY_EN_LABELS[immunity.code] ?? immunity.code.toUpperCase()) : immunity.label;
+export function getImmunityLabel(immunity: TerrorZoneImmunity, language: UiLanguage) {
+  if (language === "en-US") return IMMUNITY_EN_LABELS[immunity.code] ?? immunity.code.toUpperCase();
+  const labels: Record<string, string> = { f: "火", c: "冰", l: "电", p: "毒", m: "魔", ph: "物" };
+  const label = labels[immunity.code];
+  return label ? uiCopy(label, "", language) : immunity.label;
 }
 
-function getImmunityTitle(immunity: TerrorZoneImmunity, useEnglish: boolean) {
-  if (useEnglish) {
+export function getImmunityTitle(immunity: TerrorZoneImmunity, language: UiLanguage) {
+  if (language === "en-US") {
     return `Monster is immune to ${IMMUNITY_EN_NAMES[immunity.code] ?? immunity.code.toUpperCase()}`;
   }
 
-  const label = immunity.label;
-  return `怪物${label}免疫`;
+  if (language === "zh-TW") {
+    const names: Record<string, string> = { f: "火焰", c: "冰冷", l: "閃電", p: "毒素", m: "魔法", ph: "物理" };
+    return uiCopy("怪物对{label}免疫", "", language, { label: names[immunity.code] ?? immunity.label });
+  }
+
+  return uiCopy("怪物{label}免疫", "", language, { label: getImmunityLabel(immunity, language) });
 }
 
-function translateOverlaySceneName(sceneName: string, useEnglish: boolean) {
-  if (sceneName === MANUAL_FINISH_SCENE) return useEnglish ? "Run ended" : "已手动结束";
-  if (!useEnglish) return sceneName === "等待识别..." ? "等待识别" : sceneName;
+export function translateOverlaySceneName(sceneName: string, language: UiLanguage) {
+  if (sceneName === MANUAL_FINISH_SCENE) return uiCopy("已手动结束", "Run ended", language);
   const statuses: Record<string, string> = {
     "等待识别...": "Waiting for detection", "等待进入游戏": "Waiting for game",
     "等待游戏声音": "Waiting for game audio", "主城": "Town", "主界面": "Main menu", "战斗中": "In combat",
   };
-  if (statuses[sceneName]) return statuses[sceneName];
-  return translateTerrorZoneAreaName(sceneName, true);
+  if (Object.prototype.hasOwnProperty.call(statuses, sceneName)) {
+    return uiCopy(sceneName === "等待识别..." && language === "zh-CN" ? "等待识别" : sceneName, statuses[sceneName], language);
+  }
+  return translateTerrorZoneAreaName(sceneName, language);
 }
 
 interface VisitDetail {
@@ -382,25 +392,25 @@ function VisitReadout({ detail }: { detail: VisitDetail | null }) {
   </div>;
 }
 
-function TerrorZoneInfo({
+export function TerrorZoneInfo({
   label,
   zone,
-  useEnglish,
+  language,
   current = false,
 }: {
   label: string;
   zone: TerrorZoneForecast;
-  useEnglish: boolean;
+  language: UiLanguage;
   current?: boolean;
 }) {
-  const locationName = translateTerrorZoneAreaName(zone.location_name, useEnglish);
-  const locationDetail = translateTerrorZoneAreaName(zone.location_detail, useEnglish);
+  const locationName = translateTerrorZoneAreaName(zone.location_name, language);
+  const locationDetail = translateTerrorZoneAreaName(zone.location_detail, language);
   const showLocationDetail = !!locationDetail && locationDetail !== locationName;
-  const expTierLabel = useEnglish ? "EXP tier" : "经验等级";
-  const lootTierLabel = useEnglish ? "Loot tier" : "财富等级";
+  const expTierLabel = uiCopy("经验等级", "EXP tier", language);
+  const lootTierLabel = uiCopy("财富等级", "Loot tier", language);
 
   return (
-    <section className="tz-forecast-section min-w-0 py-2 first:pt-0 last:pb-0" aria-label={label}>
+    <section data-i18n-skip className="tz-forecast-section min-w-0 py-2 first:pt-0 last:pb-0" aria-label={label}>
       <div className="flex items-center justify-between gap-2">
         <span className={`text-xs font-semibold ${current ? "text-[var(--tz-accent)]" : "text-text-secondary"}`}>
           {label}
@@ -430,9 +440,9 @@ function TerrorZoneInfo({
                 color: getImmunityTextColor(immunity.code),
                 border: "1px solid rgba(0,0,0,0.14)",
               }}
-              title={getImmunityTitle(immunity, useEnglish)}
+              title={getImmunityTitle(immunity, language)}
             >
-              {getImmunityLabel(immunity, useEnglish)}
+              {getImmunityLabel(immunity, language)}
             </span>
           ))}
         </div>
@@ -459,6 +469,7 @@ function TerrorZoneInfo({
 }
 
 export function Overlay() {
+  const tw = useChineseUiCopy();
   const overlayWindowLabel = getCurrentWindow().label;
   const isStatsOverlay = overlayWindowLabel === "stats-overlay";
   const supportsCompactMode = overlayWindowLabel === "overlay" || isStatsOverlay;
@@ -473,6 +484,16 @@ export function Overlay() {
   const { accounts, loadAccounts } = useAccounts();
   const stats = useStats();
   const useEnglish = isEnglishLanguage(config?.app_language);
+  const language = normalizeUiLanguage(config?.app_language);
+  const windowTitle = isStatsOverlay
+    ? uiCopy("D2RHub 统计悬浮窗", "D2RHub Statistics Overlay", language)
+    : uiCopy("D2RHub 邪恶区域悬浮窗", "D2RHub Terror Zone Overlay", language);
+  useEffect(() => {
+    document.title = windowTitle;
+    void getCurrentWindow().setTitle(windowTitle).catch(error => {
+      console.warn("Failed to update the overlay window title:", error);
+    });
+  }, [windowTitle]);
   const [recentDropHighlights, setRecentDropHighlights] = useState<RecentDropHighlight[]>([]);
   const [recentDropAnnouncement, setRecentDropAnnouncement] = useState("");
   const observedDropsRef = useRef(stats.currentDrops);
@@ -1658,7 +1679,7 @@ export function Overlay() {
     setRecentDropAnnouncement(addedGroups.map(({ key, drop }) => {
       const total = currentGroups.get(key)?.count ?? 1;
       const label = getOverlayDropLabel(drop, useEnglish);
-      return useEnglish ? `${label}, ${total} total` : `${label}，共 ${total} 个`;
+      return useEnglish ? `${label}, ${total} total` : tw("{0}，共 {1} 个", { "0": label, "1": total });
     }).join(useEnglish ? "; " : "；"));
 
     setRecentDropHighlights((current) => {
@@ -1716,69 +1737,69 @@ export function Overlay() {
   const visitName = stats.sceneVisitName;
   const hasVisit = visitName === "崔凡克" || visitName === "混沌魔殿";
   const visit = hasVisit ? {
-    label: useEnglish ? (visitName === "崔凡克" ? "Travincal" : "Chaos Sanctuary") : visitName,
+    label: translateTerrorZoneAreaName(visitName, language),
     round: (stats.sessionRuns[getSessionRunKey(visitName, false)] ?? 0) + Number(stats.sceneVisitStart != null),
   } : null;
   const activityMode = stats.currentRunKey === "activity";
   const timerLabel = activityMode || !stats.currentRunKey
-    ? (useEnglish ? "Combat time" : "累计战斗时间")
-    : (useEnglish ? "Scene time" : "场景用时");
+    ? (useEnglish ? "Combat time" : tw("累计战斗时间"))
+    : (useEnglish ? "Scene time" : tw("场景用时"));
   const visitLabel = stats.sceneVisitStart != null
-    ? (useEnglish ? "Current visit" : "本场") : (useEnglish ? "Last visit" : "上一场");
-  const sceneLabel = translateOverlaySceneName(stats.currentScene, useEnglish);
-  const sceneElapsed = formatCombatTime(stats.sceneVisitElapsedMs, config?.combat_time_format, useEnglish);
-  const formattedTime = formatCombatTime(stats.elapsedMs, config?.combat_time_format, useEnglish);
+    ? (useEnglish ? "Current visit" : tw("本场")) : (useEnglish ? "Last visit" : tw("上一场"));
+  const sceneLabel = translateOverlaySceneName(stats.currentScene, language);
+  const sceneElapsed = formatCombatTime(stats.sceneVisitElapsedMs, config?.combat_time_format, language);
+  const formattedTime = formatCombatTime(stats.elapsedMs, config?.combat_time_format, language);
   const canFinishTimer = stats.isTiming && !activityMode;
   const currentTerrorZone = terrorZones.current;
   const nextTerrorZone = terrorZones.next;
   const hasTerrorZoneData = !!(currentTerrorZone || nextTerrorZone);
-  const currentTerrorZoneLabel = useEnglish ? "Current" : "当前";
-  const nextTerrorZoneLabel = useEnglish ? "Next" : "下一个";
-  const miniNextTerrorZoneLabel = useEnglish ? "Next TZ" : "下一个 TZ";
+  const currentTerrorZoneLabel = useEnglish ? "Current" : tw("当前");
+  const nextTerrorZoneLabel = useEnglish ? "Next" : tw("下一个");
+  const miniNextTerrorZoneLabel = useEnglish ? "Next TZ" : tw("下一个 TZ");
   const miniNextTerrorZoneName = nextTerrorZone
-    ? translateTerrorZoneAreaName(nextTerrorZone.location_name, useEnglish)
+    ? translateTerrorZoneAreaName(nextTerrorZone.location_name, language)
     : currentTerrorZone
-      ? (useEnglish ? "Terror is spreading" : "恐惧正在蔓延")
+      ? (useEnglish ? "Terror is spreading" : tw("恐惧正在蔓延"))
       : terrorZoneStatus === "error"
-        ? (useEnglish ? "Unavailable" : "暂不可用")
+        ? (useEnglish ? "Unavailable" : tw("暂不可用"))
         : terrorZoneStatus === "empty"
-          ? (useEnglish ? "Awaiting forecast" : "等待预报")
-          : (useEnglish ? "Syncing" : "同步中");
+          ? (useEnglish ? "Awaiting forecast" : tw("等待预报"))
+          : (useEnglish ? "Syncing" : tw("同步中"));
   const overlayRegionLabel = isStatsOverlay
     ? displayMode === "mini"
       ? (useEnglish
           ? "Statistics overlay, resizable mini mode"
-          : "统计悬浮窗，可缩放的迷你模式")
-      : (useEnglish ? "Statistics overlay" : "统计悬浮窗")
-    : (useEnglish ? "Terror Zone broadcast overlay" : "TZ 播报悬浮窗");
+          : tw("统计悬浮窗，可缩放的迷你模式"))
+      : (useEnglish ? "Statistics overlay" : tw("统计悬浮窗"))
+    : (useEnglish ? "Terror Zone broadcast overlay" : tw("TZ 播报悬浮窗"));
   const overlayModeTitle = displayMode === "mini"
     ? isStatsOverlay
       ? (useEnglish
           ? "Drag to move · Drag an edge to resize · Double-click or press Enter for normal mode"
-          : "拖动位置 · 拖拽边缘调节大小 · 双击或按 Enter 返回正常模式")
-      : (useEnglish ? "Double-click anywhere or press Enter to expand" : "双击任意位置或按 Enter 展开")
+          : tw("拖动位置 · 拖拽边缘调节大小 · 双击或按 Enter 返回正常模式"))
+      : (useEnglish ? "Double-click anywhere or press Enter to expand" : tw("双击任意位置或按 Enter 展开"))
     : isStatsOverlay
       ? (useEnglish
           ? "Double-click an empty area or press Enter for mini mode"
-          : "双击空白区域或按 Enter 切换迷你模式")
-      : (useEnglish ? "Double-click anywhere or press Enter for mini mode" : "双击任意位置或按 Enter 切换迷你模式");
-  const timerActionTitle = stats.currentRunKey === "activity" ? (useEnglish ? "Accumulated combat time" : "累计战斗时间") : stats.isTiming
-    ? (useEnglish ? "Double-click to end and save this run" : "双击结束当前计时并保存")
-    : (useEnglish ? "No active timer" : "当前没有正在进行的计时");
+          : tw("双击空白区域或按 Enter 切换迷你模式"))
+      : (useEnglish ? "Double-click anywhere or press Enter for mini mode" : tw("双击任意位置或按 Enter 切换迷你模式"));
+  const timerActionTitle = stats.currentRunKey === "activity" ? (useEnglish ? "Accumulated combat time" : tw("累计战斗时间")) : stats.isTiming
+    ? (useEnglish ? "Double-click to end and save this run" : tw("双击结束当前计时并保存"))
+    : (useEnglish ? "No active timer" : tw("当前没有正在进行的计时"));
 
-  const roundLabel = visit ? (useEnglish ? `Run ${visit.round}` : `第 ${visit.round} 场`) : "";
-  const dropsLabel = useEnglish ? "Total drops" : "总掉落";
-  const emptyDropsLabel = useEnglish ? "None" : "暂无";
+  const roundLabel = visit ? (useEnglish ? `Run ${visit.round}` : tw("第 {0} 场", { "0": visit.round })) : "";
+  const dropsLabel = useEnglish ? "Total drops" : tw("总掉落");
+  const emptyDropsLabel = useEnglish ? "None" : tw("暂无");
   const uniqueDropCountLabel = useEnglish
     ? `${aggregatedDrops.length} types`
-    : `${aggregatedDrops.length} 种`;
-  const deleteDropTitle = useEnglish ? "Remove the latest occurrence" : "移除最近一次掉落";
-  const terrorZoneTitle = useEnglish ? "Terror Zone" : "邪恶区域";
+    : tw("{0} 种", { "0": aggregatedDrops.length });
+  const deleteDropTitle = useEnglish ? "Remove the latest occurrence" : tw("移除最近一次掉落");
+  const terrorZoneTitle = useEnglish ? "Terror Zone" : tw("邪恶区域");
   const terrorZoneEmptyMessage = terrorZoneStatus === "error"
-    ? (useEnglish ? "Forecast unavailable" : "预报暂不可用")
+    ? (useEnglish ? "Forecast unavailable" : tw("预报暂不可用"))
     : terrorZoneStatus === "empty"
-      ? (useEnglish ? "Waiting for next forecast" : "等待下一条预报")
-      : (useEnglish ? "Syncing forecast" : "正在同步预报");
+      ? (useEnglish ? "Waiting for next forecast" : tw("等待下一条预报"))
+      : (useEnglish ? "Syncing forecast" : tw("正在同步预报"));
 
   function handleDockPointerEnter() {
     pointerInsideDockRef.current = true;
@@ -1893,7 +1914,7 @@ export function Overlay() {
           <VisitReadout detail={visit ? {
             label: visit.label,
             round: roundLabel,
-            average: `${useEnglish ? "Avg" : "平均耗时"} ${stats.dbAvgTime == null ? "—" : stats.dbAvgTime.toFixed(1) + (useEnglish ? "s" : " 秒")}`,
+            average: `${useEnglish ? "Avg" : tw("平均耗时")} ${stats.dbAvgTime == null ? "—" : stats.dbAvgTime.toFixed(1) + (useEnglish ? "s" : tw(" 秒"))}`,
           } : null} />
         </section>
 
@@ -1984,7 +2005,7 @@ export function Overlay() {
                     current
                     label={currentTerrorZoneLabel}
                     zone={currentTerrorZone}
-                    useEnglish={useEnglish}
+                    language={language}
                   />
                 )}
                 {currentTerrorZone && nextTerrorZone && (
@@ -1994,14 +2015,14 @@ export function Overlay() {
                   <TerrorZoneInfo
                     label={nextTerrorZoneLabel}
                     zone={nextTerrorZone}
-                    useEnglish={useEnglish}
+                    language={language}
                   />
                 )}
                 {currentTerrorZone && !nextTerrorZone && (
                   <>
                     <div className="tz-forecast-divider" aria-hidden="true" />
                     <div className="px-3 py-2 text-xs text-text-muted">
-                      {nextTerrorZoneLabel} · {useEnglish ? "Terror is spreading" : "恐惧正在蔓延"}
+                      {nextTerrorZoneLabel} · {useEnglish ? "Terror is spreading" : tw("恐惧正在蔓延")}
                     </div>
                   </>
                 )}

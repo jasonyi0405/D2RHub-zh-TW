@@ -897,27 +897,28 @@ html, body, #root {
 .favorite-launch-groups {
   display: flex;
   min-width: 0;
-  max-width: min(44vw, 560px);
+  max-width: 100%;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-}
-
-.favorite-launch-groups::-webkit-scrollbar {
-  display: none;
 }
 
 .favorite-launch-group {
-  max-width: 160px;
-  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 30px;
+  height: auto;
+  padding-block: 4px;
+}
+
+.favorite-launch-group svg {
+  flex: none;
 }
 
 .favorite-launch-group span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .favorite-launch-group[data-warning="true"] {
@@ -925,6 +926,7 @@ html, body, #root {
 }
 
 .favorite-launch-add {
+  flex: none;
   width: 30px;
   min-width: 30px;
   padding-inline: 0;
@@ -979,11 +981,9 @@ html, body, #root {
 }
 
 .favorite-launch-picker-option span {
-  overflow: hidden;
   font-size: var(--text-sm);
   font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .favorite-launch-picker-option small,

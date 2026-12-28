@@ -3,6 +3,7 @@ import { CSS } from "@dnd-kit/utilities";
 import type { SyntheticEvent } from "react";
 
 import { useLaunch } from "../../store/launch";
+import { uiCopy } from "../../localization/locale";
 import { AccountGridItem, type GridItemProps } from "./AccountCard";
 
 export function SortableAccountCard({
@@ -11,7 +12,8 @@ export function SortableAccountCard({
   ...cardProps
 }: GridItemProps) {
   const sortingDisabled = !!isSelectionMode || !!cardProps.runtimeStatus?.disabled || !!cardProps.runtimeStatus?.mode;
-  const english = cardProps.config?.app_language === "en-US";
+  const sortHint = uiCopy("拖动空白区域排序；键盘按空格后使用方向键移动",
+    "Drag empty areas to reorder; press Space then arrow keys", cardProps.config?.app_language);
   const {
     attributes,
     listeners,
@@ -38,7 +40,7 @@ export function SortableAccountCard({
       {...attributes}
       role="group"
       tabIndex={sortingDisabled ? -1 : 0}
-      aria-label={`${account.display_name || account.id} · ${english ? "Drag empty areas to reorder; press Space then arrow keys" : "拖动空白区域排序；键盘按空格后使用方向键移动"}`}
+      aria-label={`${account.display_name || account.id} · ${sortHint}`}
       className="sortable-account-card"
       data-dragging={isDragging || undefined}
       data-sortable-disabled={sortingDisabled || undefined}

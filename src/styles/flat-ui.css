@@ -567,7 +567,8 @@
   gap: 4px;
 }
 .dashboard-launch-controls { flex: 1 1 auto; }
-.dashboard-close-action:not(:empty) { margin-inline-start: 8px; padding-inline-start: 8px; border-inline-start: 1px solid var(--border-default); }
+.dashboard-close-action:not(:empty) { flex: none; margin-inline-start: 8px; padding-inline-start: 8px; border-inline-start: 1px solid var(--border-default); }
+.dashboard-close-action:empty { display: none; }
 .dashboard-tool-controls { flex: 1 1 auto; gap: 4px 12px; }
 .dashboard-manage-controls { margin-inline-start: auto; }
 @media (max-width: 680px) {

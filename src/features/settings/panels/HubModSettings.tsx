@@ -1,3 +1,4 @@
+import { useChineseUiCopy } from "../../../localization/useUiCopy";
 import { useEffect, useId, useRef, useState } from "react";
 import { RefreshCw, Save } from "lucide-react";
 import { Button } from "../../../components/ui/Button";
@@ -14,6 +15,7 @@ export interface HubSettings {
 export function HubModSettings({ edition, modName, en, disabled }: {
   edition: string; modName: string; en: boolean; disabled: boolean;
 }) {
+  const tw = useChineseUiCopy();
   const id = useId();
   const [config, setConfig] = useState<HubSettings | null>(null);
   const [draft, setDraft] = useState("");
@@ -50,7 +52,7 @@ export function HubModSettings({ edition, modName, en, disabled }: {
       });
       if (token !== request.current) return;
       setConfig(next); setDraft(next.game_data_version);
-      setMessage(sync ? (en ? `Synced to game build ${next.game_data_version}.` : `已同步到游戏版本 ${next.game_data_version}。`) : en ? "Saved. Restart the game to apply." : "已保存，重新启动游戏后生效。");
+      setMessage(sync ? (en ? `Synced to game build ${next.game_data_version}.` : tw("已同步到游戏版本 {0}。", { "0": next.game_data_version })) : en ? "Saved. Restart the game to apply." : tw("已保存，重新启动游戏后生效。"));
     } catch (e) {
       if (token === request.current) setError(String(e));
     } finally { saveLock.current = false; setSaving(false); }
@@ -59,21 +61,21 @@ export function HubModSettings({ edition, modName, en, disabled }: {
   return <>
     <section className="hub-mod-version" aria-labelledby={`${id}-label`}>
       <div className="hub-mod-version-row">
-        <label id={`${id}-label`} htmlFor={`${id}-version`}>{en ? "Game data version" : "游戏数据版本"}</label>
+        <label id={`${id}-label`} htmlFor={`${id}-version`}>{en ? "Game data version" : tw("游戏数据版本")}</label>
         {config && <div className="hub-mod-version-controls">
           <input id={`${id}-version`} className="settings-input" inputMode="numeric" maxLength={10}
             value={draft} disabled={busy} aria-invalid={!valid} aria-describedby={`${id}-note`}
             onChange={e => { setDraft(e.target.value); setMessage(""); }}
             onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); void save(); } }} />
           <Button size="sm" variant="primary" disabled={busy || !valid || draft === config.game_data_version}
-            aria-label={en ? "Save data version" : "保存数据版本"} title={en ? "Save data version" : "保存数据版本"} onClick={() => void save()}><Save size={14} /></Button>
+            aria-label={en ? "Save data version" : tw("保存数据版本")} title={en ? "Save data version" : tw("保存数据版本")} onClick={() => void save()}><Save size={14} /></Button>
         </div>}
         {config && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void save(true)}>
-          <RefreshCw size={14} />{en ? "Sync game version" : "同步游戏版本"}
+          <RefreshCw size={14} />{en ? "Sync game version" : tw("同步游戏版本")}
         </Button>}
       </div>
-      <p id={`${id}-note`}>{en ? "Close the game before saving. This changes the version marker only; it does not adapt the Mod to a game update." : "保存前请关闭游戏。仅修改版本标记，不会自动适配游戏更新。"}</p>
-      {config && !valid && <p className="mod-catalog-error" role="alert">{en ? "Enter a positive integer up to 4294967295." : "请输入 1–4294967295 范围内的整数。"}</p>}
+      <p id={`${id}-note`}>{en ? "Close the game before saving. This changes the version marker only; it does not adapt the Mod to a game update." : tw("保存前请关闭游戏。仅修改版本标记，不会自动适配游戏更新。")}</p>
+      {config && !valid && <p className="mod-catalog-error" role="alert">{en ? "Enter a positive integer up to 4294967295." : tw("请输入 1–4294967295 范围内的整数。")}</p>}
       {error && <p className="mod-catalog-error" role="alert">{error}</p>}
       {message && <p role="status">{message}</p>}
     </section>

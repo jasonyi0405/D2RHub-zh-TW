@@ -1,7 +1,9 @@
+import { normalizeUiLanguage, withTaiwanLocale, type UiLanguage } from "../../localization/locale";
 import {
   Cat,
   Activity,
   Blocks,
+  BookOpenCheck,
   Folder,
   Monitor,
   LayoutDashboard,
@@ -28,6 +30,7 @@ export type SettingsTabId =
   | "mod-processing"
   | "room-automation"
   | "pet"
+  | "runeword-tracker"
   | "shortcuts"
   | "tasks"
   | "advanced";
@@ -54,13 +57,14 @@ export const SETTINGS_GROUPS: ReadonlyArray<{
   { id: "application" },
 ];
 
-export type SettingsLanguage = "zh-CN" | "en-US";
+export type SettingsLanguage = UiLanguage;
 
 export const OPTIONAL_SETTINGS_TABS = [
   "overlays",
   "pet",
   "automation",
   "room-automation",
+  "runeword-tracker",
 ] as const satisfies readonly SettingsTabId[];
 
 export type OptionalModuleTabId = typeof OPTIONAL_SETTINGS_TABS[number];
@@ -103,7 +107,7 @@ export const SETTINGS_COPY: Record<SettingsLanguage, Record<SettingsTabId, {
   label: string;
   navigationLabel?: string;
   description: string;
-}>> = {
+}>> = withTaiwanLocale({
   "zh-CN": {
     accounts: { label: "账号与实例", description: "账号身份、启动参数、窗口与游戏配置" },
     "window-layouts": { label: "窗口布局", description: "按窗口名称匹配布局，支持拖动、缩放与多显示器" },
@@ -119,6 +123,7 @@ export const SETTINGS_COPY: Record<SettingsLanguage, Record<SettingsTabId, {
     "mod-processing": { label: "Mod 管理", description: "管理游戏 Mod、下载资源与添加功能" },
     "room-automation": { label: "自动跟房", description: "主账号建房与跟随账号分阶段加入" },
     pet: { label: "桌宠", description: "桌面伴随角色及轻量状态反馈" },
+    "runeword-tracker": { label: "符文之语追踪器", description: "记录已做出的符文之语与尚需符文" },
   },
   "en-US": {
     accounts: { label: "Accounts & Instances", navigationLabel: "Accounts", description: "Identity, launch options, windows, and game settings" },
@@ -135,12 +140,13 @@ export const SETTINGS_COPY: Record<SettingsLanguage, Record<SettingsTabId, {
     "mod-processing": { label: "Mod Management", navigationLabel: "Mods", description: "Scan, edit, share, and process installed Mods" },
     "room-automation": { label: "Room Automation", navigationLabel: "Auto join", description: "Primary room creation and staged follower joining" },
     pet: { label: "Desktop Companion", navigationLabel: "Companion", description: "Optional desktop pet and status feedback" },
+    "runeword-tracker": { label: "Runeword Tracker", navigationLabel: "Runewords", description: "Track finished runewords and the runes you still need" },
   },
-};
+});
 
 export const SETTINGS_GROUP_COPY: Record<SettingsLanguage, Record<SettingsFeatureGroup, {
   label: string;
-}>> = {
+}>> = withTaiwanLocale({
   "zh-CN": {
     game: { label: "游戏" },
     extensions: { label: "扩展" },
@@ -151,10 +157,10 @@ export const SETTINGS_GROUP_COPY: Record<SettingsLanguage, Record<SettingsFeatur
     extensions: { label: "Tools" },
     application: { label: "Application" },
   },
-};
+});
 
 export function normalizeSettingsLanguage(language: string | null | undefined): SettingsLanguage {
-  return language === "en-US" ? "en-US" : "zh-CN";
+  return normalizeUiLanguage(language);
 }
 
 /**
@@ -258,6 +264,13 @@ export const SETTINGS_FEATURES: readonly SettingsFeatureDefinition[] = [
     kind: "optional",
     group: "extensions",
     capabilityIds: ["room-automation"],
+  },
+  {
+    id: "runeword-tracker",
+    icon: BookOpenCheck,
+    kind: "optional",
+    group: "extensions",
+    capabilityIds: ["runeword-tracker"],
   },
 ] as const;
 

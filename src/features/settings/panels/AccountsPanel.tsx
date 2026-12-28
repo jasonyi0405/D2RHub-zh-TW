@@ -1,4 +1,6 @@
 import { type Dispatch, type SetStateAction } from "react";
+import { taiwanCopy, toTaiwan, uiCopy } from "../../../localization/locale";
+import { formatKnownAccountConfigError } from "../../../localization/accountConfigMessages";
 import { Input } from "../../../components/ui/Input";
 import { ResolutionInput } from "../../../components/ui/ResolutionInput";
 import { CaptureWindowPositionButton } from "../../windowLayouts/CaptureWindowPositionButton";
@@ -58,34 +60,42 @@ const GAME_SETTINGS_TABS: ReadonlyArray<{ id: GameSettingsTab; label: string; en
   { id: "game_automap", label: "地图", enLabel: "Map" },
 ];
 
-function describeGameSettingsLoadError(error: string, en: boolean): { title: string; detail: string } {
+function describeGameSettingsLoadError(error: string, language?: string | null): { title: string; detail: string; rawDiagnostic?: string } {
+  const localizedError = formatKnownAccountConfigError(error, language);
+  if (localizedError !== null && localizedError !== error) {
+    return {
+      title: uiCopy("未能读取画质配置", "Could not read game settings", language),
+      detail: localizedError,
+      rawDiagnostic: error,
+    };
+  }
   if (error.includes("正在执行另一项操作")) {
     return {
-      title: en ? "Account settings are in use" : "账号配置正在使用中",
-      detail: en ? `${error}. Reload after the current operation finishes.` : `${error}。当前操作完成后重新读取。`,
+      title: uiCopy("账号配置正在使用中", "Account settings are in use", language),
+      detail: uiCopy("{error}。当前操作完成后重新读取。", "{error}. Reload after the current operation finishes.", language, { error }),
     };
   }
   if (error.includes("正在修改共享 Battle.net 环境")) {
     return {
-      title: en ? "Launch is preparing account settings" : "启动流程正在准备配置",
-      detail: en ? `${error}. Reload after the account has launched.` : `${error}。账号启动完成后重新读取。`,
+      title: uiCopy("启动流程正在准备配置", "Launch is preparing account settings", language),
+      detail: uiCopy("{error}。账号启动完成后重新读取。", "{error}. Reload after the account has launched.", language, { error }),
     };
   }
   if (error.includes("Settings.json") && (error.includes("不存在") || error.includes("未检测到"))) {
     return {
-      title: en ? "Game settings not found" : "尚未找到画质配置",
-      detail: en ? `${error}. Enter the game once with this client, then return to capture an account snapshot.` : `${error}。请先使用对应客户端进入游戏一次，再返回创建账号快照。`,
+      title: uiCopy("尚未找到画质配置", "Game settings not found", language),
+      detail: uiCopy("{error}。请先使用对应客户端进入游戏一次，再返回创建账号快照。", "{error}. Enter the game once with this client, then return to capture an account snapshot.", language, { error }),
     };
   }
   if (error.includes("序列化/反序列化") || error.includes("无效") || error.includes("为空")) {
     return {
-      title: en ? "Invalid game settings format" : "画质配置格式无效",
-      detail: en ? `${error}. Let the game recreate Settings.json, or restore a valid copy.` : `${error}。请让游戏重新生成 Settings.json，或恢复一份有效配置。`,
+      title: uiCopy("画质配置格式无效", "Invalid game settings format", language),
+      detail: uiCopy("{error}。请让游戏重新生成 Settings.json，或恢复一份有效配置。", "{error}. Let the game recreate Settings.json, or restore a valid copy.", language, { error }),
     };
   }
   return {
-    title: en ? "Could not read game settings" : "未能读取画质配置",
-    detail: en ? `${error}. Reload to retry. If this continues, open the logs in Maintenance.` : `${error}。请稍后重新读取；若持续失败，可在维护工具中打开运行日志。`,
+    title: uiCopy("未能读取画质配置", "Could not read game settings", language),
+    detail: uiCopy("{error}。请稍后重新读取；若持续失败，可在维护工具中打开运行日志。", "{error}. Reload to retry. If this continues, open the logs in Maintenance.", language, { error }),
   };
 }
 
@@ -115,7 +125,7 @@ export function AccountsPanel({
   loadGameSettings,
 }: AccountsPanelProps) {
   const en = useGlobalConfig(state => state.config?.app_language === "en-US");
-  const copy = en ? {
+  const sourceCopy = en ? {
     empty: "Choose Add account on the dashboard to create an account first.", select: "Select account", override: "Override game settings",
     overrideHint: "Use this account's saved game settings at launch", token: "Web Token", bnet: "Battle.net", uninitialized: "Not initialized",
     title: "Graphics & launch", categories: "Account settings categories",
@@ -130,9 +140,11 @@ export function AccountsPanel({
     windowX: "窗口 X", windowY: "窗口 Y", default: "默认", resolution: "分辨率", unlimited: "无限制",
     positionHint: "保存为新的账号位置配置", loading: "正在读取游戏配置，分辨率和帧数稍后可调整…", reload: "重新读取",
   };
+  const language = useGlobalConfig(state => state.config?.app_language);
+  const copy = language === "zh-TW" ? taiwanCopy(sourceCopy) : sourceCopy;
   const gameSubTabs = GAME_SETTINGS_TABS;
   const gameSettingsError = gameSettingsLoadError
-    ? describeGameSettingsLoadError(gameSettingsLoadError, en)
+    ? describeGameSettingsLoadError(gameSettingsLoadError, language)
     : null;
   return (
 <div className="accounts-settings-panel space-y-3 p-1">
@@ -221,7 +233,7 @@ export function AccountsPanel({
                     }}
 
                   >
-                    {en ? tab.enLabel : tab.label}
+                    {en ? tab.enLabel : language === "zh-TW" ? toTaiwan(tab.label) : tab.label}
                   </button>
                   );
                 })}
@@ -325,6 +337,12 @@ export function AccountsPanel({
               <p className="mt-1 text-xs leading-relaxed text-text-secondary">
                 {gameSettingsError.detail}
               </p>
+              {gameSettingsError.rawDiagnostic && (
+                <details className="mt-2 text-xs text-text-secondary">
+                  <summary>{uiCopy("原始诊断", "Original diagnostic", language)}</summary>
+                  <p>{gameSettingsError.rawDiagnostic}</p>
+                </details>
+              )}
               <button
                 type="button"
                 className="control-btn mt-3 h-8 px-3"

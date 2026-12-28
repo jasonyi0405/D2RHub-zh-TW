@@ -210,7 +210,7 @@ function App() {
       const result = await copyBattleReportToClipboard(stats, {
         ...syncedPreferences,
         reportConfig: { ...syncedPreferences.reportConfig, range },
-      });
+      }, config?.app_language);
       showToast("success", `${result.rangeLabel}战报已复制，可直接粘贴。`);
     } catch (error) {
       showToast("error", `生成战报失败: ${error}`);
@@ -375,7 +375,7 @@ function App() {
   const applicationDisclosureDialog = (
     <DisclosureDialog
       open={applicationDisclosure.required}
-      language={config?.app_language === "en-US" ? "en-US" : "zh-CN"}
+      language={config?.app_language === "zh-TW" ? "zh-TW" : config?.app_language === "en-US" ? "en-US" : "zh-CN"}
       target={{ type: "application", version: applicationDisclosure.version }}
       accepting={applicationDisclosure.accepting}
       canceling={exitingForDisclosure}
@@ -796,6 +796,7 @@ function App() {
       />
       <AboutModal open={showAbout} onClose={() => setShowAbout(false)} />
       <Modal open={launchIssueDetails !== null} onClose={() => setLaunchIssueDetails(null)}
+        closeOnBackdropClick
         title={config?.app_language === "en-US" ? "Launch details" : "启动详情"}>
         <div className="max-h-[55vh] overflow-auto whitespace-pre-wrap break-words py-2 text-sm text-text-secondary">
           {launchIssueDetails}

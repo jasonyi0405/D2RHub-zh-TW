@@ -13,6 +13,7 @@ import {
   isOptionalModuleTab,
   optionalModulesAfterInstall,
   optionalModulesAfterUninstall,
+  SETTINGS_COPY,
   type OptionalModuleTabId,
   type SettingsLanguage,
   type SettingsTabId,
@@ -36,7 +37,7 @@ function installSuccessMessage(language: SettingsLanguage, module: OptionalModul
     if (module === "overlays") {
       return "Desktop Overlays was added. Terror Zone is now on; the statistics window keeps its current setting.";
     }
-    return `${module === "pet" ? "Desktop Companion" : "Room Automation"} was added to Extensions.`;
+    return `${SETTINGS_COPY[language][module].label} was added to Extensions.`;
   }
   if (module === "automation") {
     return "已添加“识别与统计”和所需的悬浮窗模块；场景统计与 TZ 播报窗口已开启";
@@ -44,7 +45,7 @@ function installSuccessMessage(language: SettingsLanguage, module: OptionalModul
   if (module === "overlays") {
     return "已添加“桌面悬浮窗”；TZ 播报窗口已开启，场景统计窗口保持原状态";
   }
-  return `“${module === "pet" ? "桌宠" : "自动跟房"}”已添加到扩展功能`;
+  return `“${SETTINGS_COPY[language][module].label}”已添加到扩展功能`;
 }
 
 function uninstallSuccessMessage(

@@ -23,4 +23,14 @@ describe("custom window resolutions", () => {
     expect(change).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("alert")).toBeTruthy();
   });
+  it("localizes the tooltip and validation inside a protected panel", () => {
+    const change = vi.fn();
+    render(<div data-i18n-skip><ResolutionInput language="zh-TW" value="1280x720" onChange={change} /></div>);
+    const input = screen.getByRole("combobox", { name: "解析度" });
+    expect(input.getAttribute("title")).toContain("自訂解析度");
+    fireEvent.change(input, { target: { value: "1280x" } });
+    fireEvent.blur(input);
+    expect(screen.getByRole("alert").textContent).toBe("請輸入寬 × 高，例如 1280x720");
+    expect(change).not.toHaveBeenCalled();
+  });
 });

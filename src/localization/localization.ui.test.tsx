@@ -1,0 +1,113 @@
+import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { I18nRuntime, translateKey, translateUiText } from "../i18n";
+import { useGlobalConfig } from "../store/globalConfig";
+import type { GlobalConfig } from "../store/types";
+import { normalizeUiLanguage, toTaiwan, uiCopy } from "./locale";
+import { translateLegacyCopy } from "./legacy";
+import { ROOM_AUTOMATION_COPY } from "../features/roomAutomation/copy";
+import { SETTINGS_COPY } from "../features/settings/settingsRegistry";
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("../platform/tauri", () => ({ invokeCommand: invoke, listenEvent: vi.fn() }));
+const language = (app_language: string) => useGlobalConfig.setState({ config: { app_language } as GlobalConfig });
+afterEach(() => { cleanup(); document.querySelectorAll("[data-test-fixture]").forEach(node => node.remove()); language("zh-CN"); });
+
+describe("Traditional Chinese fixed copy and private values", () => {
+  it("uses local Taiwan conversion and preserves existing source/English", () => {
+    expect(toTaiwan("账号设置 · 文件夹路径")).toBe("帳號設定 · 資料夾路徑");
+    expect(translateUiText("账号设置", "zh-CN")).toBe("账号设置");
+    expect(translateUiText("账号设置", "en-US")).toBe("Account Settings");
+    expect(normalizeUiLanguage("en")).toBe("en-US");
+    expect(normalizeUiLanguage(null)).toBe("zh-CN");
+    expect(SETTINGS_COPY["zh-TW"].accounts.label).toBe("帳號與執行個體");
+  });
+
+  it("keeps long unknown error/data strings literal without regex backtracking", () => {
+    const data = "D:\\" + "用户设置_".repeat(2000) + "\\literal.json";
+    expect(translateLegacyCopy(data, "zh-TW")).toBe(data);
+  });
+
+  it("converts templates before inserting names, tokens, paths or placeholder-shaped data", () => {
+    const name = "后台任务 {count} 简体账号";
+    expect(translateKey("launch.scheme.launchTitle", "zh-TW", { name, count: 9 })).toBe(`啟動“${name}”`);
+    expect(translateKey("launch.scheme.launchTitle", "en-US", { name })).toBe(`Launch “${name}”`);
+    const path = "D:\\用户资料\\简体设置\\file.txt";
+    expect(uiCopy("配置路径：{path}", "Config path: {path}", "zh-TW", { path })).toBe(`設定路徑：${path}`);
+    expect(ROOM_AUTOMATION_COPY["zh-TW"].moveFollowerUp(name)).toBe(`將“${name}”提前一位`);
+  });
+
+  it("keeps source identity through CN/TW/English switches, dynamic updates and late dialogs", async () => {
+    const host = document.createElement("section"); host.dataset.testFixture = "true";
+    host.innerHTML = '<button title="账号设置">账号设置</button><span data-i18n-skip>账号设置</span><input value="用户简体数据"><code>D:\\简体路径\\设置</code>';
+    document.body.append(host);
+    const node = host.querySelector("button")!.firstChild;
+    language("zh-CN"); render(<I18nRuntime />);
+    const button = host.querySelector("button")!;
+    for (const [locale, text] of [["zh-TW", "帳號設定"], ["en-US", "Account Settings"], ["zh-CN", "账号设置"], ["zh-TW", "帳號設定"]]) {
+      act(() => language(locale));
+      await waitFor(() => expect(button.textContent).toBe(text));
+      expect(button.title).toBe(text); expect(button.firstChild).toBe(node);
+      expect(host.querySelector("[data-i18n-skip]")!.textContent).toBe("账号设置");
+      expect(host.querySelector("input")!.value).toBe("用户简体数据");
+      expect(host.querySelector("code")!.textContent).toBe("D:\\简体路径\\设置");
+    }
+    button.textContent = "添加账号"; button.title = "请选择账号";
+    await waitFor(() => expect(button.textContent).toBe("新增帳號"));
+    await waitFor(() => expect(button.title).toBe("請選擇帳號"));
+    const late = document.createElement("p"); late.textContent = "账号设置"; host.append(late);
+    await waitFor(() => expect(late.textContent).toBe("帳號設定"));
+    act(() => language("en-US"));
+    await waitFor(() => expect(late.textContent).toBe("Account Settings"));
+    let changes = 0;
+    const observer = new MutationObserver(records => { changes += records.length; });
+    observer.observe(host, { characterData: true, attributes: true, subtree: true });
+    await new Promise(resolve => setTimeout(resolve, 40)); observer.disconnect();
+    expect(changes).toBe(0);
+  });
+
+  it("retains raw data captured inside a legacy dynamic tooltip", async () => {
+    const host = document.createElement("p"); host.dataset.testFixture = "true";
+    const name = "账号设置 简体用户";
+    host.textContent = `只识别“${name}”对应的游戏声音。`; document.body.append(host);
+    language("zh-TW"); render(<I18nRuntime />);
+    await waitFor(() => expect(host.textContent).toBe(`只辨識“${name}”對應的遊戲聲音。`));
+    act(() => language("en-US"));
+    await waitFor(() => expect(host.textContent).toContain(name));
+    act(() => language("zh-CN"));
+    await waitFor(() => expect(host.textContent).toBe(`只识别“${name}”对应的游戏声音。`));
+  });
+
+  it("continues past a nested private-data subtree when switching an existing window", async () => {
+    const host = document.createElement("section"); host.dataset.testFixture = "true";
+    host.innerHTML = '<div><span data-i18n-skip>账号设置</span></div><p>账号设置</p>';
+    document.body.append(host); language("zh-CN"); render(<I18nRuntime />);
+    act(() => language("zh-TW"));
+    await waitFor(() => expect(host.querySelector("p")!.textContent).toBe("帳號設定"));
+    expect(host.querySelector("span")!.textContent).toBe("账号设置");
+  });
+
+  it("translates a native error template while keeping its path/error payload literal", async () => {
+    const path = "D:\\用户设置\\简体文件.json: denied";
+    const host = document.createElement("p"); host.dataset.testFixture = "true";
+    host.textContent = `复制离线语言资源失败: ${path}`; document.body.append(host);
+    language("zh-TW"); render(<I18nRuntime />);
+    await waitFor(() => expect(host.textContent).toBe(`複製離線語言資源失敗: ${path}`));
+    act(() => language("zh-CN"));
+    await waitFor(() => expect(host.textContent).toBe(`复制离线语言资源失败: ${path}`));
+  });
+
+  it("persists zh-TW through the existing config gateway and reloads it without rewriting data", async () => {
+    let saved = { app_language: "zh-CN", browser_path: "D:\\用户\\浏览器.exe", game_path: "D:\\游戏", token: "简体Token", launch_groups: [] } as unknown as GlobalConfig;
+    invoke.mockImplementation(async (command: string, args?: { patch?: Partial<GlobalConfig> }) => {
+      if (command === "patch_global_config") saved = { ...saved, ...args?.patch };
+      return structuredClone(saved);
+    });
+    useGlobalConfig.setState({ config: saved });
+    await useGlobalConfig.getState().patch({ app_language: "zh-TW" });
+    useGlobalConfig.setState({ config: null });
+    await useGlobalConfig.getState().load();
+    expect(useGlobalConfig.getState().config).toEqual({ ...saved, app_language: "zh-TW" });
+    expect(saved.browser_path).toBe("D:\\用户\\浏览器.exe");
+  });
+});

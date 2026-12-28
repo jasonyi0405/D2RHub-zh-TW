@@ -105,6 +105,15 @@ describe("Mod workflow", () => {
       includeRoomTools: true, roomToolsDefaultHell: false,
     }));
   });
+  it("forwards pause-menu and double-Esc choices", async () => {
+    const { result } = mount();
+    await openDraft(result);
+    act(() => result.current.actions.changeFeatures({ includeRoomTools: true, includeEscNextGame: true, keepSourcePause: true, escStartsNextGame: true }));
+    await act(() => result.current.actions.prepare());
+    expect(invokeCommand).toHaveBeenCalledWith("prepare_audio_mod", expect.objectContaining({
+      keepSourcePause: true, includeEscNextGame: true, escStartsNextGame: true,
+    }));
+  });
   it("forwards the source name and explicit replacement intent instead of the spare output name", async () => {
     const { result } = mount();
     await openDraft(result);

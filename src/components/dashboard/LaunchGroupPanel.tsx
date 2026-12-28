@@ -1,3 +1,4 @@
+import { useChineseUiCopy } from "../../localization/useUiCopy";
 import { AlertTriangle, Pencil, Play, Plus, Star, X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 
@@ -40,6 +41,7 @@ export function LaunchGroupPanel({
   onEdit,
   onToggleFavorite,
 }: LaunchGroupPanelProps) {
+  const tw = useChineseUiCopy(config?.app_language);
   const { t } = useI18n();
   const english = config?.app_language === "en-US";
   const editTrigger = useRef<HTMLButtonElement | null>(null);
@@ -129,18 +131,18 @@ export function LaunchGroupPanel({
                   </button>
                 </div>
               </div>
-              <p className="launch-scheme-status" title={issueTitle || undefined}>{!group.environment && canLaunch && !availability.issues.length ? (english ? "Uses account defaults" : "使用账号默认设置启动") : status}</p>
+              <p className="launch-scheme-status" title={issueTitle || undefined}>{!group.environment && canLaunch && !availability.issues.length ? (english ? "Uses account defaults" : tw("使用账号默认设置启动")) : status}</p>
               <div className="launch-scheme-footer">
                 <button type="button" className="launch-group-panel-launch" disabled={disabled}
-                  title={issueTitle || (`启动方案“${group.name}”`)}
-                  aria-label={`${canLaunch ? (english ? "Launch" : "启动") : (english ? "Configure" : "完善")} ${group.name}`}
+                  title={issueTitle || (english ? `Launch scheme “${group.name}”` : tw("启动方案“{name}”", { name: group.name }))}
+                  aria-label={`${canLaunch ? (english ? "Launch" : tw("启动")) : (english ? "Configure" : tw("完善"))} ${group.name}`}
                   onClick={() => { if (!canLaunch) onEdit(group); else onLaunch(group); }}>
                   {canLaunch ? <Play size={12} aria-hidden="true" /> : <AlertTriangle size={12} aria-hidden="true" />}
-                  {canLaunch ? (english ? "Launch" : "启动") : (english ? "Configure" : "完善配置")}
+                  {canLaunch ? (english ? "Launch" : tw("启动")) : (english ? "Configure" : tw("完善配置"))}
                 </button>
                 <span className="launch-scheme-summary">{group.environment
-                  ? [(group.environment.room.primary_account_id || group.environment.room.follower_account_ids.length > 0) && (english ? "Follow" : "跟房"), group.environment.settings.rune_audio_target_account && (english ? "Recognition" : "识别"), layoutName ?? (layoutId ? (english ? "Layout missing" : "布局缺失") : (english ? "Individual positions" : "独立位置"))].filter(Boolean).join(" · ")
-                  : (english ? "Accounts, recognition & layout" : "账号、识别与布局")}</span>
+                  ? [(group.environment.room.primary_account_id || group.environment.room.follower_account_ids.length > 0) && (english ? "Follow" : tw("跟房")), group.environment.settings.rune_audio_target_account && (english ? "Recognition" : tw("识别")), layoutName ?? (layoutId ? (english ? "Layout missing" : tw("布局缺失")) : (english ? "Individual positions" : tw("独立位置")))].filter(Boolean).join(" · ")
+                  : (english ? "Accounts, recognition & layout" : tw("账号、识别与布局"))}</span>
               </div>
             </article>
           );

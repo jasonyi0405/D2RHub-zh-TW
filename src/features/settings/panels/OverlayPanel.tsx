@@ -1,4 +1,5 @@
 import { ThemeSample } from "../ThemeSample";
+import { useChineseUiCopy } from "../../../localization/useUiCopy";
 import { Check, LocateFixed, MonitorUp } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../../components/ui/Button";
@@ -34,6 +35,7 @@ export function OverlayPanel({
   locateWindow,
   recoverAllWindows,
 }: OverlayPanelProps) {
+  const tw = useChineseUiCopy(config.app_language);
   const en = config.app_language === "en-US";
   const statisticsModuleInstalled = config.installed_optional_modules?.includes("automation") === true;
   const [opacityInput, setOpacityInput] = useState(String(config.overlay_opacity ?? 95));
@@ -44,7 +46,7 @@ export function OverlayPanel({
   return (
     <div className="settings-content-grid overlay-settings">
       <div className="spatial-panel p-3 space-y-2">
-        <h3 className="text-sm font-semibold text-text-primary">{en ? "Overlay theme" : "悬浮窗主题"}</h3>
+        <h3 className="text-sm font-semibold text-text-primary">{en ? "Overlay theme" : tw("悬浮窗主题")}</h3>
         <div className="appearance-theme-options">
           {THEME_OPTIONS.map((option) => {
             const active = (config.theme_overlay || "light") === option.id;
@@ -73,7 +75,7 @@ export function OverlayPanel({
       </div>
 
       <div className="spatial-panel p-3 space-y-2">
-        <h3 className="text-sm font-semibold text-text-primary">{en ? "Background opacity" : "背景不透明度"}</h3>
+        <h3 className="text-sm font-semibold text-text-primary">{en ? "Background opacity" : tw("背景不透明度")}</h3>
         <div className="space-y-1">
           <div className="flex justify-between items-center text-xs">
             <span className="font-semibold text-text-secondary">信息悬浮窗背景不透明度</span>
@@ -115,13 +117,13 @@ export function OverlayPanel({
             />
           </div>
           <p className="text-2xs text-text-muted">
-            {en ? "Drag the slider or enter 10%–100%. Text and controls stay clear." : "拖动滑块或输入 10%–100%；仅背景变化，文字和控件保持清晰。"}
+            {en ? "Drag the slider or enter 10%–100%. Text and controls stay clear." : tw("拖动滑块或输入 10%–100%；仅背景变化，文字和控件保持清晰。")}
           </p>
         </div>
       </div>
 
       <div className="spatial-panel p-3 space-y-2">
-        <h3 className="text-sm font-semibold text-text-primary">{en ? "Visibility & placement" : "显示与位置"}</h3>
+        <h3 className="text-sm font-semibold text-text-primary">{en ? "Visibility & placement" : tw("显示与位置")}</h3>
         <div className="flex items-center justify-between gap-4 py-1">
           <div>
             <span className="text-sm font-semibold text-text-secondary">邪恶区域播报窗口</span>
@@ -165,8 +167,8 @@ export function OverlayPanel({
             <span className="text-sm font-semibold text-text-secondary">场景统计窗口</span>
             <p className="text-2xs text-text-muted">
               {statisticsModuleInstalled
-                ? (en ? "Show scene timing and drops. Double-click blank space for mini mode; drag to move or resize." : "显示场景计时和掉落；双击空白处切换迷你模式，可拖动位置和边缘缩放。")
-                : (en ? "Add Recognition & Stats to show scene timing and drops." : "添加“识别与统计”后，即可显示场景计时和掉落。")}
+                ? (en ? "Show scene timing and drops. Double-click blank space for mini mode; drag to move or resize." : tw("显示场景计时和掉落；双击空白处切换迷你模式，可拖动位置和边缘缩放。"))
+                : (en ? "Add Recognition & Stats to show scene timing and drops." : tw("添加“识别与统计”后，即可显示场景计时和掉落。"))}
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">

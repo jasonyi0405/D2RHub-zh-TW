@@ -1,3 +1,4 @@
+import { useChineseUiCopy } from "../../../localization/useUiCopy";
 import { Toggle } from "../../../components/ui/Toggle";
 import { RangeSlider } from "../../../components/ui/RangeSlider";
 import type { AccountMeta, GlobalConfig } from "../../../store/types";
@@ -11,6 +12,7 @@ interface LaunchStrategyPanelProps {
   updateConfig: (updater: (config: GlobalConfig) => void) => void;
 }
 export function LaunchStrategyPanel({ config, accounts, updateConfig }: LaunchStrategyPanelProps) {
+  const tw = useChineseUiCopy(config.app_language);
   const en = config.app_language === "en-US";
   const battleNetAccounts = sortAccountsByCardOrder(accounts).filter(account => {
     const authMode = account.auth_mode?.trim() || "bnet";
@@ -59,10 +61,10 @@ export function LaunchStrategyPanel({ config, accounts, updateConfig }: LaunchSt
         <h2 id="application-options-title" className="text-xs font-bold text-text-primary">应用行为</h2>
         <div className="flex items-center justify-between gap-3 py-1.5">
           <div>
-            <span className="text-sm font-semibold text-text-secondary">{en ? "Separate game taskbar icons" : "游戏实例任务栏独立"}</span>
-            <p id="taskbar-identity-help" className="text-2xs text-text-muted">{en ? "Give each account its own taskbar identity. Applies to windows launched or detected afterwards." : "为每个账号使用独立任务栏标识，对之后启动或重新识别的窗口生效。"}</p>
+            <span className="text-sm font-semibold text-text-secondary">{en ? "Separate game taskbar icons" : tw("游戏实例任务栏独立")}</span>
+            <p id="taskbar-identity-help" className="text-2xs text-text-muted">{en ? "Give each account its own taskbar identity. Applies to windows launched or detected afterwards." : tw("为每个账号使用独立任务栏标识，对之后启动或重新识别的窗口生效。")}</p>
           </div>
-          <Toggle checked={!!config.separate_game_taskbar_icons} ariaLabel={en ? "Separate game taskbar icons" : "游戏实例任务栏独立"}
+          <Toggle checked={!!config.separate_game_taskbar_icons} ariaLabel={en ? "Separate game taskbar icons" : tw("游戏实例任务栏独立")}
             descriptionId="taskbar-identity-help" onChange={value => updateConfig(c => { c.separate_game_taskbar_icons = value; })} />
         </div>
         <div className="flex items-center justify-between gap-3 py-1.5">
@@ -107,9 +109,9 @@ export function LaunchStrategyPanel({ config, accounts, updateConfig }: LaunchSt
           <p className="text-2xs text-text-muted">防止启动多个战网客户端冲突的控制策略</p>
         </div>
 
-        <div className="launch-agent-options" role="radiogroup" aria-label="Agent 限制行为" data-i18n-skip>
+        <div className="launch-agent-options" role="radiogroup" aria-label={en ? "Agent behavior" : tw("Agent 限制行为")} data-i18n-skip>
           {[1, 2, 3].map(mode => {
-            const label = mode === 1 ? (en ? "End after a delay" : "延时结束 Agent") : mode === 2 ? (en ? "End at client limit" : "按客户端数量结束") : (en ? "Keep Agent running" : "保留 Agent");
+            const label = mode === 1 ? (en ? "End after a delay" : tw("延时结束 Agent")) : mode === 2 ? (en ? "End at client limit" : tw("按客户端数量结束")) : (en ? "Keep Agent running" : tw("保留 Agent"));
             const active = (config.agent_mode ?? 1) === mode;
             return (
               <label
@@ -127,7 +129,7 @@ export function LaunchStrategyPanel({ config, accounts, updateConfig }: LaunchSt
 
         {(config.agent_mode ?? 1) === 1 && (
           <div className="border-t border-border-default/50 pt-3 space-y-2">
-            <span className="text-xs text-text-muted font-medium block" data-i18n-skip>{en ? "Delay before ending Agent (seconds)" : "检测到 Agent 后等待时间（秒）"}</span>
+            <span className="text-xs text-text-muted font-medium block" data-i18n-skip>{en ? "Delay before ending Agent (seconds)" : tw("检测到 Agent 后等待时间（秒）")}</span>
             <div className="flex items-center gap-3">
               <RangeSlider
                 aria-label="Agent 终止延迟"

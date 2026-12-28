@@ -32,13 +32,39 @@ pub(crate) fn render_stats_template(
     api_port: u16,
     api_token: &str,
     theme: &str,
+    language: &str,
 ) -> String {
-    template
-        .replace("{{STATS_DATA}}", stats_json)
-        .replace("{{STATS_PREFERENCES}}", preferences_json)
-        .replace("{{STATS_API_PORT}}", &api_port.to_string())
-        .replace("{{STATS_API_TOKEN}}", api_token)
-        .replace("{{STATS_THEME}}", normalize_stats_theme(theme))
+    let port = api_port.to_string();
+    let language = match language {
+        "zh-TW" => "zh-TW",
+        "en-US" | "en" => "en-US",
+        _ => "zh-CN",
+    };
+    let mut remaining = template;
+    let mut result = String::with_capacity(template.len() + stats_json.len());
+    // Read markers only from the original template. Never scan inserted account
+    // names, preferences or tokens for another template marker.
+    while let Some(start) = remaining.find("{{") {
+        result.push_str(&remaining[..start]);
+        let current = &remaining[start..];
+        let Some(end) = current.find("}}") else {
+            result.push_str(current);
+            return result;
+        };
+        let marker = &current[..end + 2];
+        result.push_str(match marker {
+            "{{STATS_DATA}}" => stats_json,
+            "{{STATS_PREFERENCES}}" => preferences_json,
+            "{{STATS_API_PORT}}" => &port,
+            "{{STATS_API_TOKEN}}" => api_token,
+            "{{STATS_THEME}}" => normalize_stats_theme(theme),
+            "{{UI_LANGUAGE}}" => language,
+            _ => marker,
+        });
+        remaining = &current[end + 2..];
+    }
+    result.push_str(remaining);
+    result
 }
 
 #[cfg(test)]
@@ -55,6 +81,7 @@ mod tests {
             43123,
             "test-token",
             "sand",
+            "zh-TW",
         );
 
         assert!(rendered.contains("<html lang=\"zh-CN\" data-theme=\"sand\">"));
@@ -65,6 +92,8 @@ mod tests {
         assert!(!rendered.contains("{{STATS_THEME}}"));
         assert!(!rendered.contains("{{STATS_PREFERENCES}}"));
         assert!(rendered.contains("preset-countess"));
+        assert!(rendered.contains("content=\"zh-TW\""));
+        assert!(!rendered.contains("{{UI_LANGUAGE}}"));
         assert!(!rendered.contains("d2rhub-stats-theme"));
         assert!(rendered.contains("X-D2RHub-Stats-Token"));
         assert!(rendered.contains("apiFetch(\"/api/records\")"));
@@ -79,6 +108,21 @@ mod tests {
         assert!(rendered.contains("_stats_timer_seconds"));
         assert!(rendered.contains("id=\"report-dialog\""));
         assert!(rendered.contains("id=\"download-report\""));
+    }
+
+    #[test]
+    fn template_shaped_private_values_are_never_replaced_again() {
+        let data = r#"{"character_name":"用户 {{UI_LANGUAGE}} {{STATS_THEME}}"}"#;
+        let preferences = r#"{"filter":"{{STATS_DATA}}"}"#;
+        let token = "literal-{{STATS_API_PORT}}";
+        let template =
+            "{{UI_LANGUAGE}} {{STATS_DATA}} {{STATS_PREFERENCES}} {{STATS_API_TOKEN}} {{UNKNOWN}}";
+        let rendered =
+            render_stats_template(template, data, preferences, 1234, token, "light", "zh-TW");
+        assert_eq!(
+            rendered,
+            format!("zh-TW {data} {preferences} {token} {{{{UNKNOWN}}}}")
+        );
     }
 
     #[test]

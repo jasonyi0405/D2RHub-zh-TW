@@ -57,7 +57,8 @@ pub(crate) fn open(
                 let window = HWND(hwnd as _);
                 let mut title = [0u16; 512];
                 let len = unsafe { GetWindowTextW(window, &mut title) } as usize;
-                if !String::from_utf16_lossy(&title[..len]).starts_with(&marker) {
+                // InPrivate/Incognito windows may decorate the title, so match the unique marker anywhere.
+                if !String::from_utf16_lossy(&title[..len]).contains(&marker) {
                     continue;
                 }
                 let mut pid = 0;

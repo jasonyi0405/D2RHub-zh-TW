@@ -1,3 +1,4 @@
+import { useChineseUiCopy } from "../../../localization/useUiCopy";
 import {
   ChevronDown,
   RotateCw,
@@ -79,14 +80,15 @@ export function AutomationPanel({
   onClose,
   onInitializeAccount,
 }: AutomationPanelProps) {
+  const tw = useChineseUiCopy(config.app_language);
   const external = config.rune_audio_external_target;
   const isEnglish = config.app_language === "en-US";
   const trackedCategories = config.rune_audio_tracked_categories ?? DEFAULT_TRACKING_CATEGORIES;
   const filterSummary = trackedCategories.length
     ? isEnglish
       ? `${trackedCategories.length} drop categories${trackedCategories.includes("runes") ? ` · Runes #${config.rune_audio_min_rune_number ?? 1}+` : ""}`
-      : `记录 ${trackedCategories.length} 类掉落${trackedCategories.includes("runes") ? ` · 符文 #${config.rune_audio_min_rune_number ?? 1} 起` : ""}`
-    : isEnglish ? "Drops off; scene tracking and run timing remain on." : "暂不记录掉落，场景与刷图计时不受影响";
+      : tw("记录 {0} 类掉落{1}", { "0": trackedCategories.length, "1": trackedCategories.includes("runes") ? ` · 符文 #${config.rune_audio_min_rune_number ?? 1} 起` : "" })
+    : isEnglish ? "Drops off; scene tracking and run timing remain on." : tw("暂不记录掉落，场景与刷图计时不受影响");
   const [section, setSection] = useState("listening");
   const requestAudioToggle = (enabled: boolean) => { void handleAudioToggle(enabled); };
   return (
@@ -94,37 +96,37 @@ export function AutomationPanel({
   <header className="recognition-overview">
     <div className="flex items-center justify-between py-1">
       <div className="min-w-0 pr-4">
-        <span className="text-sm font-bold text-text-secondary">{isEnglish ? "Audio recognition" : "音频声纹自动识别"}</span>
-        <p className="text-xs text-text-muted">{external ? (isEnglish ? "Track drops and run times for the selected game." : "记录所选游戏的掉落与刷图用时。") : isEnglish ? "Track drops and run times for the selected account." : "记录所选账号的掉落与刷图用时。"}</p>
+        <span className="text-sm font-bold text-text-secondary">{isEnglish ? "Audio recognition" : tw("音频声纹自动识别")}</span>
+        <p className="text-xs text-text-muted">{external ? (isEnglish ? "Track drops and run times for the selected game." : tw("记录所选游戏的掉落与刷图用时。")) : isEnglish ? "Track drops and run times for the selected account." : tw("记录所选账号的掉落与刷图用时。")}</p>
       </div>
       <Toggle
         checked={isAudioEnableRequested}
         disabled={audioPreparing || audioModStateLoading}
-        ariaLabel={isEnglish ? "Enable audio recognition" : "启用音频声纹自动识别"}
+        ariaLabel={isEnglish ? "Enable audio recognition" : tw("启用音频声纹自动识别")}
         descriptionId="rune-audio-readiness"
         onChange={requestAudioToggle}
       />
     </div>
     <p id="rune-audio-readiness" className="runtime-state" role="status" data-state={!isAudioEnableRequested ? "off" : audioStatus?.last_error ? "attention" : isAudioRecognitionActive ? "running" : "waiting"}>{isAudioEnableRequested
-      ? audioStatus?.last_error ? (isEnglish ? "Enabled · Action needed" : "已启用，需要处理") : isAudioRecognitionActive ? (isEnglish ? "Listening" : "正在监听") : (isEnglish ? "Enabled · Waiting for game" : "已启用，等待游戏运行")
-      : (isEnglish ? "Recognition is off" : "识别未启用")}</p>
+      ? audioStatus?.last_error ? (isEnglish ? "Enabled · Action needed" : tw("已启用，需要处理")) : isAudioRecognitionActive ? (isEnglish ? "Listening" : tw("正在监听")) : (isEnglish ? "Enabled · Waiting for game" : tw("已启用，等待游戏运行"))
+      : (isEnglish ? "Recognition is off" : tw("识别未启用"))}</p>
     {isAudioEnableRequested && audioStatus?.last_error && <p role="status" className="text-xs text-warning break-words">{audioStatus.last_error}</p>}
-    {config.hostile_auto_restart_enabled && audioStatus?.hostile_error && <p role="status" className="text-xs text-warning break-words">{isEnglish ? "Hostile auto-restart unavailable: " : "敌对自动重开不可用："}{audioStatus.hostile_error}</p>}
+    {config.hostile_auto_restart_enabled && audioStatus?.hostile_error && <p role="status" className="text-xs text-warning break-words">{isEnglish ? "Hostile auto-restart unavailable: " : tw("敌对自动重开不可用：")}{audioStatus.hostile_error}</p>}
   </header>
-  <nav className="settings-section-tabs" aria-label={isEnglish ? "Recognition sections" : "识别设置分页"}>
-    {[["listening", isEnglish ? "Listening settings" : "监听设置"], ["filters", isEnglish ? "Recording" : "记录内容"], ["advanced", isEnglish ? "Diagnostics & advanced" : "诊断与高级"]].map(([id, label]) =>
+  <nav className="settings-section-tabs" aria-label={isEnglish ? "Recognition sections" : tw("识别设置分页")}>
+    {[["listening", isEnglish ? "Listening settings" : tw("监听设置")], ["filters", isEnglish ? "Recording" : tw("记录内容")], ["advanced", isEnglish ? "Diagnostics & advanced" : tw("诊断与高级")]].map(([id, label]) =>
       <button type="button" key={id} aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}>{label}</button>)}
   </nav>
-  <section className="settings-section-body recognition-control-panel" hidden={section !== "listening"} aria-label={isEnglish ? "Listening settings" : "监听设置"}>
+  <section className="settings-section-body recognition-control-panel" hidden={section !== "listening"} aria-label={isEnglish ? "Listening settings" : tw("监听设置")}>
 
 
     <div className="recognition-target-section">
       <div className="recognition-target-heading">
         <div>
           <label htmlFor="rune-audio-target-account" className="text-sm font-semibold text-text-secondary">
-            {isEnglish ? "Listening target" : "监听目标"}
+            {isEnglish ? "Listening target" : tw("监听目标")}
           </label>
-          <p className="text-2xs text-text-muted">{isEnglish ? "Choose an account or specify a game process" : "选择账号，或指定要监听的游戏进程"}</p>
+          <p className="text-2xs text-text-muted">{isEnglish ? "Choose an account or specify a game process" : tw("选择账号，或指定要监听的游戏进程")}</p>
         </div>
         <select
           id="rune-audio-target-account"
@@ -138,18 +140,18 @@ export function AutomationPanel({
           <option value="" disabled>
             {initializedTrackingAccounts.length === 0 ? "暂无可用账号" : "请选择账号"}
           </option>
-          <option value="external">{isEnglish ? "Specify game process (no account needed)" : "指定游戏进程（无需账号）"}</option>
+          <option value="external">{isEnglish ? "Specify game process (no account needed)" : tw("指定游戏进程（无需账号）")}</option>
           {initializedTrackingAccounts.map(account => (
-            <option key={account.id} value={account.id}>{account.display_name || account.id}</option>
+            <option data-i18n-skip key={account.id} value={account.id}>{account.display_name || account.id}</option>
           ))}
         </select>
       </div>
-      <p id="rune-audio-target-help" aria-live="polite" className="text-2xs text-text-secondary">
-        {external ? (isEnglish ? "Choose a process below, including games started through Battle.net or a shortcut." : "在下方指定游戏进程，也支持通过战网或快捷方式启动的游戏。") : initializedTrackingAccounts.length === 0
-          ? (isEnglish ? "Initialize an account to start tracking it." : "先初始化一个游戏账号，再选择监听目标。")
+      <p data-i18n-skip id="rune-audio-target-help" aria-live="polite" className="text-2xs text-text-secondary">
+        {external ? (isEnglish ? "Choose a process below, including games started through Battle.net or a shortcut." : tw("在下方指定游戏进程，也支持通过战网或快捷方式启动的游戏。")) : initializedTrackingAccounts.length === 0
+          ? (isEnglish ? "Initialize an account to start tracking it." : tw("先初始化一个游戏账号，再选择监听目标。"))
           : trackingTarget.valid
-            ? `只识别“${trackingTarget.account.display_name || trackingTarget.account.id}”对应的游戏声音。`
-            : (isEnglish ? "Select an account to listen to." : "请选择要监听的账号。")}
+            ? (isEnglish ? `Listen only to the game for “${trackingTarget.account.display_name || trackingTarget.account.id}”.` : tw("只识别“{name}”对应的游戏声音。", { name: trackingTarget.account.display_name || trackingTarget.account.id }))
+            : (isEnglish ? "Select an account to listen to." : tw("请选择要监听的账号。"))}
       </p>
 
     </div>
@@ -159,23 +161,23 @@ export function AutomationPanel({
       onChange={onExternalTargetChange ?? (async () => {})} onSelectInstance={onSelectExternalInstance ?? (async () => {})} onPrepare={onOpenModProcessing} />}
 
     {!external && !initializedTrackingAccounts.length && <Button size="sm" onClick={() => { onClose(); onInitializeAccount?.(); }}>初始化账号</Button>}
-    {!external && initializedTrackingAccounts.length > 0 && !trackingTarget.valid && <Button size="sm" onClick={() => void handleAudioTargetChange(initializedTrackingAccounts[0].id)}>{isEnglish ? "Select first account" : "选择首个账号"}</Button>}
-    {!external && <p className="feature-help">{isEnglish ? "Recognition support is checked against the actual launch arguments before starting." : "启动前会根据本次实际使用的 Mod 检查识别支持。"}</p>}
+    {!external && initializedTrackingAccounts.length > 0 && !trackingTarget.valid && <Button size="sm" onClick={() => void handleAudioTargetChange(initializedTrackingAccounts[0].id)}>{isEnglish ? "Select first account" : tw("选择首个账号")}</Button>}
+    {!external && <p className="feature-help">{isEnglish ? "Recognition support is checked against the actual launch arguments before starting." : tw("启动前会根据本次实际使用的 Mod 检查识别支持。")}</p>}
 
     <div className="settings-next-links">
-      <button type="button" onClick={() => setSection("filters")}><span>{isEnglish ? "Drops to record" : "记录哪些掉落"}</span><small>{filterSummary}</small><ChevronDown size={14} aria-hidden="true" /></button>
+      <button type="button" onClick={() => setSection("filters")}><span>{isEnglish ? "Drops to record" : tw("记录哪些掉落")}</span><small>{filterSummary}</small><ChevronDown size={14} aria-hidden="true" /></button>
       <Button size="sm" variant="ghost" onClick={async () => {
         try { await invokeCommand("open_stats_page"); }
-        catch (e) { showToast("error", `${isEnglish ? "Could not open statistics: " : "打开统计界面失败: "}${e}`); }
-      }}>{isEnglish ? "Open statistics" : "查看统计图表"}</Button>
+        catch (e) { showToast("error", `${isEnglish ? "Could not open statistics: " : tw("打开统计界面失败: ")}${e}`); }
+      }}>{isEnglish ? "Open statistics" : tw("查看统计图表")}</Button>
     </div>
   </section>
-  <section className="settings-section-body" hidden={section !== "advanced"} aria-label={isEnglish ? "Diagnostics & advanced" : "诊断与高级"}>
+  <section className="settings-section-body" hidden={section !== "advanced"} aria-label={isEnglish ? "Diagnostics & advanced" : tw("诊断与高级")}>
     <HostileRestartSettings config={config} persist={persistGlobalDraft} error={audioStatus?.hostile_error ?? audioStatus?.last_error} />
     {config.rune_audio_enabled && (trackingTarget.valid || external) && (
       <details className="settings-diagnostics group border-t border-border-default/50 pt-3">
         <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-medium text-text-secondary">
-          {isEnglish ? "Recognition diagnostics" : "识别诊断"}
+          {isEnglish ? "Recognition diagnostics" : tw("识别诊断")}
           <ChevronDown size={14} className="transition-transform duration-200 group-open:rotate-180" />
         </summary>
         <div className="mt-3 space-y-3">
@@ -243,7 +245,7 @@ export function AutomationPanel({
                 await invokeCommand("restart_rune_audio_monitor");
                 showToast("success", "声纹监控已用新配置重启");
               } catch (e) {
-                showToast("error", "重启声纹监控失败: " + e);
+                showToast("error", `重启声纹监控失败: ${e}`);
               }
             }}
             className="w-full"
@@ -273,27 +275,27 @@ export function AutomationPanel({
         </div>
       </details>
     )}
-    <details className="settings-help-disclosure"><summary>{isEnglish ? "How recognition works" : "识别说明"}<ChevronDown size={14} aria-hidden="true" /></summary><div className="recognition-notes">
-      <p>{isEnglish ? "Only the selected game process is captured. No game memory is read and no code is injected." : "只捕获所选游戏进程的声音，不读取游戏内存，也不会向游戏注入代码。"}</p>
-      <p>{isEnglish ? "Audio identifies base item codes; unique, set and affixes sharing a code cannot be distinguished by audio alone." : "声纹按基础物品代码识别；同一代码的暗金、套装或词缀无法仅凭音频区分。"}</p>
+    <details className="settings-help-disclosure"><summary>{isEnglish ? "How recognition works" : tw("识别说明")}<ChevronDown size={14} aria-hidden="true" /></summary><div className="recognition-notes">
+      <p>{isEnglish ? "Only the selected game process is captured. No game memory is read and no code is injected." : tw("只捕获所选游戏进程的声音，不读取游戏内存，也不会向游戏注入代码。")}</p>
+      <p>{isEnglish ? "Audio identifies base item codes; unique, set and affixes sharing a code cannot be distinguished by audio alone." : tw("声纹按基础物品代码识别；同一代码的暗金、套装或词缀无法仅凭音频区分。")}</p>
     </div></details>
   </section>
-  <section className="settings-section-body recognition-side" hidden={section !== "filters"} aria-label={isEnglish ? "Recording" : "记录内容"}>
+  <section className="settings-section-body recognition-side" hidden={section !== "filters"} aria-label={isEnglish ? "Recording" : tw("记录内容")}>
 
     <VisualRecognitionSettings mode="audio" language={config.app_language} />
     <label className="feature-setting-row">
-      <span>{isEnglish ? "Timer display" : "计时显示格式"}</span>
+      <span>{isEnglish ? "Timer display" : tw("计时显示格式")}</span>
       <select className="settings-input" value={config.combat_time_format || "seconds"}
         onChange={event => updateConfig(next => { next.combat_time_format = event.target.value; })}>
-        <option value="seconds">{isEnglish ? "Seconds · 75.4" : "秒 · 75.4"}</option>
-        <option value="minutes">{isEnglish ? "Minutes and seconds · 01:15" : "分与秒 · 01:15"}</option>
-        <option value="hours">{isEnglish ? "Hours, minutes and seconds · 0:01:15" : "时、分与秒 · 0:01:15"}</option>
+        <option value="seconds">{isEnglish ? "Seconds · 75.4" : tw("秒 · 75.4")}</option>
+        <option value="minutes">{isEnglish ? "Minutes and seconds · 01:15" : tw("分与秒 · 01:15")}</option>
+        <option value="hours">{isEnglish ? "Hours, minutes and seconds · 0:01:15" : tw("时、分与秒 · 0:01:15")}</option>
       </select>
     </label>
     <details open className="spatial-panel group overflow-hidden recognition-filters">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4">
         <span>
-          <span className="block text-sm font-bold text-text-primary">{isEnglish ? "Drops to record" : "记录哪些掉落"}</span>
+          <span className="block text-sm font-bold text-text-primary">{isEnglish ? "Drops to record" : tw("记录哪些掉落")}</span>
           <span className="mt-0.5 block text-xs text-text-muted">{filterSummary}</span>
         </span>
         <ChevronDown size={15} className="shrink-0 text-text-muted transition-transform duration-200 group-open:rotate-180" />
@@ -450,9 +452,9 @@ export function AutomationPanel({
     </details>
 
     <Button size="sm" variant="secondary" onClick={async () => {
-      try { await persistGlobalDraft(config, true); await invokeCommand("restart_rune_audio_monitor"); showToast("success", isEnglish ? "Drop filters applied" : "掉落过滤规则已应用"); }
-      catch (e) { showToast("error", `${isEnglish ? "Could not apply filters: " : "应用过滤规则失败: "}${e}`); }
-    }}>{isEnglish ? "Apply drop filters" : "应用掉落过滤"}</Button>
+      try { await persistGlobalDraft(config, true); await invokeCommand("restart_rune_audio_monitor"); showToast("success", isEnglish ? "Drop filters applied" : tw("掉落过滤规则已应用")); }
+      catch (e) { showToast("error", `${isEnglish ? "Could not apply filters: " : tw("应用过滤规则失败: ")}${e}`); }
+    }}>{isEnglish ? "Apply drop filters" : tw("应用掉落过滤")}</Button>
   </section>
 </div>
   );

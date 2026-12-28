@@ -4,6 +4,7 @@ import {
   accountsMissingCapsuleFeature,
   AUTO_EXIT_ON_DEATH_CAPSULE_FEATURE,
   capsuleFeatureLabels,
+  capsuleBaseModLabel,
   compatibleCapsulesForAccount,
   ROOM_TOOLS_CAPSULE_FEATURE,
   selectedCapsuleForAccount,
@@ -67,6 +68,12 @@ const pool: ModCapsulePool = {
 };
 
 describe("shared Mod capsule pool", () => {
+  it("localizes known feature and source labels while preserving custom Mod names and feature ids", () => {
+    const capsule = { ...pool.capsules[0], feature_groups: [ROOM_TOOLS_CAPSULE_FEATURE, AUTO_EXIT_ON_DEATH_CAPSULE_FEATURE, "自定义功能"], source_mod_name: "简体源Mod" };
+    expect(capsuleFeatureLabels(capsule, false, false, "zh-TW")).toEqual(["局內房間工具", "死亡自動退房（已停用）", "自定义功能"]);
+    expect(capsuleBaseModLabel(capsule, false, "zh-TW")).toBe("简体源Mod");
+    expect(capsuleBaseModLabel({ ...capsule, source_mod_name: capsule.name }, false, "zh-TW")).toBe("來源待確認");
+  });
   it("imports an old account selection by its derived capsule id", () => {
     expect(selectedCapsuleForAccount(pool, "primary")?.name).toBe("Shared");
   });

@@ -1,6 +1,6 @@
 import type { InstalledAudioMod } from "../../../store/types";
 import { validateAudioModName } from "../../../utils/audioModName";
-import { JCY_INVENTORY_FEATURE_ID, hasSelectedAudioModFeature, selectedAudioModFeatureAddsCapability, type AudioModFeatureSelection } from "../featureContract";
+import { JCY_INVENTORY_FEATURE_ID, pauseOptionChanges, hasSelectedAudioModFeature, selectedAudioModFeatureAddsCapability, type AudioModFeatureSelection } from "../featureContract";
 
 export type BatchMode = "create" | "replace-source" | "augment" | "rebuild";
 export interface BatchRow {
@@ -19,12 +19,17 @@ export function batchPlan(mods: InstalledAudioMod[], selected: string[], mode: B
   const outputs = new Set<string>();
   return selected.map(source => {
     const mod = mods.find(mod => mod.name === source);
-    const effectiveMode = mode === "augment" && mod?.update_required ? "rebuild" : mode;
     const name = mode === "create" ? (names[source] ?? `${source}-Hub`).trim() : source;
     const groups = mod?.feature_groups ?? [];
     const roomToolsDefaultHell = mode === "rebuild" || !features.includeRoomTools
       ? mod?.room_tools_default_hell ?? true : features.roomToolsDefaultHell ?? true;
+    // Choices left untouched in this batch keep what each Mod already uses.
+    const pauseOptions = {
+      keepSourcePause: (mode === "rebuild" ? undefined : features.keepSourcePause) ?? mod?.keep_source_pause ?? false,
+      escStartsNextGame: (mode === "rebuild" ? undefined : features.escStartsNextGame) ?? mod?.esc_starts_next_game ?? false,
+    };
     const selection = mode === "rebuild" ? {
+      ...pauseOptions,
       roomToolsDefaultHell,
       includeAudioTelemetry: groups.includes("audio_telemetry") || (!groups.length && !!mod?.update_required),
       includeRoomTools: groups.includes("in_game_room_tools"),
@@ -35,6 +40,7 @@ export function batchPlan(mods: InstalledAudioMod[], selected: string[], mode: B
       includeEscNextGame: groups.includes("esc_next_game"),
       includeAutoExitOnDeath: groups.includes("auto_exit_on_death"),
     } : {
+      ...pauseOptions,
       roomToolsDefaultHell,
       includeAudioTelemetry: features.includeAudioTelemetry || groups.includes("audio_telemetry") || (!!mod?.update_required && !groups.length),
       includeRoomTools: features.includeRoomTools || groups.includes("in_game_room_tools"),
@@ -45,6 +51,8 @@ export function batchPlan(mods: InstalledAudioMod[], selected: string[], mode: B
       includeEscNextGame: features.includeEscNextGame || groups.includes("esc_next_game"),
       includeAutoExitOnDeath: features.includeAutoExitOnDeath || groups.includes("auto_exit_on_death"),
     };
+    const pauseChanges = pauseOptionChanges(selection, pauseOptions, mod);
+    const effectiveMode = mode === "augment" && (mod?.update_required || pauseChanges.restoresSourcePause) ? "rebuild" : mode;
     let message = !mod ? (en ? "Source no longer exists" : "来源已不存在")
       : mod.requires_unpack ? (en ? "Unpack this MPQ first" : "请先解压 MPQ")
       : effectiveMode === "rebuild" && groups.some(id => ![JCY_INVENTORY_FEATURE_ID, "party_loot", "scene_shortcuts", "audio_telemetry", "in_game_room_tools", "esc_next_game", "auto_exit_on_death"].includes(id))
@@ -52,19 +60,21 @@ export function batchPlan(mods: InstalledAudioMod[], selected: string[], mode: B
       : (mode === "create" || mode === "replace-source") && !mod.source_eligible ? (en ? "Source is unavailable" : "该 Mod 不能作为加工来源")
       : mode !== "create" && mode !== "replace-source" && !groups.length && !mod.update_required ? (en ? "Not a processed Mod" : "不是已加工 Mod")
       : !hasSelectedAudioModFeature(selection) ? (en ? "Choose at least one module" : "请至少选择一个模块")
-      : mode === "augment" && !mod.update_required && !(selection.includeRoomTools && roomToolsDefaultHell !== (mod.room_tools_default_hell ?? true))
+      : mode === "augment" && !mod.update_required && !pauseChanges.changed && !(selection.includeRoomTools && roomToolsDefaultHell !== (mod.room_tools_default_hell ?? true))
         && !selectedAudioModFeatureAddsCapability(features, groups)
         ? (en ? "Selected modules already installed" : "已包含所选模块，无需增补")
       : "";
     if (!message && (mode === "create" || mode === "replace-source")) message = validateAudioModName(name, mode === "replace-source" ? [] : occupied) ?? "";
     if (!message && outputs.has(name.toLowerCase())) message = en ? "Duplicate output name" : "本批次输出名称重复";
     outputs.add(name.toLowerCase());
-    if (!message && (mode === "rebuild" || (mode === "augment" && mod?.update_required)) && mod?.source_mod_name
+    if (!message && effectiveMode === "rebuild" && mod?.source_mod_name
       && !mods.some(item => item.name.toLowerCase() === mod.source_mod_name!.toLowerCase() && item.source_eligible && !item.requires_unpack && !item.feature_groups.length && !item.update_required)) {
       message = en ? "Original source Mod missing or packed" : "原始源 Mod 缺失或尚未解压";
     }
     return { source, name, sourceModName: mode === "create" || mode === "replace-source" ? source : mod?.source_mod_name ?? null,
       mode: effectiveMode, features: selection, state: message ? "blocked" : "pending",
-      message: message || (effectiveMode !== mode ? (en ? "Protocol changed; rebuild from original source" : "协议不一致，将从原始源 Mod 重做") : "") };
+      message: message || (effectiveMode !== mode ? !mod?.update_required
+        ? (en ? "Rebuild from original source to restore its pause menu" : "将从原始源 Mod 重做，以还原暂停菜单")
+        : (en ? "Protocol changed; rebuild from original source" : "协议不一致，将从原始源 Mod 重做") : "") };
   });
 }

@@ -28,7 +28,44 @@ use crate::launch_context::{
 use crate::state::{AccountLifecycleLease, SharedState};
 use crate::token_registry_change::{WebTokenChangeMonitor, WEB_TOKEN_VALUE_NAME};
 
-const LOGIN_KEY_SEND_WINDOW: std::time::Duration = std::time::Duration::from_secs(20);
+// 登录按键不再设固定的 20 秒窗口：载入较慢的电脑（大型散装 Mod、-txt、机械硬盘、
+// 多开同时载入）要超过 20 秒才会出现“按任意键开始”，固定窗口会让按键在标题画面
+// 出现前就停止。改为一直发送，直到登录信号或 TCP 1119 出现，整体仍受 60 秒登录等待限制。
+const LOGIN_KEY_INITIAL_DELAY: std::time::Duration = std::time::Duration::from_secs(2);
+const LOGIN_KEY_INTERVAL: std::time::Duration = std::time::Duration::from_millis(500);
+const LOGIN_WAIT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// 标题画面只有在收到按键后才会登录并连上 TCP 1119；看到任一登录迹象就停止按键，
+/// 避免进入角色选择后继续按回车。
+fn login_keys_still_needed(login_signal_ready: bool, tcp_1119_seen: bool) -> bool {
+    !login_signal_ready && !tcp_1119_seen
+}
+
+fn login_key_attempt_should_log(
+    attempt: u32,
+    previous: Option<crate::infrastructure::system::LoginKeyDelivery>,
+    current: crate::infrastructure::system::LoginKeyDelivery,
+) -> bool {
+    attempt == 1 || attempt.is_multiple_of(10) || previous != Some(current)
+}
+
+fn login_key_attempt_message(
+    attempt: u32,
+    delivery: crate::infrastructure::system::LoginKeyDelivery,
+) -> String {
+    use crate::infrastructure::system::LoginKeyDelivery;
+    match delivery {
+        LoginKeyDelivery::Posted => {
+            format!("持续发送登录按键：第 {attempt} 次，已送达游戏窗口")
+        }
+        LoginKeyDelivery::WindowNotFound => {
+            format!("持续发送登录按键：第 {attempt} 次，尚未找到游戏窗口")
+        }
+        LoginKeyDelivery::PostRejected => {
+            format!("持续发送登录按键：第 {attempt} 次，游戏窗口拒收按键")
+        }
+    }
+}
 
 // Battle.net decides which installation to start. Identify the game by the new PID,
 // then carry its actual executable through all subsequent process guards.
@@ -88,6 +125,7 @@ pub(crate) enum LaunchTaskRetryPayload {
 struct BnetPreparationOptions<'a> {
     meta_override: Option<&'a AccountMeta>,
     preserved_default_mod_args: Option<&'a str>,
+    preserve_system_game_settings: bool,
 }
 
 struct LaunchExecutionOptions {
@@ -402,6 +440,8 @@ impl WindowGeometryRequest {
     }
 }
 
+mod mod_settings;
+
 const MUTEX_NAME: &str = "DiabloII Check For Other Instances";
 
 /// 2026年6月 暴雪更新后常规进程数为7，未来若卡在等待登录需修改此阈值
@@ -621,17 +661,30 @@ fn prepare_launch_settings(
     graphics: Option<&LaunchGraphicsOverride>,
     layout: Option<LayoutTarget>,
     emit: impl Fn(&str, &str, &str),
-) -> Option<TemporarySettingsOverride> {
+) -> Result<Option<TemporarySettingsOverride>, AppError> {
     let result = (|| -> Result<Option<TemporarySettingsOverride>, AppError> {
         let requested = meta.has_customized_settings || graphics.is_some() || layout.is_some();
         if !requested && context.installation.saved_games_directory.is_none() {
             return Ok(None);
         }
         let folder = context.required_saved_games_directory()?;
-        let path = folder.join("Settings.json");
-        launch_settings::recover(&path)?;
+        let root_settings = folder.join("Settings.json");
+        launch_settings::recover(&root_settings)?;
         if !requested {
             return Ok(None);
+        }
+        let path = if graphics.is_some() {
+            mod_settings::settings_path(
+                &context.installation.game_directory,
+                folder,
+                &meta.mod_args,
+                true,
+            )?
+        } else {
+            root_settings.clone()
+        };
+        if path != root_settings {
+            launch_settings::recover(&path)?;
         }
         let private_settings = if meta.has_customized_settings {
             let private = AccountManager::account_dir_checked(&config.accounts_dir, &meta.id)?
@@ -653,25 +706,41 @@ fn prepare_launch_settings(
         } else {
             None
         };
-        launch_settings::ensure_template(folder)?;
-        let (original, system_settings) = launch_settings::read_settings(&path)?;
+        let snapshot = graphics.and_then(|value| value.game_settings.as_ref());
+        let (original, settings) = match launch_settings::read_settings(&path) {
+            Ok((original, settings)) => (Some(original), settings),
+            Err(error) if path.try_exists()? => return Err(error),
+            Err(_) if private_settings.is_some() || snapshot.is_some() => {
+                (None, Default::default())
+            }
+            Err(_) => {
+                launch_settings::ensure_template(folder)?;
+                let (original, settings) = launch_settings::read_settings(&root_settings)?;
+                ((path == root_settings).then_some(original), settings)
+            }
+        };
         apply_window_settings(
             path,
             original,
-            private_settings.unwrap_or(system_settings),
+            private_settings.unwrap_or(settings),
             graphics,
             layout,
         )
         .map(Some)
     })();
-    result.unwrap_or_else(|error| {
-        emit(
-            "copy",
-            "warning",
-            &format!("已跳过本次游戏配置覆盖，继续启动：{error}"),
-        );
-        None
-    })
+    match result {
+        // An explicitly configured scheme FPS must reach the game or fail visibly.
+        Err(error) if graphics.is_some() => Err(error),
+        Err(error) => {
+            emit(
+                "copy",
+                "warning",
+                &format!("已跳过本次游戏配置覆盖，继续启动：{error}"),
+            );
+            Ok(None)
+        }
+        result => result,
+    }
 }
 
 #[cfg(test)]
@@ -689,13 +758,18 @@ fn apply_temporary_window_settings_at_path(
     layout_target: Option<LayoutTarget>,
 ) -> Result<TemporarySettingsOverride, AppError> {
     launch_settings::recover(&path)?;
-    let (original, settings) = launch_settings::read_settings(&path)?;
+    let (original, settings) = if path.try_exists()? {
+        let (original, settings) = launch_settings::read_settings(&path)?;
+        (Some(original), settings)
+    } else {
+        (None, Default::default())
+    };
     apply_window_settings(path, original, settings, graphics, layout_target)
 }
 
 fn apply_window_settings(
     path: PathBuf,
-    original: Vec<u8>,
+    original: Option<Vec<u8>>,
     mut settings: serde_json::Map<String, serde_json::Value>,
     graphics: Option<&LaunchGraphicsOverride>,
     layout_target: Option<LayoutTarget>,
@@ -868,8 +942,12 @@ fn already_running_result(
     account_id: &str,
     window_title: &str,
     pid: u32,
+    scheme_fps: Option<u32>,
 ) -> LaunchResult {
-    let message = format!("已检测到同名游戏窗口“{window_title}”(PID: {pid})，已跳过重复启动");
+    let message = match scheme_fps {
+        Some(fps) => format!("游戏窗口“{window_title}”(PID: {pid}) 已在运行，方案 FPS 上限 {fps} 将在关闭游戏并重新启动方案后生效"),
+        None => format!("已检测到同名游戏窗口“{window_title}”(PID: {pid})，已跳过重复启动"),
+    };
     crate::logger::log_msg(
         "WARN",
         "Launch",
@@ -900,6 +978,7 @@ fn skip_existing_account_window(
     config: &GlobalConfig,
     account_id: &str,
     meta: &crate::commands::account::AccountMeta,
+    scheme_fps: Option<u32>,
 ) -> Option<LaunchResult> {
     let window_title = account_window_title(meta);
     let expected_executable = unique_account_window_executable(config, meta)?;
@@ -924,6 +1003,7 @@ fn skip_existing_account_window(
         account_id,
         &window_title,
         pid,
+        scheme_fps,
     ))
 }
 
@@ -1429,8 +1509,15 @@ async fn launch_battle_net_only_impl(
             LaunchProgress::new(account_id, "queue", "running", &msg),
         );
 
-        let result =
-            launch_single_bnet_only(&app, &config, &state, cancellation_ticket, account_id).await;
+        let result = launch_single_bnet_only(
+            &app,
+            &config,
+            &state,
+            cancellation_ticket,
+            account_id,
+            false,
+        )
+        .await;
         crate::logger::log_msg(
             if result.success { "INFO" } else { "ERROR" },
             "Launch",
@@ -1467,6 +1554,7 @@ async fn prepare_bnet_environment(
     let BnetPreparationOptions {
         meta_override,
         preserved_default_mod_args,
+        preserve_system_game_settings,
     } = options;
     // Resolve the complete account context before any process, file, or registry mutation.
     let meta = match meta_override {
@@ -1623,7 +1711,7 @@ async fn prepare_bnet_environment(
         }
 
         // 2.3 覆盖 Settings.json
-        if wait_login && has_customized_settings {
+        if wait_login && !preserve_system_game_settings && has_customized_settings {
             match saved_games_path.as_deref() {
                 Some(saved_games_path) => {
                     if let Err(error) =
@@ -1639,7 +1727,7 @@ async fn prepare_bnet_environment(
                         Some("未配置可用的存档目录，已跳过独立 Settings.json 覆盖".to_string());
                 }
             }
-        } else if wait_login {
+        } else if wait_login && !preserve_system_game_settings {
             crate::logger::log_msg(
                 "INFO",
                 "Launch",
@@ -1837,6 +1925,7 @@ async fn launch_single_bnet_only(
     state: &SharedState,
     cancellation_ticket: CancellationTicket,
     account_id: &str,
+    preserve_system_game_settings: bool,
 ) -> LaunchResult {
     let emit = |step: &str, status: &str, msg: &str| {
         crate::logger::log_msg(
@@ -1857,7 +1946,10 @@ async fn launch_single_bnet_only(
         cancellation_ticket,
         account_id,
         true,
-        BnetPreparationOptions::default(),
+        BnetPreparationOptions {
+            preserve_system_game_settings,
+            ..BnetPreparationOptions::default()
+        },
     )
     .await
     {
@@ -1908,6 +2000,7 @@ async fn reopen_battle_net_after_launch<'a>(
     cancellation_ticket: CancellationTicket,
     account_id: &str,
     host_runtime_lease: &mut Option<HostRuntimeLease<'a>>,
+    preserve_system_game_settings: bool,
 ) -> LaunchResult {
     // The game's lifecycle lease has been released. Reacquire it and revalidate
     // the saved account before restoring shared Battle.net files and registry.
@@ -1943,7 +2036,15 @@ async fn reopen_battle_net_after_launch<'a>(
             "多开流程已完成，正在重新打开所选账号的战网...",
         ),
     );
-    launch_single_bnet_only(app, config, state, cancellation_ticket, account_id).await
+    launch_single_bnet_only(
+        app,
+        config,
+        state,
+        cancellation_ticket,
+        account_id,
+        preserve_system_game_settings,
+    )
+    .await
 }
 
 /// 一键启动选中的账号列表
@@ -2243,9 +2344,14 @@ async fn launch_accounts_impl(
                 continue;
             }
         };
-        if let Some(result) =
-            skip_existing_account_window(&app, state.inner(), &config, account_id, &meta)
-        {
+        if let Some(result) = skip_existing_account_window(
+            &app,
+            state.inner(),
+            &config,
+            account_id,
+            &meta,
+            plan.override_for(account_id).and_then(|entry| entry.fps),
+        ) {
             results.push(result);
             continue;
         }
@@ -2285,9 +2391,14 @@ async fn launch_accounts_impl(
             );
             (meta, None)
         });
-        if let Some(result) =
-            skip_existing_account_window(&app, state.inner(), &config, account_id, &meta)
-        {
+        if let Some(result) = skip_existing_account_window(
+            &app,
+            state.inner(),
+            &config,
+            account_id,
+            &meta,
+            plan.override_for(account_id).and_then(|entry| entry.fps),
+        ) {
             results.push(result);
             continue;
         }
@@ -2468,6 +2579,7 @@ async fn launch_accounts_impl(
             cancellation_ticket,
             &account_id,
             &mut host_runtime_lease,
+            account_ids.iter().any(|id| plan.override_for(id).is_some()),
         )
         .await;
         let (status, message) = if retained.success {
@@ -2661,6 +2773,7 @@ async fn launch_single(
         BnetPreparationOptions {
             meta_override: Some(&meta),
             preserved_default_mod_args: preserved_default_mod_args.as_deref(),
+            ..BnetPreparationOptions::default()
         },
     )
     .await
@@ -2668,14 +2781,17 @@ async fn launch_single(
         Ok(context) => context,
         Err(result) => return result,
     };
-    let _settings_override = prepare_launch_settings(
+    let settings_override = match prepare_launch_settings(
         config,
         &context,
         &meta,
         graphics_override.as_ref(),
         layout_target,
         emit,
-    );
+    ) {
+        Ok(settings) => settings,
+        Err(error) => return account_path_error(account_id, error),
+    };
     let product_code = context.edition.battle_net_launch_product;
     let battle_net_path = match context.battle_net_executable() {
         Ok(path) => path.to_string_lossy().to_string(),
@@ -2903,6 +3019,14 @@ async fn launch_single(
                         status.bnet_count, product_code
                     ),
                 );
+                if let Some(settings) = settings_override
+                    .as_ref()
+                    .filter(|_| graphics_override.is_some())
+                {
+                    if let Err(error) = settings.verify_for_game_dispatch(account_id) {
+                        return account_path_error(account_id, error);
+                    }
+                }
                 let launch_result = tokio::task::spawn_blocking(move || {
                     spawn_battle_net_launch_command(&battle_net_path, product_code)
                 })
@@ -3131,7 +3255,7 @@ async fn launch_single(
         d2r_pid,
     );
 
-    // 延迟 2 秒发送登录按键，达到该模式的变化次数后停止。
+    // 延迟 2 秒发送登录按键，出现登录信号或 TCP 1119 后停止，最长到 60 秒登录等待上限。
     let d2r_started_at = std::time::Instant::now();
 
     // ── 杀 Mutex ──
@@ -3309,11 +3433,11 @@ async fn wait_for_game_login(
     emit: impl Fn(&str, &str, &str),
 ) -> Result<(), String> {
     let start = std::time::Instant::now();
-    let key_start = d2r_started_at + std::time::Duration::from_secs(2);
-    let key_deadline = key_start + LOGIN_KEY_SEND_WINDOW;
+    let key_start = d2r_started_at + LOGIN_KEY_INITIAL_DELAY;
     let mut next_key_send = key_start;
     let mut change_logged = false;
     let mut key_attempts = 0u32;
+    let mut last_key_delivery = None;
     let mut mutex_logged = false;
     let mut tcp_seen = false;
     let mut next_tcp_sample = start;
@@ -3328,7 +3452,15 @@ async fn wait_for_game_login(
             tcp_seen = crate::infrastructure::game_tcp::check_game_connected(game.pid);
             next_tcp_sample = std::time::Instant::now() + std::time::Duration::from_secs(1);
             if tcp_seen {
-                emit("connect", "running", "当前游戏 PID 已建立 TCP 1119 连接");
+                emit(
+                    "connect",
+                    "running",
+                    if monitor.is_some() && !change_logged {
+                        "当前游戏 PID 已建立 TCP 1119 连接，停止登录按键"
+                    } else {
+                        "当前游戏 PID 已建立 TCP 1119 连接"
+                    },
+                );
             }
         }
         let changed = match monitor {
@@ -3354,7 +3486,7 @@ async fn wait_for_game_login(
         if launch_login_is_ready(changed, mutex_state.is_closed()) {
             return Ok(());
         }
-        if start.elapsed() >= std::time::Duration::from_secs(60) {
+        if start.elapsed() >= LOGIN_WAIT_TIMEOUT {
             let token_status = monitor
                 .map(|token| {
                     format!(
@@ -3371,17 +3503,18 @@ async fn wait_for_game_login(
             ));
         }
         let now = std::time::Instant::now();
-        if !changed && now >= next_key_send && now < key_deadline {
-            let sent = crate::infrastructure::system::send_keys_to_window(game.pid);
+        if login_keys_still_needed(changed, tcp_seen) && now >= next_key_send {
+            let delivery = crate::infrastructure::system::post_login_keys(game.pid);
             key_attempts += 1;
-            if key_attempts == 1 || key_attempts.is_multiple_of(10) {
+            if login_key_attempt_should_log(key_attempts, last_key_delivery, delivery) {
                 emit(
                     "connect",
                     "running",
-                    &format!("持续发送登录按键：第 {key_attempts} 次，结果 {sent:?}"),
+                    &login_key_attempt_message(key_attempts, delivery),
                 );
             }
-            next_key_send = now + std::time::Duration::from_millis(500);
+            last_key_delivery = Some(delivery);
+            next_key_send = now + LOGIN_KEY_INTERVAL;
         }
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
@@ -3432,14 +3565,17 @@ async fn launch_game_client(
     }
 
     emit("copy", "running", "正在准备注册表与 Settings.json...");
-    let _settings_override = prepare_launch_settings(
+    let settings_override = match prepare_launch_settings(
         config,
         context,
         meta,
         graphics_override,
         layout_target,
         emit,
-    );
+    ) {
+        Ok(settings) => settings,
+        Err(error) => return account_path_error(account_id, error),
+    };
 
     let expected_game_path = context.installation.game_executable.clone();
     let before_pids = crate::infrastructure::system::snapshot_processes("D2R.exe".into());
@@ -3479,6 +3615,14 @@ async fn launch_game_client(
         if is_cancelled(state, cancellation_ticket) {
             return cancelled();
         }
+        if let Some(settings) = settings_override
+            .as_ref()
+            .filter(|_| graphics_override.is_some())
+        {
+            if let Err(error) = settings.verify_for_game_dispatch(account_id) {
+                return account_path_error(account_id, error);
+            }
+        }
         if let Err(error) = client.start_game(&steam_args, &marker) {
             return account_path_error(account_id, error);
         }
@@ -3496,6 +3640,14 @@ async fn launch_game_client(
         };
         emit("connect", "running", "已以本次注入值建立 WEB_TOKEN 基线");
         emit("game", "running", "正在直接启动 D2R.exe...");
+        if let Some(settings) = settings_override
+            .as_ref()
+            .filter(|_| graphics_override.is_some())
+        {
+            if let Err(error) = settings.verify_for_game_dispatch(account_id) {
+                return account_path_error(account_id, error);
+            }
+        }
         if let Err(error) = Command::new(&expected_game_path)
             .current_dir(&context.installation.game_directory)
             .arg("-uid")
@@ -3692,7 +3844,7 @@ async fn launch_game_client(
         }
     };
 
-    // 延迟 2 秒发送登录按键，达到该模式的变化次数后停止。
+    // 延迟 2 秒发送登录按键，出现登录信号或 TCP 1119 后停止，最长到 60 秒登录等待上限。
     let d2r_started_at = std::time::Instant::now();
 
     let game =
@@ -3805,12 +3957,14 @@ fn decode_reg_file(raw: &[u8]) -> Option<String> {
 mod tests {
     use super::{
         apply_temporary_graphics_override_at_path, battle_net_account_to_keep,
-        battle_net_launch_argument, launch_login_is_ready, parse_windows_command_line,
+        battle_net_launch_argument, launch_login_is_ready, login_key_attempt_message,
+        login_key_attempt_should_log, login_keys_still_needed, parse_windows_command_line,
         persist_window_position, preflight_accounts, replace_bnet_roaming_snapshot,
         unique_account_window_executable, validate_legacy_reg_sections, LaunchGraphicsOverride,
     };
     use crate::commands::account::{AccountManager, AccountMeta};
     use crate::domain::config::GlobalConfig;
+    use crate::infrastructure::system::LoginKeyDelivery;
     use crate::launch_context::ContextPurpose;
     use crate::state::{AccountLifecycleLease, AppState};
 
@@ -3942,6 +4096,52 @@ mod tests {
     }
 
     #[test]
+    fn login_keys_continue_until_a_login_sign_instead_of_a_fixed_window() {
+        // 慢速载入时标题画面可能在 20 秒后才出现；没有登录迹象就继续按键。
+        assert!(login_keys_still_needed(false, false));
+        assert!(!login_keys_still_needed(true, false));
+        assert!(!login_keys_still_needed(false, true));
+        assert!(!login_keys_still_needed(true, true));
+    }
+
+    #[test]
+    fn login_key_log_reports_delivery_and_its_changes() {
+        assert!(login_key_attempt_should_log(
+            1,
+            None,
+            LoginKeyDelivery::WindowNotFound
+        ));
+        assert!(!login_key_attempt_should_log(
+            2,
+            Some(LoginKeyDelivery::WindowNotFound),
+            LoginKeyDelivery::WindowNotFound
+        ));
+        // 窗口第一次出现时立即记录，不等到第 10 次。
+        assert!(login_key_attempt_should_log(
+            3,
+            Some(LoginKeyDelivery::WindowNotFound),
+            LoginKeyDelivery::Posted
+        ));
+        assert!(login_key_attempt_should_log(
+            40,
+            Some(LoginKeyDelivery::Posted),
+            LoginKeyDelivery::Posted
+        ));
+        assert_eq!(
+            login_key_attempt_message(3, LoginKeyDelivery::Posted),
+            "持续发送登录按键：第 3 次，已送达游戏窗口"
+        );
+        assert_eq!(
+            login_key_attempt_message(1, LoginKeyDelivery::WindowNotFound),
+            "持续发送登录按键：第 1 次，尚未找到游戏窗口"
+        );
+        assert_eq!(
+            login_key_attempt_message(7, LoginKeyDelivery::PostRejected),
+            "持续发送登录按键：第 7 次，游戏窗口拒收按键"
+        );
+    }
+
+    #[test]
     fn temporary_scheme_graphics_restore_the_exact_system_settings() {
         let root = std::env::temp_dir().join(format!(
             "d2rhub_scheme_settings_{}_{}",
@@ -3984,17 +4184,17 @@ mod tests {
     fn complete_scheme_settings_replace_mutable_defaults_and_restore_exact_bytes() {
         let root = temp_dir("complete_scheme_settings");
         let path = root.join("Settings.json");
-        let original = br#"{"Texture Quality":0,"Master Volume":10}"#;
+        let original = br#"{"Texture Quality":0,"Master Volume":10,"Framerate Cap":60}"#;
         std::fs::write(&path, original).unwrap();
         let graphics = LaunchGraphicsOverride {
             game_settings: Some(
                 serde_json::from_value(
-                    serde_json::json!({ "Texture Quality": 3, "Master Volume": 80 }),
+                    serde_json::json!({ "Texture Quality": 3, "Master Volume": 80, "Framerate Cap": 60, "Framerate Target": 60 }),
                 )
                 .unwrap(),
             ),
             resolution: "1920x1080".into(),
-            fps: 60,
+            fps: 30,
         };
         {
             let _guard =
@@ -4003,9 +4203,204 @@ mod tests {
                 serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
             assert_eq!(effective["Texture Quality"], 3);
             assert_eq!(effective["Master Volume"], 80);
-            assert_eq!(effective["Framerate Cap"], 60);
+            assert_eq!(effective["Framerate Cap"], 30);
+            assert_eq!(effective["Framerate Target"], 30);
         }
         assert_eq!(std::fs::read(&path).unwrap(), original);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn scheme_dispatch_republishes_fps_after_the_shared_file_changes() {
+        let root = temp_dir("scheme_dispatch_settings");
+        let path = root.join("Settings.json");
+        let original = br#"{"Framerate Cap":75,"Master Volume":10}"#;
+        let account_defaults = br#"{"Framerate Cap":60,"Framerate Target":60,"Master Volume":45}"#;
+        let account_file = root.join("AccountSettings.json");
+        std::fs::write(&path, original).unwrap();
+        std::fs::write(&account_file, account_defaults).unwrap();
+        let graphics = LaunchGraphicsOverride {
+            game_settings: None,
+            resolution: "1920x1080".into(),
+            fps: 30,
+        };
+        {
+            let (_, account) = super::launch_settings::read_settings(&account_file).unwrap();
+            let settings = super::apply_window_settings(
+                path.clone(),
+                Some(original.to_vec()),
+                account,
+                Some(&graphics),
+                None,
+            )
+            .unwrap();
+            for change in [Some(account_defaults.as_slice()), None] {
+                if let Some(bytes) = change {
+                    std::fs::write(&path, bytes).unwrap();
+                } else {
+                    std::fs::remove_file(&path).unwrap();
+                }
+                settings.verify_for_game_dispatch("acount1").unwrap();
+                let dispatched: serde_json::Value =
+                    serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+                assert_eq!(dispatched["Framerate Cap"], 30);
+                assert_eq!(dispatched["Framerate Target"], 30);
+                assert_eq!(dispatched["Master Volume"], 45);
+            }
+            std::fs::remove_file(&path).unwrap();
+            std::fs::create_dir(&path).unwrap();
+            let error = settings
+                .verify_for_game_dispatch("acount1")
+                .unwrap_err()
+                .to_string();
+            assert!(error.starts_with("游戏启动前核对临时 Settings.json 失败 ("));
+            assert!(error.contains(&path.display().to_string()));
+            std::fs::remove_dir(&path).unwrap();
+            settings.verify_for_game_dispatch("acount1").unwrap();
+        }
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        assert_eq!(std::fs::read(&account_file).unwrap(), account_defaults);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn scheme_launch_stages_the_mini_save_file_for_each_member_and_restores_it() {
+        let root = temp_dir("mini_fps");
+        let config = configure_global_install(&root, false);
+        save_account(&config, "acount1", "token", Some("00"));
+        let mut account = AccountManager::load_meta(&config.accounts_dir, "acount1").unwrap();
+        account.mod_args = "-mod mini -txt".into();
+        account.has_customized_settings = true;
+        let context =
+            super::LaunchContext::for_account(&config, &account, ContextPurpose::LaunchGame)
+                .unwrap();
+        let mpq = root.join("game/mods/mini/mini.mpq");
+        std::fs::create_dir_all(&mpq).unwrap();
+        let info = mpq.join("modinfo.json");
+        let mini_metadata = br#"{"name":"mini","savepath":"mini/","author":"Mini","version":""}"#;
+        std::fs::write(&info, mini_metadata).unwrap();
+        let saved_games = root.join("saves");
+        let edition_settings = saved_games.join("Settings.json");
+        let edition_defaults = br#"{"Framerate Cap":75,"Music Volume":14}"#;
+        let mini_save = saved_games.join("mods/mini");
+        std::fs::create_dir_all(&mini_save).unwrap();
+        let mini_settings = mini_save.join("Settings.json");
+        let mini_defaults = br#"{"Framerate Cap":60,"Music Volume":23}"#;
+        let account_settings = root.join("accounts/acount1/Settings.json");
+        let account_defaults = br#"{"Framerate Cap":60,"Framerate Target":60,"Music Volume":12}"#;
+        std::fs::write(&edition_settings, edition_defaults).unwrap();
+        std::fs::write(&mini_settings, mini_defaults).unwrap();
+        std::fs::write(&account_settings, account_defaults).unwrap();
+
+        for (save_path, expected, original) in [
+            ("mini/", &mini_settings, mini_defaults.as_slice()),
+            ("../", &edition_settings, edition_defaults.as_slice()),
+        ] {
+            if save_path == "../" {
+                std::fs::write(&info, b"{ name: 'mini', savepath: '../', }").unwrap();
+            }
+            for fps in [60, 30, 30] {
+                let graphics = LaunchGraphicsOverride {
+                    game_settings: None,
+                    resolution: "1920x1080".into(),
+                    fps,
+                };
+                let staged = super::prepare_launch_settings(
+                    &config,
+                    &context,
+                    &account,
+                    Some(&graphics),
+                    None,
+                    |_, _, _| {},
+                )
+                .unwrap()
+                .unwrap();
+                assert_eq!(
+                    std::fs::canonicalize(staged.path()).unwrap(),
+                    std::fs::canonicalize(expected).unwrap()
+                );
+                staged.verify_for_game_dispatch("acount1").unwrap();
+                let active: serde_json::Value =
+                    serde_json::from_slice(&std::fs::read(expected).unwrap()).unwrap();
+                assert_eq!(active["Framerate Cap"], fps);
+                assert_eq!(active["Framerate Target"], fps);
+                let other = if save_path == "mini/" {
+                    (&edition_settings, edition_defaults.as_slice())
+                } else {
+                    (&mini_settings, mini_defaults.as_slice())
+                };
+                assert_eq!(std::fs::read(other.0).unwrap(), other.1);
+                assert_eq!(std::fs::read(&account_settings).unwrap(), account_defaults);
+                drop(staged);
+                assert_eq!(std::fs::read(expected).unwrap(), original);
+            }
+            if save_path == "mini/" {
+                assert_eq!(std::fs::read(&info).unwrap(), mini_metadata);
+            }
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn temporary_scheme_settings_can_use_a_complete_snapshot_without_a_system_file() {
+        let root = temp_dir("scheme_without_system_settings");
+        let path = root.join("Settings.json");
+        let graphics = LaunchGraphicsOverride {
+            game_settings: Some(serde_json::Map::from_iter([(
+                "Framerate Cap".into(),
+                60.into(),
+            )])),
+            resolution: "1280x720".into(),
+            fps: 30,
+        };
+        {
+            let _guard =
+                apply_temporary_graphics_override_at_path(path.clone(), &graphics).unwrap();
+            let effective: serde_json::Value =
+                serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+            assert_eq!(effective["Framerate Cap"], 30);
+            assert!(effective.get("Framerate Target").is_none());
+        }
+        assert!(!path.exists());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn temporary_layout_reads_private_baseline_and_restores_the_actual_system_file() {
+        let root = temp_dir("layout_with_private_graphics");
+        let private = root.join("account-Settings.json");
+        let system = root.join("Settings.json");
+        let original = br#"{"Framerate Cap":75,"GammaHD":2800}"#;
+        let account = br#"{"Framerate Cap":60,"GammaHD":2400}"#;
+        std::fs::write(&system, original).unwrap();
+        std::fs::write(&private, account).unwrap();
+        {
+            let (_, account_settings) = super::launch_settings::read_settings(&private).unwrap();
+            let _guard = super::apply_window_settings(
+                system.clone(),
+                Some(original.to_vec()),
+                account_settings,
+                None,
+                Some(super::LayoutTarget {
+                    rect: crate::domain::window_layout::LayoutRect {
+                        x: 0,
+                        y: 0,
+                        width: 1280,
+                        height: 720,
+                    },
+                    fullscreen: false,
+                }),
+            )
+            .unwrap();
+            let effective: serde_json::Value =
+                serde_json::from_slice(&std::fs::read(&system).unwrap()).unwrap();
+            assert_eq!(effective["Screen Resolution (Windowed)"], "1280x720");
+            assert_eq!(effective["Framerate Cap"], 60);
+            assert_eq!(effective["GammaHD"], 2400);
+            assert_eq!(std::fs::read(&private).unwrap(), account);
+        }
+        assert_eq!(std::fs::read(&system).unwrap(), original);
+        assert_eq!(std::fs::read(&private).unwrap(), account);
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -4431,6 +4826,7 @@ mod tests {
                     warned.set(step == "copy" && status == "warning");
                 }
             )
+            .unwrap()
             .is_none());
             assert!(warned.get());
             assert_eq!(std::fs::read_to_string(&file).ok().as_deref(), content);

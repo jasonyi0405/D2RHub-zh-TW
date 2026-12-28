@@ -111,6 +111,19 @@ fn lock_catalog() -> Result<std::sync::MutexGuard<'static, ()>, String> {
     Ok(guard)
 }
 
+// Catalog scans can inspect thousands of Mod files. Waiting for the shared
+// lock and all filesystem work must stay off Tauri's window/IPC thread.
+async fn run_catalog_task<T: Send + 'static>(
+    operation: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tokio::task::spawn_blocking(move || {
+        let _catalog = lock_catalog()?;
+        operation()
+    })
+    .await
+    .map_err(|error| format!("Mod 目录后台任务异常退出：{error}"))?
+}
+
 pub(crate) fn freeze_for_restart() -> Result<impl Sized, String> {
     let _guard = CATALOG_LOCK
         .try_lock()
@@ -192,7 +205,7 @@ fn scan_installations(config: &GlobalConfig) -> Vec<ScannedMod> {
     scanned
 }
 
-fn metadata_is_link_or_reparse_point(metadata: &std::fs::Metadata) -> bool {
+pub(crate) fn metadata_is_link_or_reparse_point(metadata: &std::fs::Metadata) -> bool {
     if metadata.file_type().is_symlink() {
         return true;
     }
@@ -585,12 +598,7 @@ pub async fn get_mod_capsule_pool(
     state: tauri::State<'_, SharedState>,
 ) -> Result<ModCapsulePool, String> {
     let shared = state.inner().clone();
-    tokio::task::spawn_blocking(move || {
-        let _catalog = lock_catalog()?;
-        scan_pool_locked(&shared, &app)
-    })
-    .await
-    .map_err(|error| format!("读取 Mod 共享目录的后台任务异常退出：{error}"))?
+    run_catalog_task(move || scan_pool_locked(&shared, &app)).await
 }
 
 #[tauri::command]
@@ -967,19 +975,28 @@ pub fn delete_mod_capsule(
 }
 
 #[tauri::command]
-pub fn assign_mod_capsule_to_account(
+pub async fn assign_mod_capsule_to_account(
     app: tauri::AppHandle,
     state: tauri::State<'_, SharedState>,
     account_id: String,
     capsule_id: Option<String>,
 ) -> Result<(), String> {
-    let _catalog = lock_catalog()?;
+    let shared = state.inner().clone();
+    run_catalog_task(move || assign_mod_capsule_locked(&app, &shared, account_id, capsule_id)).await
+}
+
+fn assign_mod_capsule_locked(
+    app: &tauri::AppHandle,
+    state: &SharedState,
+    account_id: String,
+    capsule_id: Option<String>,
+) -> Result<(), String> {
     let config = state
         .configuration()
         .snapshot()
         .ok_or_else(|| "尚未完成首次配置".to_string())?;
     let scanned = scan_installations(&config);
-    let (generation, payload) = load_payload_with_recovery(state.inner(), &app, &config, &scanned)?;
+    let (generation, payload) = load_payload_with_recovery(state, app, &config, &scanned)?;
     let config = state.configuration().snapshot().unwrap_or(config);
     let account = AccountManager::load_meta(&config.accounts_dir, &account_id)
         .map_err(|error| error.to_string())?;
@@ -1006,7 +1023,7 @@ pub fn assign_mod_capsule_to_account(
     if !arguments.is_empty() && !mod_list.iter().any(|entry| entry.trim() == arguments) {
         mod_list.push(arguments.clone());
     }
-    update_account_mods_inner(state.inner(), account_id, arguments, mod_list)
+    update_account_mods_inner(state, account_id, arguments, mod_list)
         .map_err(|error| error.to_string())?;
     Ok(())
 }
@@ -1034,6 +1051,38 @@ pub(crate) fn resolve_unpack_target(
 mod tests {
     use super::*;
     use crate::domain::config::{LaunchGroup, LaunchGroupMember};
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn catalog_assignment_waits_for_scan_without_blocking_the_event_loop() {
+        let (locked_tx, locked_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        let blocker = std::thread::spawn(move || {
+            let _guard = lock_catalog().unwrap();
+            locked_tx.send(()).unwrap();
+            // Watchdog also releases the lock if a regression blocks this runtime.
+            let _ = release_rx.recv_timeout(std::time::Duration::from_secs(3));
+        });
+        locked_rx.recv().unwrap();
+        let ui_thread = std::thread::current().id();
+        let assignment = run_catalog_task(move || {
+            assert_ne!(std::thread::current().id(), ui_thread);
+            Ok("assigned")
+        });
+        tokio::pin!(assignment);
+        tokio::select! {
+            result = &mut assignment => panic!("catalog lock was bypassed: {result:?}"),
+            _ = tokio::time::sleep(std::time::Duration::from_millis(40)) => {}
+        }
+        release_tx.send(()).unwrap();
+        assert_eq!(assignment.await.unwrap(), "assigned");
+        blocker.join().unwrap();
+        assert!(
+            run_catalog_task(|| Err::<(), _>("synthetic failure".into()))
+                .await
+                .is_err()
+        );
+        assert_eq!(run_catalog_task(|| Ok(7)).await.unwrap(), 7);
+    }
 
     struct CatalogFixture {
         root: PathBuf,
@@ -1294,6 +1343,8 @@ mod tests {
                 audio_reusable: false,
                 auto_exit_on_death_enabled: false,
                 room_tools_default_hell: true,
+                keep_source_pause: false,
+                esc_starts_next_game: false,
                 scene_audio_enabled: true,
             },
             default_arguments: "-mod Sample -txt -assettestmode 1".to_string(),

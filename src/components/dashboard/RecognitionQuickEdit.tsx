@@ -20,7 +20,7 @@ export function RecognitionQuickEdit() {
         {config.rune_audio_external_target && <p role="status">{english ? "Currently using an external game window." : "当前使用外部游戏窗口；选择账号后切换为该账号。"}</p>}
         {!accounts.some(account => account.initialized) && <p role="status">{english ? "Initialize an account to select it here." : "完成账号初始化后，即可在此选择。"}</p>}
         <div className="scheme-account-picker">{accounts.filter(account => account.initialized).map(account => <label key={account.id}>
-          <input type="radio" name="recognition-account" disabled={saving} checked={!config.rune_audio_external_target && config.rune_audio_target_account === account.id} onChange={() => { setError(""); void patch({ rune_audio_target_account: account.id, rune_audio_external_target: null }).catch(error => setError(String(error))); }}/>{account.display_name || account.id}
+          <input type="radio" name="recognition-account" disabled={saving} checked={!config.rune_audio_external_target && config.rune_audio_target_account === account.id} onChange={() => { setError(""); void patch({ rune_audio_target_account: account.id, rune_audio_external_target: null }).catch(error => setError(String(error))); }}/><span data-i18n-skip>{account.display_name || account.id}</span>
         </label>)}</div>
         {saving && <p role="status">{english ? "Applying…" : "应用中…"}</p>}
         {error && <p role="alert" className="text-error">{error}</p>}

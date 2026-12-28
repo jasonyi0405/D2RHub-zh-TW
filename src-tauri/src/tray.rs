@@ -7,19 +7,26 @@ use tauri::{
 const TRAY_ID: &str = "main-tray";
 
 #[derive(Default)]
-struct TrayMenuState(parking_lot::Mutex<bool>);
+struct TrayMenuState(parking_lot::Mutex<(bool, String)>);
 
-fn build_menu(app: &AppHandle, optional_visible: bool) -> tauri::Result<Menu<tauri::Wry>> {
-    let show_i = MenuItem::with_id(app, "show", "显示面板", true, None::<&str>)?;
-    let quit_i = MenuItem::with_id(app, "quit", "退出 D2RHub", true, None::<&str>)?;
+fn tray_labels(language: &str) -> [&'static str; 3] {
+    match language {
+        "zh-TW" => ["顯示面板", "離開 D2RHub", "找回所有懸浮視窗"],
+        "en-US" | "en" => ["Show panel", "Quit D2RHub", "Recover all overlays"],
+        _ => ["显示面板", "退出 D2RHub", "找回所有悬浮窗"],
+    }
+}
+
+fn build_menu(
+    app: &AppHandle,
+    optional_visible: bool,
+    language: &str,
+) -> tauri::Result<Menu<tauri::Wry>> {
+    let [show, quit, recover] = tray_labels(language);
+    let show_i = MenuItem::with_id(app, "show", show, true, None::<&str>)?;
+    let quit_i = MenuItem::with_id(app, "quit", quit, true, None::<&str>)?;
     if optional_visible {
-        let recover_i = MenuItem::with_id(
-            app,
-            "recover-overlays",
-            "找回所有悬浮窗",
-            true,
-            None::<&str>,
-        )?;
+        let recover_i = MenuItem::with_id(app, "recover-overlays", recover, true, None::<&str>)?;
         Menu::with_items(app, &[&show_i, &recover_i, &quit_i])
     } else {
         Menu::with_items(app, &[&show_i, &quit_i])
@@ -40,19 +47,22 @@ pub(crate) fn schedule_menu_update(app: &AppHandle) {
             // cannot restore an obsolete menu after a newer mode commit.
             let mut previous = menu_state.0.lock();
             let state = app.state::<crate::state::SharedState>();
+            let configuration = state.configuration().snapshot();
+            let language = configuration
+                .as_ref()
+                .map_or("zh-CN", |config| config.app_language.as_str());
             let visible = state.optional_runtime_ready()
-                && state
-                    .configuration()
-                    .snapshot()
+                && configuration
+                    .as_ref()
                     .is_some_and(|config| config.optional_features_runtime_allowed());
-            if visible == *previous {
+            if (visible, language.to_string()) == *previous {
                 return;
             }
             let Some(tray) = app.tray_by_id(TRAY_ID) else {
                 return;
             };
-            match build_menu(&app, visible).and_then(|menu| tray.set_menu(Some(menu))) {
-                Ok(()) => *previous = visible,
+            match build_menu(&app, visible, language).and_then(|menu| tray.set_menu(Some(menu))) {
+                Ok(()) => *previous = (visible, language.to_string()),
                 Err(error) => {
                     crate::logger::log_msg("WARN", "Tray", &format!("更新托盘菜单失败：{error}"))
                 }
@@ -66,7 +76,14 @@ pub(crate) fn schedule_menu_update(app: &AppHandle) {
 pub fn create_tray(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(TrayMenuState::default());
     // Startup is gated by mode selection and disclosure, including old configs.
-    let menu = build_menu(app, false)?;
+    let configuration = app
+        .state::<crate::state::SharedState>()
+        .configuration()
+        .snapshot();
+    let language = configuration
+        .as_ref()
+        .map_or("zh-CN", |config| config.app_language.as_str());
+    let menu = build_menu(app, false, language)?;
 
     let icon = app
         .default_window_icon()
@@ -133,4 +150,17 @@ pub fn create_tray(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         .build(app)?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod localization_tests {
+    #[test]
+    fn tray_menu_uses_saved_language() {
+        assert_eq!(
+            super::tray_labels("zh-TW"),
+            ["顯示面板", "離開 D2RHub", "找回所有懸浮視窗"]
+        );
+        assert_eq!(super::tray_labels("zh-CN")[0], "显示面板");
+        assert_eq!(super::tray_labels("en-US")[0], "Show panel");
+    }
 }

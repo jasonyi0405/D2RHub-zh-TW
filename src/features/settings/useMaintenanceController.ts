@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { open as openDialog, save as saveDialog } from "../../platform/tauri/dialogs";
 import { showToast } from "../../components/ui/Toast";
 import { invokeCommand } from "../../platform/tauri";
 import type { AccountMeta } from "../../store/types";

@@ -16,6 +16,7 @@ function readAcceptedModules(): OptionalModuleTabId[] {
       || value === "pet"
       || value === "automation"
       || value === "room-automation"
+      || value === "runeword-tracker"
     ));
   } catch {
     return [];

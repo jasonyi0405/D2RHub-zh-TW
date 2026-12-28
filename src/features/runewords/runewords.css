@@ -1,0 +1,165 @@
+/* Colours come from the active D2RHub theme, except --picked: the selected rune is
+   red in every theme. Rune weight carries meaning: the higher the tier, the heavier the tile. */
+/* The window has no native frame. The clip on the page also covers dialogs and their backdrop. */
+.runeword-frame { clip-path: inset(0 round var(--radius-modal)); }
+.runeword-frame::after { content: ""; position: fixed; inset: 0; z-index: 200; border: 1px solid var(--border-strong); border-radius: var(--radius-modal); pointer-events: none; }
+.runeword-window { display: flex; flex-direction: column; height: 100%; }
+.runeword-window > .runeword-tracker { flex: 1; min-height: 0; height: auto; }
+/* The outer 4px resize the window; keep the scrollbar out of them. */
+.runeword-frame .runeword-body { margin-right: 5px; }
+.runeword-titlebar { display: flex; flex-shrink: 0; align-items: center; height: 36px; padding-left: 14px; background: rgb(var(--surface-card-rgb)); color: var(--text-secondary); font-size: var(--text-xs); user-select: none; }
+.runeword-titlebar img { width: 16px; height: 16px; }
+.runeword-titlebar span { flex: 1; min-width: 0; margin-left: 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.runeword-titlebar button { display: grid; place-items: center; width: 44px; height: 100%; }
+.runeword-titlebar button:hover { background: var(--surface-hover); color: var(--text-primary); }
+.runeword-titlebar button:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.runeword-titlebar .runeword-close:hover { background: #c42b1c; color: #fff; }
+
+.runeword-tracker { --picked: #e5484d; --line: var(--border-default); --card: rgb(var(--surface-card-rgb)); --base: rgb(var(--surface-base-rgb)); display: flex; flex-direction: column; height: 100%; background: var(--base); color: var(--text-primary); font-size: var(--text-sm); }
+.runeword-tracker small { font-weight: 400; }
+.runeword-tracker button:focus-visible, .runeword-tracker select:focus-visible, .runeword-search:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.runeword-search input:focus { outline: none; }
+.runeword-status { align-items: center; justify-content: center; gap: 12px; padding: 24px; text-align: center; }
+.runeword-status small { max-width: 60ch; color: var(--text-muted); overflow-wrap: anywhere; }
+
+/* Accounts: the selected tab joins the page below it. */
+.runeword-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px 20px; padding: 10px 16px 0; border-bottom: 1px solid var(--line); background: var(--card); }
+.runeword-accounts { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; margin-bottom: -1px; }
+.runeword-accounts button { display: grid; gap: 1px; min-width: 104px; max-width: 200px; padding: 7px 14px 8px; border: 1px solid transparent; border-bottom: 0; border-radius: 9px 9px 0 0; color: var(--text-secondary); text-align: left; }
+.runeword-accounts button:hover { background: var(--surface-hover); }
+.runeword-accounts button[aria-pressed="true"] { border-color: var(--line); background: var(--base); box-shadow: inset 0 3px 0 var(--accent); color: var(--text-primary); }
+.runeword-accounts strong { overflow: hidden; font-size: var(--text-md); font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.runeword-accounts span { color: var(--text-muted); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+.runeword-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; flex-shrink: 0; padding-bottom: 10px; }
+.runeword-actions [aria-pressed="true"] { border-color: var(--accent); background: var(--surface-active); }
+
+.runeword-body { display: flex; flex: 1; min-height: 0; }
+
+/* One tile style for every rune in the window. */
+.runeword-rune { display: inline-flex; align-items: baseline; justify-content: center; gap: 5px; min-width: 62px; padding: 4px 8px; border: 1px solid var(--border-strong); border-radius: 5px; background: var(--card); font-weight: 650; line-height: 1.35; white-space: nowrap; }
+.runeword-rune small { font-size: var(--text-2xs); font-variant-numeric: tabular-nums; opacity: .72; }
+.runeword-rune[data-tier="mid"] { border-color: transparent; background: color-mix(in srgb, var(--text-primary) 15%, var(--card)); }
+.runeword-rune[data-tier="high"] { border-color: transparent; background: var(--cta-bg); color: var(--cta-text); }
+
+.runeword-needed { width: 288px; flex-shrink: 0; padding: 16px; overflow-y: auto; border-right: 1px solid var(--line); }
+.runeword-needed h2 button { display: flex; align-items: baseline; justify-content: space-between; width: 100%; font-size: var(--text-lg); font-weight: 700; pointer-events: none; }
+.runeword-needed h2 small, .runeword-needed p { color: var(--text-muted); font-size: var(--text-xs); }
+.runeword-needed section { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 8px; margin-top: 14px; }
+.runeword-needed h3 { grid-column: 1 / -1; padding-bottom: 4px; border-bottom: 1px solid var(--line); color: var(--text-secondary); font-size: var(--text-xs); font-weight: 650; }
+.runeword-needed section button { display: flex; align-items: center; justify-content: space-between; padding: 3px 8px 3px 3px; border-radius: 7px; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+/* Names start and numbers end on the same line. Wide enough for three characters in the large font. */
+.runeword-needed .runeword-rune { justify-content: space-between; width: 84px; padding: 3px 6px; font-size: var(--text-xs); }
+.runeword-needed section button > :last-child { font-weight: 650; }
+.runeword-needed section button:hover { background: var(--surface-hover); }
+.runeword-needed section button[aria-pressed="true"] { background: color-mix(in srgb, var(--picked) 16%, transparent); box-shadow: 0 0 0 2px var(--picked); }
+.runeword-needed [data-none] { opacity: .4; }
+.runeword-needed .runeword-segments { margin-top: 10px; }
+.runeword-needed .runeword-segments button { flex: 1; min-height: 28px; padding: 0 4px; white-space: nowrap; }
+.runeword-needed label { display: flex; align-items: center; gap: 7px; margin-top: 10px; color: var(--text-secondary); font-size: var(--text-xs); }
+.runeword-needed label input { accent-color: var(--accent); }
+.runeword-needed label + p, .runeword-segments + p { margin-top: 8px; }
+.runeword-needed section > div { display: flex; align-items: center; gap: 2px; }
+.runeword-needed section > div button { padding: 3px; }
+.runeword-needed input[type="number"] { width: 100%; min-width: 0; height: 26px; padding: 0 2px; border: 1px solid var(--border-strong); border-radius: 5px; background: var(--input-bg); color: var(--input-text); font-size: var(--text-xs); font-variant-numeric: tabular-nums; font-weight: 650; text-align: center; appearance: textfield; }
+.runeword-needed input::-webkit-inner-spin-button { appearance: none; }
+
+.runeword-results { flex: 1; min-width: 0; padding: 16px 18px 24px; overflow-y: auto; }
+
+/* Item types double as the progress overview. */
+.runeword-categories { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.runeword-categories button { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 7px 6px; padding: 10px 12px 11px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); color: var(--text-secondary); font-size: var(--text-xs); text-align: left; font-variant-numeric: tabular-nums; }
+.runeword-categories button > :first-child { color: var(--text-primary); font-size: var(--text-sm); font-weight: 650; }
+.runeword-categories strong { color: var(--text-primary); font-size: var(--text-lg); font-weight: 700; }
+.runeword-categories button:hover { border-color: var(--border-strong); }
+.runeword-categories button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.runeword-categories button[data-complete] strong { color: var(--success); }
+.runeword-tracker progress, .runeword-panel progress { width: 100%; height: 5px; border: 0; border-radius: 3px; overflow: hidden; appearance: none; background: var(--surface-active); }
+.runeword-categories progress { grid-column: 1 / -1; }
+.runeword-tracker progress::-webkit-progress-bar, .runeword-panel progress::-webkit-progress-bar { background: var(--surface-active); }
+.runeword-tracker progress::-webkit-progress-value, .runeword-panel progress::-webkit-progress-value { background: var(--success); }
+
+/* Second level of the weapons tile. */
+.runeword-weapons { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 8px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); font-size: var(--text-xs); }
+.runeword-weapons span { margin-right: 5px; color: var(--text-muted); }
+.runeword-weapons button { min-height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; color: var(--text-secondary); }
+.runeword-weapons button:hover { border-color: var(--border-strong); color: var(--text-primary); }
+.runeword-weapons button[aria-pressed="true"] { border-color: transparent; background: var(--cta-bg); color: var(--cta-text); font-weight: 650; }
+
+.runeword-toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.runeword-search { display: flex; flex: 1 1 170px; align-items: center; gap: 8px; min-height: 34px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--card); color: var(--text-muted); }
+.runeword-search input { flex: 1; min-width: 0; background: none; color: var(--input-text); font-size: var(--text-sm); }
+.runeword-results-heading select { min-height: 30px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--card); color: var(--text-primary); font-size: var(--text-xs); }
+.runeword-segments { display: flex; padding: 2px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--card); }
+.runeword-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 0 11px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--card); color: var(--text-secondary); font-size: var(--text-xs); }
+.runeword-chip:hover { color: var(--text-primary); }
+.runeword-chip[aria-pressed="true"] { border-color: var(--accent); background: var(--surface-active); box-shadow: inset 0 0 0 1px var(--accent); color: var(--text-primary); font-weight: 650; }
+.runeword-segments button { padding: 0 11px; border-radius: 6px; color: var(--text-secondary); font-size: var(--text-xs); }
+.runeword-segments button:hover { color: var(--text-primary); }
+.runeword-segments button[aria-pressed="true"] { background: var(--surface-active); color: var(--text-primary); font-weight: 650; }
+
+.runeword-results-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 26px; margin: 12px 0 8px; color: var(--text-muted); font-size: var(--text-xs); }
+.runeword-results-heading button { color: var(--text-secondary); text-decoration: underline; text-underline-offset: 3px; }
+.runeword-results-heading .runeword-rune-filter { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border: 1px solid var(--picked); border-radius: 5px; background: color-mix(in srgb, var(--picked) 16%, transparent); color: var(--text-primary); font-weight: 650; text-decoration: none; }
+.runeword-results-heading div { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.runeword-empty { padding: 64px 0; color: var(--text-muted); text-align: center; }
+
+.runeword-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; list-style: none; }
+.runeword-card { position: relative; display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--line); border-radius: 9px; background: var(--card); content-visibility: auto; contain-intrinsic-size: auto 124px; }
+.runeword-card h3 button { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; width: 100%; padding: 11px 13px 7px 38px; font-size: var(--text-lg); font-weight: 700; line-height: 1.3; text-align: left; }
+.runeword-card h3 small { margin-left: 8px; color: var(--text-muted); font-size: var(--text-xs); }
+.runeword-card > ol { display: flex; flex-wrap: wrap; gap: 5px; padding: 0 13px; list-style: none; font-size: var(--text-xs); }
+.runeword-card .runeword-rune { min-width: 0; }
+.runeword-card [data-highlighted] { outline: 2px solid var(--picked); outline-offset: 1px; }
+.runeword-card > p { display: flex; flex-wrap: wrap; gap: 0 12px; margin-top: auto; padding: 8px 13px 10px; color: var(--text-muted); font-size: var(--text-xs); line-height: 1.6; }
+.runeword-check { display: grid; place-items: center; width: 22px; height: 22px; flex-shrink: 0; border: 1.5px solid var(--text-muted); border-radius: 6px; color: var(--card); }
+.runeword-card h3 button:hover .runeword-check { border-color: var(--success); box-shadow: inset 0 0 0 1px var(--success); }
+.runeword-card[data-done] { border-color: color-mix(in srgb, var(--success) 45%, var(--line)); background: color-mix(in srgb, var(--success) 9%, var(--card)); }
+.runeword-card[data-done] .runeword-check { border-color: var(--success); background: var(--success); }
+.runeword-card[data-done] .runeword-rune { opacity: .6; }
+.runeword-star { position: absolute; top: 5px; left: 5px; display: grid; place-items: center; width: 32px; height: 34px; border-radius: 6px; color: var(--text-muted); }
+.runeword-star:hover { color: var(--warning); }
+.runeword-star[aria-pressed="true"], .runeword-chip[aria-pressed="true"] svg { color: var(--warning); }
+.runeword-star[aria-pressed="true"] svg, .runeword-chip[aria-pressed="true"] svg { fill: currentColor; }
+.runeword-card > ul { padding: 7px 13px 0; color: var(--info); font-size: var(--text-xs); line-height: 1.55; list-style: none; }
+.runeword-card > strong { padding: 7px 13px 0; color: var(--text-secondary); font-size: var(--text-xs); font-weight: 600; }
+.runeword-card > .runeword-craftable { color: var(--success); font-weight: 700; }
+.runeword-ladder { color: var(--warning); font-weight: 650; }
+
+/* Never takes the pointer, so the card underneath stays clickable. */
+.runeword-tip { position: fixed; z-index: 40; width: max-content; max-width: min(400px, calc(100vw - 16px)); padding: 11px 14px 10px; border: 1px solid var(--border-strong); border-top: 3px solid var(--accent); border-radius: 8px; background: var(--card); box-shadow: 0 10px 28px rgb(0 0 0 / .28); font-size: var(--text-sm); line-height: 1.6; pointer-events: none; animation: runeword-tip 120ms 140ms both; }
+.runeword-tip strong { font-size: var(--text-md); font-weight: 700; }
+.runeword-tip span { margin-left: 6px; color: var(--text-muted); font-size: var(--text-xs); }
+.runeword-tip ul { margin-top: 5px; color: var(--info); list-style: none; }
+/* Values that differ from copy to copy. */
+.runeword-tip b { padding: 0 4px; border-radius: 4px; background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning); font-weight: 700; }
+.runeword-tip li > b:first-child { margin-left: -4px; }
+.runeword-tip svg { display: inline; margin: -2px 0 0 6px; color: var(--warning); }
+@media (max-height: 560px) {
+  .runeword-tip { padding-block: 7px 8px; font-size: var(--text-xs); line-height: 1.4; }
+}
+@keyframes runeword-tip { from { opacity: 0; } }
+
+.runeword-dialog { color: var(--text-secondary); font-size: var(--text-sm); line-height: 1.7; }
+.runeword-dialog p + p { margin-top: 8px; }
+.runeword-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; width: 100%; }
+
+.runeword-panel { display: grid; gap: 16px; max-width: 640px; }
+.runeword-panel ul { display: grid; gap: 10px; list-style: none; }
+.runeword-panel li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 12px; font-size: var(--text-sm); }
+.runeword-panel li strong { overflow: hidden; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.runeword-panel li span { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.runeword-panel progress { grid-column: 1 / -1; }
+.runeword-panel small { color: var(--text-muted); font-size: var(--text-xs); line-height: 1.6; }
+
+@media (max-width: 760px) {
+  .runeword-top { flex-direction: column-reverse; align-items: stretch; padding-inline: 12px; }
+  .runeword-actions { justify-content: flex-start; padding-bottom: 0; }
+  .runeword-body { flex-direction: column; overflow-y: auto; }
+  .runeword-needed { width: auto; padding: 10px 12px; overflow: visible; border-right: 0; border-bottom: 1px solid var(--line); }
+  .runeword-needed h2 button { pointer-events: auto; }
+  .runeword-needed > div { display: none; }
+  .runeword-needed[data-open] > div { display: block; }
+  .runeword-needed section { grid-template-columns: repeat(auto-fill, minmax(122px, 1fr)); }
+  .runeword-results { flex: none; padding: 12px; overflow: visible; }
+  .runeword-categories { grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); }
+}

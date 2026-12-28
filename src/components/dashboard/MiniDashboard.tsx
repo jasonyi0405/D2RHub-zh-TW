@@ -1,3 +1,4 @@
+import { useUiCopy } from "../../localization/useUiCopy";
 import { useEffect, useId, useRef, useState } from "react";
 import { AlertCircle, ChevronDown, Circle, ListChecks, LoaderCircle, Maximize2, Minus, MoreHorizontal, Pin, Play, Settings, Users } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -55,7 +56,7 @@ export function MiniDashboard(props: MiniDashboardProps) {
   const { config, saving } = useGlobalConfig();
   const launch = useLaunch();
   const english = config?.app_language === "en-US";
-  const copy = (zh: string, en: string) => english ? en : zh;
+  const copy = useUiCopy();
   const [groupId, setGroupId] = useState(() => {
     try { return localStorage.getItem("d2rhub-mini-launch-group") || ""; } catch { return ""; }
   });
@@ -215,7 +216,7 @@ export function MiniDashboard(props: MiniDashboardProps) {
             <div className="mini-account-meta"><span className="hig-badge hig-badge-neutral">{english ? regionLabels[accountRegionLabel(account.region)] : accountRegionLabel(account.region)}</span>
               <span className="mini-status" title={failure || status}>{active ? <LoaderCircle size={10} className="animate-spin" aria-hidden="true" /> : <Circle size={6} fill="currentColor" aria-hidden="true" />}<span>{status}</span></span></div>
           </div>
-          <button className="control-btn mini-account-action" disabled={props.busy || active || (!account.is_running && !needsConfig && (dispatching || launch.launching || saving || availability?.can_launch === false))}
+          <button data-i18n-skip-attrs className="control-btn mini-account-action" disabled={props.busy || active || (!account.is_running && !needsConfig && (dispatching || launch.launching || saving || availability?.can_launch === false))}
             aria-label={`${label} ${account.display_name || account.id}`} onClick={() => {
               if (account.is_running) void run(async () => { await invokeCommand("focus_game_window", { accountId: account.id }); });
               else if (needsConfig) fullAction(() => props.onConfigure(account));

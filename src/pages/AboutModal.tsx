@@ -1,5 +1,8 @@
+import { useChineseUiCopy } from "../localization/useUiCopy";
 import { useState, useEffect, type CSSProperties } from "react";
 import { Heart, HeartHandshake, Copy, Check, Github } from "lucide-react";
+import { useUiCopy } from "../localization/useUiCopy";
+import buildInfo from "../localization/buildInfo.json";
 import { Modal } from "../components/ui/Modal";
 import UpdateConfirmModal from "../components/ui/UpdateConfirmModal";
 import { invokeCommand } from "../platform/tauri";
@@ -15,14 +18,16 @@ interface Props {
 
 export function AboutModal({ open, onClose }: Props) {
   const { language } = useI18n();
+  const tw = useChineseUiCopy(language);
   const [copied, setCopied] = useState(false);
   const [celebrating, setCelebrating] = useState(false);
   const [sponsors, setSponsors] = useState<string[]>([]);
   const [sponsorsLoaded, setSponsorsLoaded] = useState(false);
   const [page, setPage] = useState<"thanks" | "support" | null>(null);
   const en = language === "en-US";
-  const thanksTitle = en ? "Sponsor acknowledgements" : "感谢赞助名单";
-  const supportTitle = en ? "Support the author" : "赞助支持作者";
+  const thanksTitle = en ? "Sponsor acknowledgements" : tw("感谢赞助名单");
+  const supportTitle = en ? "Support the author" : tw("赞助支持作者");
+  const copy = useUiCopy(language);
   const [version, setVersion] = useState("0.1.0");
   const [checking, setChecking] = useState(false);
   const [updateStatus, setUpdateStatus] = useState<string | null>(null);
@@ -174,7 +179,7 @@ export function AboutModal({ open, onClose }: Props) {
 
   return (
     <>
-      <Modal open={open} onClose={onClose} title="关于" width="max-w-sm">
+      <Modal open={open} onClose={onClose} title="关于" width="max-w-sm" closeOnBackdropClick>
         <div className="space-y-5">
           {/* App info */}
           <div className="text-center">
@@ -188,6 +193,7 @@ export function AboutModal({ open, onClose }: Props) {
             <div className="flex items-center justify-center gap-2 mt-1">
               <p className="text-xs text-text-muted">
                 版本 v{version}
+                <span data-i18n-skip className="block">{copy("繁中修订 {revision} · Esc 返回大厅", "zh-TW revision {revision} · Esc to lobby", { revision: buildInfo.revision.replace(/^zh-TW-/, "") })}</span>
               </p>
               <span className="text-xs text-text-muted/30">•</span>
               <button
@@ -248,22 +254,22 @@ export function AboutModal({ open, onClose }: Props) {
         </div>
       </Modal>
 
-      <Modal open={open && page === "thanks"} onClose={() => setPage(null)} title={thanksTitle} width="max-w-md">
+      <Modal open={open && page === "thanks"} onClose={() => setPage(null)} title={thanksTitle} width="max-w-md" closeOnBackdropClick>
         {!sponsorsLoaded ? (
-          <p role="status" className="text-sm text-text-muted">{en ? "Loading sponsors…" : "正在加载名单…"}</p>
+          <p role="status" className="text-sm text-text-muted">{en ? "Loading sponsors…" : tw("正在加载名单…")}</p>
         ) : sponsors.length ? (
-          <ul className="about-sponsors" aria-label={en ? "Sponsors" : "赞助者名单"} data-i18n-skip>
+          <ul className="about-sponsors" aria-label={en ? "Sponsors" : tw("赞助者名单")} data-i18n-skip>
             {sponsors.map(name => <li key={name}>{name}</li>)}
           </ul>
         ) : (
-          <p className="text-sm text-text-muted">{en ? "No sponsors listed" : "暂无赞助名单"}</p>
+          <p className="text-sm text-text-muted">{en ? "No sponsors listed" : tw("暂无赞助名单")}</p>
         )}
       </Modal>
 
-      <Modal open={open && page === "support"} onClose={closeSupport} title={supportTitle} width="max-w-3xl">
+      <Modal open={open && page === "support"} onClose={closeSupport} title={supportTitle} width="max-w-3xl" closeOnBackdropClick>
         <div className="about-payment-options">
-          <img src="/vx.jpg" alt={en ? "WeChat Pay QR code" : "微信收款码"} />
-          <img src="/zfb.jpg" alt={en ? "Alipay QR code" : "支付宝收款码"} />
+          <img src="/vx.jpg" alt={en ? "WeChat Pay QR code" : tw("微信收款码")} />
+          <img src="/zfb.jpg" alt={en ? "Alipay QR code" : tw("支付宝收款码")} />
         </div>
       </Modal>
 

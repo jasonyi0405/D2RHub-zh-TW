@@ -1,3 +1,4 @@
+import { toTaiwan, uiCopy } from "../localization/locale";
 import { Image } from "@tauri-apps/api/image";
 import { writeImage } from "@tauri-apps/plugin-clipboard-manager";
 
@@ -422,13 +423,19 @@ function percentDelta(current: number, previous: number) {
   return `较同期 ${value > 0 ? "+" : ""}${value.toFixed(0)}%`;
 }
 
-export function buildBattleReportSnapshot(data: BattleReportStatsData, preferences: StatsPagePreferences = {}, now = new Date(), offset = 0): BattleReportSnapshot {
+function reportCopy(language?: string | null) {
+  return (source: string) => language === "zh-TW" ? toTaiwan(source) : source;
+}
+
+export function buildBattleReportSnapshot(data: BattleReportStatsData, preferences: StatsPagePreferences = {}, now = new Date(), offset = 0, language?: string | null): BattleReportSnapshot {
+  const tw = reportCopy(language);
   const config = sanitizeBattleReportConfig(preferences.reportConfig || {});
   const strategies = activeStrategies(data, preferences);
   const sessionRecords = (data.records || []).filter(record => !record.scene_visit);
   const source = config.dataSource === "strategy" && strategies.length ? materializeBattleReportRecords(sessionRecords, strategies) : sessionRecords;
   const threshold = Math.max(0, Math.min(10, numberValue(preferences.shortThresholdSeconds ?? 1)));
   const range = reportPeriodRange(config, now, offset);
+  range.label = tw(range.label);
   const recordsBetween = (records: BattleReportRecord[], start: Date, end: Date) => {
     const scoped = records.filter((record) => {
       const date = parseRecordDate(record.absolute_time);
@@ -455,24 +462,28 @@ export function buildBattleReportSnapshot(data: BattleReportStatsData, preferenc
   const leftGroups = (config.leftRanking === "characters" ? groupedStats(records, "character_name").map((group) => ({ ...group, tz: false })) : scenes)
     .sort((a, b) => b.summary.totalSeconds - a.summary.totalSeconds);
   const topDrop = drops[0] || null;
-  const headline = topDrop && topDrop.rune >= 24 ? `${topDrop.label}，写进本期战绩` : topDrop ? `${topDrop.label} ×${topDrop.count}，领衔本期战利品` : records.length ? `累计战斗 ${formatDuration(summary.totalSeconds)}` : "等待下一段地狱征途";
+  const headline = topDrop && topDrop.rune >= 24
+    ? topDrop.label + tw("，写进本期战绩")
+    : topDrop
+      ? `${topDrop.label} ×${topDrop.count}` + tw("，领衔本期战利品")
+      : records.length ? tw("累计战斗 ") + formatDuration(summary.totalSeconds) : tw("等待下一段地狱征途");
   const chartLabels: Record<BattleReportConfig["chartMetric"], [string, string]> = { chaos: ["混沌魔殿场次","各时段完成到访次数"], travincal: ["崔凡克场次","各时段完成到访次数"], runs: ["战斗时间", "各时段累计时间"], average: ["战斗时间", "各时段累计时间"], drops: ["掉落节奏", "各时段记录掉落"], high: ["高级符文", "各时段 #24+ 符文"] };
   const rightUsesDrops = config.rightRanking === "drops" && drops.length > 0;
   const snapshot: BattleReportSnapshot = {
     range, records, summary, previous, scenes, sceneVisits, drops, tzRuns,
     series: barSeries(["travincal","chaos"].includes(config.chartMetric) ? visitRecords : records, range, config),
     leftGroups,
-    title: config.customTitle || range.title,
+    title: config.customTitle || tw(range.title),
     kicker: range.kicker,
     headline: config.customHeadline || headline,
-    chartTitle: chartLabels[config.chartMetric][0],
-    chartSubtitle: chartLabels[config.chartMetric][1],
-    leftTitle: config.leftRanking === "characters" ? "主要角色" : "主要区域",
-    leftSubtitle: config.leftRanking === "characters" ? "按累计战斗时间排序" : config.tzGrouping === "separate" ? "普通 / TZ 分开统计" : "普通 / TZ 合并统计",
+    chartTitle: tw(chartLabels[config.chartMetric][0]),
+    chartSubtitle: tw(chartLabels[config.chartMetric][1]),
+    leftTitle: tw(config.leftRanking === "characters" ? "主要角色" : "主要区域"),
+    leftSubtitle: tw(config.leftRanking === "characters" ? "按累计战斗时间排序" : config.tzGrouping === "separate" ? "普通 / TZ 分开统计" : "普通 / TZ 合并统计"),
     rightMode: rightUsesDrops ? "drops" : "efficiency",
-    rightTitle: rightUsesDrops ? "重点掉落" : "效率概览",
-    rightSubtitle: rightUsesDrops ? "按稀有度与数量排序" : "本期战斗节奏",
-    summaryLabel: config.range === "today" ? "今日小结" : config.range === "week" ? "本周小结" : config.range === "month" ? "本月小结" : "本期小结",
+    rightTitle: tw(rightUsesDrops ? "重点掉落" : "效率概览"),
+    rightSubtitle: tw(rightUsesDrops ? "按稀有度与数量排序" : "本期战斗节奏"),
+    summaryLabel: tw(config.range === "today" ? "今日小结" : config.range === "week" ? "本周小结" : config.range === "month" ? "本月小结" : "本期小结"),
     metrics: [],
   };
   const areaCount = records.length ? new Set(records.map((record) => record.scene_name)).size : 0;
@@ -490,7 +501,8 @@ export function buildBattleReportSnapshot(data: BattleReportStatsData, preferenc
     drops: { label: "记录掉落", value: summary.drops.length.toLocaleString(), note: "已启用声纹项目" },
     high: { label: "高级符文", value: summary.highDrops.length.toLocaleString(), note: "#24 及以上", tone: "clay" },
   };
-  snapshot.metrics = config.metrics.map((metric) => definitions[metric]).filter(Boolean);
+  snapshot.metrics = config.metrics.map((metric) => definitions[metric]).filter(Boolean)
+    .map(metric => ({ ...metric, label: tw(metric.label), note: tw(metric.note) }));
   return snapshot;
 }
 
@@ -512,7 +524,8 @@ function rule(ctx: CanvasRenderingContext2D, y: number, x = 76, width = 928, col
 function sectionTitle(ctx: CanvasRenderingContext2D, title: string, subtitle: string, x: number, y: number, width: number, ink = "#2f2a26", muted = "#766e66") { canvasText(ctx, title, x, y, width, 25, 700, ink, "left", true); if (subtitle) canvasText(ctx, subtitle, x + width, y, width, 13, 600, muted, "right"); }
 function rank(ctx: CanvasRenderingContext2D, value: number, x: number, y: number, accent = "#cc785c") { ctx.save(); ctx.strokeStyle = accent; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, 13, 0, Math.PI * 2); ctx.stroke(); canvasText(ctx, value, x, y + 5, 22, 13, 750, accent, "center"); ctx.restore(); }
 
-export function drawBattleReport(canvas: HTMLCanvasElement, snapshot: BattleReportSnapshot) {
+export function drawBattleReport(canvas: HTMLCanvasElement, snapshot: BattleReportSnapshot, language?: string | null) {
+  const tw = reportCopy(language);
   canvas.width = 1080; canvas.height = 1350;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("无法创建战报画布");
@@ -528,8 +541,8 @@ export function drawBattleReport(canvas: HTMLCanvasElement, snapshot: BattleRepo
   rule(ctx, 105, 76, 928, reportRule);
   canvasText(ctx, snapshot.kicker, 76, 151, 300, 13, 760, clay); canvasText(ctx, snapshot.title, 76, 218, 600, 62, 700, ink, "left", true); canvasText(ctx, snapshot.headline, 76, 265, 860, 25, 650, snapshot.drops[0]?.rune >= 24 ? clayDeep : ink); rule(ctx, 302, 76, 928, reportRule);
   if (!snapshot.summary.runs && !snapshot.sceneVisits.length) {
-    canvasText(ctx, "当前范围没有战斗记录", 76, 414, 880, 34, 650, ink, "left", true);
-    canvasText(ctx, "更换日期或角色后再生成战报。", 76, 460, 880, 20, 500, muted);
+    canvasText(ctx, tw("当前范围没有战斗记录"), 76, 414, 880, 34, 650, ink, "left", true);
+    canvasText(ctx, tw("更换日期或角色后再生成战报。"), 76, 460, 880, 20, 500, muted);
     return;
   }
   const metricWidth = 928 / Math.max(1, snapshot.metrics.length); snapshot.metrics.forEach((metric, index) => { const x = 76 + index * metricWidth; const color = metric.tone === "violet" ? violet : metric.tone === "clay" ? clayDeep : ink; if (index) { ctx.fillStyle = reportRule; ctx.fillRect(x - 20, 330, 1, 110); } canvasText(ctx, metric.label, x, 346, metricWidth - 28, 14, 650, metric.tone === "violet" ? violet : muted); canvasText(ctx, metric.value, x, 399, metricWidth - 28, 39, 700, color, "left", true); canvasText(ctx, metric.note, x, 434, metricWidth - 28, 13, 580, muted); });
@@ -537,26 +550,28 @@ export function drawBattleReport(canvas: HTMLCanvasElement, snapshot: BattleRepo
   const chartX = 76, chartY = 573, chartWidth = 928, max = Math.max(1, ...snapshot.series.map((item) => item.value)), gap = 16, barWidth = (chartWidth - gap * (snapshot.series.length - 1)) / Math.max(1, snapshot.series.length); ctx.fillStyle = reportRule; ctx.fillRect(chartX, chartY + 99, chartWidth, 1);
   snapshot.series.forEach((item, index) => { const x = chartX + index * (barWidth + gap), height = item.value / max * 82, center = x + barWidth / 2; roundRect(ctx, x, chartY + 99 - height, barWidth, height, Math.min(8, barWidth / 2), index === snapshot.series.length - 1 ? clayDeep : clay); canvasText(ctx, item.display, center, chartY + 88 - height, barWidth, 13, 700, item.value ? ink : muted, "center"); canvasText(ctx, item.label, center, chartY + 125, barWidth, 12, 600, muted, "center"); });
   rule(ctx, 745, 76, 928, reportRule); sectionTitle(ctx, snapshot.leftTitle, snapshot.leftSubtitle, 76, 801, 548, ink, muted); sectionTitle(ctx, snapshot.rightTitle, snapshot.rightSubtitle, 686, 801, 318, ink, muted); ctx.fillStyle = reportRule; ctx.fillRect(655, 783, 1, 300);
-  const zoneMax = Math.max(1, ...snapshot.leftGroups.slice(0, 4).map((group) => group.summary.totalSeconds)); snapshot.leftGroups.slice(0, 4).forEach((group, index) => { const y = 858 + index * 66, color = group.tz ? violet : ink; rank(ctx, index + 1, 91, y - 7, group.tz ? violet : clay); canvasText(ctx, `${group.tz ? "TZ · " : ""}${group.name}`, 120, y, 318, 18, 700, color); canvasText(ctx, formatDuration(group.summary.totalSeconds), 624, y, 86, 15, 720, color, "right"); canvasText(ctx, `${group.summary.drops.length} 次掉落`, 120, y + 24, 220, 12, 580, muted); ctx.fillStyle = paperDeep; ctx.fillRect(350, y + 18, 274, 4); ctx.fillStyle = group.tz ? violet : clay; ctx.fillRect(350, y + 18, Math.max(6, 274 * group.summary.totalSeconds / zoneMax), 4); });
+  const zoneMax = Math.max(1, ...snapshot.leftGroups.slice(0, 4).map((group) => group.summary.totalSeconds)); snapshot.leftGroups.slice(0, 4).forEach((group, index) => { const y = 858 + index * 66, color = group.tz ? violet : ink; rank(ctx, index + 1, 91, y - 7, group.tz ? violet : clay); canvasText(ctx, `${group.tz ? "TZ · " : ""}${group.name}`, 120, y, 318, 18, 700, color); canvasText(ctx, formatDuration(group.summary.totalSeconds), 624, y, 86, 15, 720, color, "right"); canvasText(ctx, uiCopy("{count} 次掉落", "{count} drops", language, { count: group.summary.drops.length }), 120, y + 24, 220, 12, 580, muted); ctx.fillStyle = paperDeep; ctx.fillRect(350, y + 18, 274, 4); ctx.fillStyle = group.tz ? violet : clay; ctx.fillRect(350, y + 18, Math.max(6, 274 * group.summary.totalSeconds / zoneMax), 4); });
   if (snapshot.rightMode === "drops") snapshot.drops.slice(0, 4).forEach((drop, index) => { const y = 858 + index * 66, color = drop.rune >= 24 ? clayDeep : ink; rank(ctx, index + 1, 701, y - 7, drop.rune >= 24 ? clayDeep : clay); canvasText(ctx, drop.label, 730, y, 208, 18, 700, color); canvasText(ctx, `×${drop.count}`, 1004, y, 58, 17, 760, color, "right"); canvasText(ctx, drop.category, 730, y + 24, 190, 12, 580, muted); });
-  else [{ label: "累计时间", value: formatDuration(snapshot.summary.totalSeconds) }, { label: "记录掉落", value: String(snapshot.summary.drops.length) }, { label: "每小时掉落", value: snapshot.summary.totalSeconds ? (snapshot.summary.drops.length * 3600 / snapshot.summary.totalSeconds).toFixed(1) : "—" }, { label: "高级符文", value: String(snapshot.summary.highDrops.length) }].forEach((item, index) => { const y = 858 + index * 66; canvasText(ctx, item.label, 686, y, 140, 14, 600, muted); canvasText(ctx, item.value, 1004, y + 2, 220, 24, 700, ink, "right", true); if (index < 3) rule(ctx, y + 27, 686, 318, reportRule); });
-  const insight = `累计战斗 ${formatDuration(snapshot.summary.totalSeconds)}，记录 ${snapshot.summary.drops.length} 次掉落。`;
+  else [{ label: "累计时间", value: formatDuration(snapshot.summary.totalSeconds) }, { label: "记录掉落", value: String(snapshot.summary.drops.length) }, { label: "每小时掉落", value: snapshot.summary.totalSeconds ? (snapshot.summary.drops.length * 3600 / snapshot.summary.totalSeconds).toFixed(1) : "—" }, { label: "高级符文", value: String(snapshot.summary.highDrops.length) }].forEach((item, index) => { const y = 858 + index * 66; canvasText(ctx, tw(item.label), 686, y, 140, 14, 600, muted); canvasText(ctx, item.value, 1004, y + 2, 220, 24, 700, ink, "right", true); if (index < 3) rule(ctx, y + 27, 686, 318, reportRule); });
+  const insight = uiCopy("累计战斗 {duration}，记录 {count} 次掉落。", "Battle time: {duration}. Recorded drops: {count}.", language, {
+    duration: formatDuration(snapshot.summary.totalSeconds), count: snapshot.summary.drops.length,
+  });
   roundRect(ctx, 76, 1128, 928, 126, 16, clayPale);
   canvasText(ctx, snapshot.summaryLabel, 104, 1168, 180, 14, 760, clayDeep);
   canvasText(ctx, insight, 104, 1202, 848, 23, 600, ink, "left", true);
   const visits = ["崔凡克", "混沌魔殿"].map(name => {
     const group = snapshot.sceneVisits.find(item => item.name === name);
-    return group ? `${name} ${group.summary.runs} 场 · 场均 ${formatDuration(group.summary.average)}` : `${name} 0 场`;
+    return group ? `${tw(name)} ${group.summary.runs}${tw(" 场 · 场均 ")}${formatDuration(group.summary.average)}` : `${tw(name)} 0${tw(" 场")}`;
   });
   canvasText(ctx, visits.join("　"), 104, 1232, 848, 17, 600, muted);
-  const generated = new Date(); const stamp = `D2RHub · 本地声纹统计 · ${generated.getFullYear()}.${String(generated.getMonth() + 1).padStart(2, "0")}.${String(generated.getDate()).padStart(2, "0")}`; canvasText(ctx, stamp, 1004, 1305, 520, 13, 580, muted, "right");
+  const generated = new Date(); const stamp = `D2RHub · ${tw("本地声纹统计")} · ${generated.getFullYear()}.${String(generated.getMonth() + 1).padStart(2, "0")}.${String(generated.getDate()).padStart(2, "0")}`; canvasText(ctx, stamp, 1004, 1305, 520, 13, 580, muted, "right");
 }
 
-export async function copyBattleReportToClipboard(data: BattleReportStatsData, preferences: StatsPagePreferences = {}) {
-  const snapshot = buildBattleReportSnapshot(data, preferences);
+export async function copyBattleReportToClipboard(data: BattleReportStatsData, preferences: StatsPagePreferences = {}, language?: string | null) {
+  const snapshot = buildBattleReportSnapshot(data, preferences, new Date(), 0, language);
   if (!snapshot.summary.runs && !snapshot.sceneVisits.length) throw new Error(`${snapshot.range.label}没有可分享的场次`);
   const canvas = document.createElement("canvas");
-  drawBattleReport(canvas, snapshot);
+  drawBattleReport(canvas, snapshot, language);
   const context = canvas.getContext("2d");
   if (!context) throw new Error("无法读取战报画布");
   const rgba = context.getImageData(0, 0, canvas.width, canvas.height).data;

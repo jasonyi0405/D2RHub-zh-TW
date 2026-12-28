@@ -1,3 +1,4 @@
+import { useChineseUiCopy } from "../../localization/useUiCopy";
 import { useEffect, useRef, useState } from "react";
 import { invokeCommand } from "../../platform/tauri";
 import { useAccounts } from "../../store/accounts";
@@ -21,6 +22,7 @@ export function SteamAccountDialog({ existing, en, header, alias, region, langua
   onClose: () => void;
   onDone: (id: string) => void;
 }) {
+  const tw = useChineseUiCopy();
   const { config, patch } = useGlobalConfig();
   const [steamPath, setSteamPath] = useState(config?.steam_path ?? "");
   const [installation, setInstallation] = useState<SteamInstallation | null>(null);
@@ -77,28 +79,31 @@ export function SteamAccountDialog({ existing, en, header, alias, region, langua
     }
   };
 
-  return <Modal open width="max-w-xl" title={existing ? (en ? "Reconfigure Steam" : "重新配置 Steam 账号") : en ? "Add account" : "添加账号"} onClose={onClose} dismissible={!saving}
-    footer={<><Button variant="ghost" disabled={saving} onClick={onBack}>{en ? "Back" : "返回"}</Button>
-      <Button variant="primary" loading={saving} disabled={!canSave} onClick={() => void save()}>{existing ? (en ? "Save" : "保存") : en ? "Add account" : "添加账号"}</Button></>}>
+  return <Modal open width="max-w-xl" title={existing ? (en ? "Reconfigure Steam" : tw("重新配置 Steam 账号")) : en ? "Add account" : tw("添加账号")} onClose={onClose} dismissible={!saving}
+    footer={<><Button variant="ghost" disabled={saving} onClick={onBack}>{en ? "Back" : tw("返回")}</Button>
+      <Button variant="primary" loading={saving} disabled={!canSave} onClick={() => void save()}>{existing ? (en ? "Save" : tw("保存")) : en ? "Add account" : tw("添加账号")}</Button></>}>
     <div className="account-init space-y-3" data-i18n-skip="true">
       {header}
-      <p>{en ? "The password is saved in Windows Credential Manager and passed to Steam at launch. Complete Steam Guard in Steam if prompted." : "密码保存在 Windows 凭据管理器，启动时通过命令行传给 Steam。如需 Steam Guard 验证，请在 Steam 窗口完成。"}</p>
+      <p>{en ? "The password is saved in Windows Credential Manager and passed to Steam at launch. Complete Steam Guard in Steam if prompted." : tw("密码保存在 Windows 凭据管理器，启动时通过命令行传给 Steam。如需 Steam Guard 验证，请在 Steam 窗口完成。")}</p>
       {!existing && <SteamPathField gameDirectory={installation?.game_directory} en={en} value={steamPath} disabled={saving} onChange={path => {
         if (path === steamPath) return;
         setInstallation(null);
         setLogin("");
         setSteamPath(path);
       }} />}
-      <label className="block">{en ? "Steam login" : "Steam 登录名"}
+      <label className="block">{en ? "Steam login" : tw("Steam 登录名")}
         <input className="line-input w-full" list="steam-saved-logins" autoComplete="off" value={login} disabled={saving} onChange={event => setLogin(event.target.value)} />
         <datalist id="steam-saved-logins">{installation?.accounts.map(name => <option key={name} value={name} />)}</datalist>
       </label>
-      <label className="block">{en ? "Steam password" : "Steam 密码"}
-        <input placeholder={sameLogin ? (en ? "Leave blank to keep saved password" : "留空沿用已保存的密码") : undefined} className="line-input w-full" type="password" autoComplete="off" value={password} disabled={saving} onChange={event => setPassword(event.target.value)} />
+      <label className="block">{en ? "Steam password" : tw("Steam 密码")}
+        <input placeholder={sameLogin ? (en ? "Leave blank to keep saved password" : tw("留空沿用已保存的密码")) : undefined} className="line-input w-full" type="password" autoComplete="off" value={password} disabled={saving} onChange={event => setPassword(event.target.value)} />
       </label>
-      {installation && !installation.game_directory && <p role="status">{en ? "Install Diablo II: Resurrected in your Steam library, then refresh." : "未在 Steam 游戏库中找到暗黑 II 重制版，请安装后刷新。"}</p>}
-      <Button size="sm" disabled={saving} onClick={() => setRefresh(n => n + 1)}>{en ? "Refresh Steam accounts" : "刷新 Steam 账号"}</Button>
-      {error && <p role="alert" className="text-error">{error}</p>}
+      {installation && !installation.game_directory && <p role="status">{en ? "Install Diablo II: Resurrected in your Steam library, then refresh." : tw("未在 Steam 游戏库中找到暗黑 II 重制版，请安装后刷新。")}</p>}
+      <Button size="sm" disabled={saving} onClick={() => setRefresh(n => n + 1)}>{en ? "Refresh Steam accounts" : tw("刷新 Steam 账号")}</Button>
+      {error && <div role="alert" className="text-error">
+        <p>{en ? "Steam account setup could not finish. Check Steam, the game directory, and the login details." : tw("无法完成 Steam 账号设置，请检查 Steam、游戏目录和登录信息。")}</p>
+        <details><summary>{en ? "Original diagnostics" : tw("原始诊断信息")}</summary><span>{error}</span></details>
+      </div>}
     </div>
   </Modal>;
 }

@@ -4,7 +4,7 @@ use crate::domain::config::GlobalConfig;
 use crate::error::AppError;
 use crate::launch_context::paths_have_same_identity;
 use crate::state::{AccountLifecycleLease, SharedState};
-use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, UpdateKind};
+use sysinfo::ProcessesToUpdate;
 
 fn paths_match_config(config_path: &str, requested_path: &str) -> bool {
     if config_path.trim().is_empty() || requested_path.trim().is_empty() {
@@ -86,138 +86,6 @@ fn browser_is_edge(config: &GlobalConfig, browser_path: &str) -> bool {
     }
 }
 
-fn browser_profile_location(
-    config: &GlobalConfig,
-    browser_path: &str,
-    account_id: &str,
-) -> Result<(std::path::PathBuf, String), AppError> {
-    AccountManager::validate_account_id(account_id)?;
-    let stable_profile_name = browser_profile_name(account_id);
-    Ok(if let Some(local_dir) = dirs::data_local_dir() {
-        if browser_is_edge(config, browser_path) {
-            (
-                local_dir.join("Microsoft").join("Edge").join("User Data"),
-                stable_profile_name,
-            )
-        } else {
-            (
-                local_dir.join("Google").join("Chrome").join("User Data"),
-                stable_profile_name,
-            )
-        }
-    } else {
-        let account_dir = AccountManager::account_dir_checked(&config.accounts_dir, account_id)?;
-        (account_dir.join("BrowserProfile"), "Default".to_string())
-    })
-}
-
-/// 判断该账号的浏览器 Profile 是否正被运行中的浏览器占用。
-///
-/// 读取命令行需要逐个打开进程，代价明显高于读取进程名，因此先用一次廉价的名字扫描
-/// 短路掉“根本没有目标浏览器”的常见情况，避免长时间占用共享 `System` 互斥锁。
-fn browser_profile_is_running(
-    config: &GlobalConfig,
-    browser_path: &str,
-    user_data_dir: &std::path::Path,
-    profile_name: &str,
-) -> bool {
-    let expected_browser = if browser_is_edge(config, browser_path) {
-        "msedge"
-    } else {
-        "chrome"
-    };
-    let expected_user_data_prefix = "--user-data-dir=";
-    let expected_profile_prefix = "--profile-directory=";
-    let mut system = shared_system().lock().unwrap_or_else(|e| e.into_inner());
-    system.refresh_processes(ProcessesToUpdate::All);
-    let browser_is_running = system.processes().values().any(|process| {
-        process
-            .name()
-            .to_string_lossy()
-            .to_ascii_lowercase()
-            .contains(expected_browser)
-    });
-    if !browser_is_running {
-        return false;
-    }
-
-    system.refresh_processes_specifics(
-        ProcessesToUpdate::All,
-        ProcessRefreshKind::new().with_cmd(UpdateKind::Always),
-    );
-    system.processes().values().any(|process| {
-        let process_name = process.name().to_string_lossy().to_ascii_lowercase();
-        if !process_name.contains(expected_browser) {
-            return false;
-        }
-
-        let user_data_matches = process.cmd().iter().any(|argument| {
-            let argument = argument.to_string_lossy();
-            argument
-                .strip_prefix(expected_user_data_prefix)
-                .map(|value| value.trim_matches('"'))
-                .is_some_and(|value| {
-                    paths_have_same_identity(std::path::Path::new(value), user_data_dir)
-                })
-        });
-        let profile_matches = process.cmd().iter().any(|argument| {
-            argument
-                .to_string_lossy()
-                .strip_prefix(expected_profile_prefix)
-                .is_some_and(|value| value.eq_ignore_ascii_case(profile_name))
-        });
-        user_data_matches && profile_matches
-    })
-}
-
-/// 把账号昵称同步到浏览器 Profile 的可见名称。
-///
-/// 显示名只是界面观感：Profile 目录始终由稳定 account_id 决定，写失败不应阻断浏览器启动。
-fn sync_profile_display_name(
-    config: &GlobalConfig,
-    browser_path: &str,
-    user_data_dir: &std::path::Path,
-    profile_name: &str,
-    account_id: &str,
-) -> Result<(), AppError> {
-    if profile_name == "Default" {
-        return Ok(());
-    }
-    if browser_profile_is_running(config, browser_path, user_data_dir, profile_name) {
-        log::info!(
-            "账号 {} 的浏览器 Profile 正在运行，跳过显示名同步以免覆盖浏览器写入",
-            account_id
-        );
-        return Ok(());
-    }
-    let display_name = AccountManager::load_meta(&config.accounts_dir, account_id)?.display_name;
-    set_profile_name(user_data_dir, profile_name, &display_name)
-}
-
-fn prepare_browser_profile(
-    config: &GlobalConfig,
-    browser_path: &str,
-    account_id: &str,
-) -> Result<(std::path::PathBuf, String), AppError> {
-    let (user_data_dir, profile_name) = browser_profile_location(config, browser_path, account_id)?;
-
-    std::fs::create_dir_all(user_data_dir.join(&profile_name))?;
-    if let Err(error) = sync_profile_display_name(
-        config,
-        browser_path,
-        &user_data_dir,
-        &profile_name,
-        account_id,
-    ) {
-        log::warn!(
-            "账号 {} 的浏览器 Profile 显示名同步失败，继续启动浏览器: {}",
-            account_id,
-            error
-        );
-    }
-    Ok((user_data_dir, profile_name))
-}
-
 pub fn remove_browser_profiles_for_account(account_id: &str) -> Result<(), AppError> {
     AccountManager::validate_account_id(account_id)?;
     let Some(local_dir) = dirs::data_local_dir() else {
@@ -231,61 +99,23 @@ pub fn remove_browser_profiles_for_account(account_id: &str) -> Result<(), AppEr
     Ok(())
 }
 
-/// 强行修改浏览器 Preferences 中的个人资料名称，解决 Chrome 自动命名为 “您的 Chrome” 或 “用户X” 的问题
-fn set_profile_name(
-    user_data_dir: &std::path::Path,
-    profile_name: &str,
-    display_name: &str,
-) -> Result<(), AppError> {
-    let pref_path = user_data_dir.join(profile_name).join("Preferences");
-    if let Some(parent) = pref_path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-
-    let mut prefs = if pref_path.exists() {
-        if let Ok(content) = std::fs::read_to_string(&pref_path) {
-            serde_json::from_str::<serde_json::Value>(&content)
-                .unwrap_or(serde_json::Value::Object(serde_json::Map::new()))
-        } else {
-            serde_json::Value::Object(serde_json::Map::new())
-        }
+/// Chromium 系浏览器的无痕参数：Edge 为 InPrivate，Chrome 为 Incognito。
+fn private_window_flag(config: &GlobalConfig, browser_path: &str) -> &'static str {
+    if browser_is_edge(config, browser_path) {
+        "--inprivate"
     } else {
-        serde_json::Value::Object(serde_json::Map::new())
-    };
-
-    if let Some(obj) = prefs.as_object_mut() {
-        let profile_obj = obj
-            .entry("profile")
-            .or_insert_with(|| serde_json::Value::Object(serde_json::Map::new()));
-        if let Some(p_obj) = profile_obj.as_object_mut() {
-            p_obj.insert(
-                "name".to_string(),
-                serde_json::Value::String(display_name.to_string()),
-            );
-            p_obj.insert(
-                "is_using_default_name".to_string(),
-                serde_json::Value::Bool(false),
-            );
-        }
+        "--incognito"
     }
-
-    let serialized = serde_json::to_string_pretty(&prefs)?;
-    let temp_path =
-        pref_path.with_file_name(format!("Preferences.d2rhub.{}.tmp", std::process::id()));
-    std::fs::write(&temp_path, serialized)?;
-    if let Err(error) = std::fs::rename(&temp_path, &pref_path) {
-        let _ = std::fs::remove_file(&temp_path);
-        return Err(AppError::IoError(format!(
-            "替换浏览器 Profile Preferences 失败: {error}"
-        )));
-    }
-    Ok(())
 }
 
-pub(crate) fn open_profile_window(
+/// 以无痕窗口（Chrome Incognito／Edge InPrivate）打开浏览器。
+///
+/// 不传 `--user-data-dir`／`--profile-directory`，因此不会在使用者的 Chrome／Edge
+/// `User Data` 下建立任何 Profile；Cookie 只存在于无痕会话，窗口关闭即丢弃。
+/// `track_login` 且开启自动关闭时返回登录窗口回执，供完成或取消后关闭该窗口。
+pub(crate) fn open_private_window(
     config: &GlobalConfig,
     browser_path: &str,
-    account_id: &str,
     url: Option<&str>,
     track_login: bool,
 ) -> Result<Option<String>, AppError> {
@@ -293,16 +123,13 @@ pub(crate) fn open_profile_window(
     if let Some(url) = url {
         ensure_allowed_bnet_login_url(url)?;
     }
-    let (directory, profile) = prepare_browser_profile(config, browser_path, account_id)?;
     let mut command = silent_cmd(browser_path);
-    command
-        .arg(format!("--user-data-dir={}", directory.display()))
-        .arg(format!("--profile-directory={profile}"))
-        .args([
-            "--no-first-run",
-            "--no-default-browser-check",
-            "--new-window",
-        ]);
+    command.args([
+        private_window_flag(config, browser_path),
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--new-window",
+    ]);
     if track_login && config.auto_close_browser {
         return crate::infrastructure::login_window::open(
             command,
@@ -317,7 +144,7 @@ pub(crate) fn open_profile_window(
     Ok(None)
 }
 
-/// 启动浏览器并打开账号对应的独立 Profile。
+/// 为账号打开一个无痕浏览器窗口，不建立浏览器 Profile。
 #[tauri::command(async)]
 pub fn launch_browser_for_account(
     app: tauri::AppHandle,
@@ -339,7 +166,7 @@ pub fn launch_browser_for_account(
     let browser_path = config.browser_path.clone();
 
     AccountManager::load_meta(&config.accounts_dir, &account_id)?;
-    open_profile_window(&config, &browser_path, &account_id, None, false)?;
+    open_private_window(&config, &browser_path, None, false)?;
     Ok(())
 }
 
@@ -370,7 +197,7 @@ pub fn kill_browser_processes(receipt: Option<String>) {
     }
 }
 
-/// 打开登录 URL，并复用账号对应的隔离 Profile。
+/// 以无痕窗口打开登录 URL，不建立浏览器 Profile。
 #[tauri::command(async)]
 pub fn open_url_in_browser(
     state: tauri::State<'_, SharedState>,
@@ -386,43 +213,14 @@ pub fn open_url_in_browser(
 
     ensure_browser_path_allowed(&config, &browser_path)?;
     AccountManager::load_meta(&config.accounts_dir, &account_id)?;
-    open_profile_window(
-        &config,
-        &config.browser_path,
-        &account_id,
-        Some(&url),
-        false,
-    )?;
+    open_private_window(&config, &config.browser_path, Some(&url), false)?;
     Ok(())
 }
 
-/// 仅同步浏览器 Profile 的可见名称，不启动浏览器、也不创建任何浏览器数据。
+/// 以无痕窗口打开 Token 登录页，用完即丢，不建立浏览器 Profile。
 ///
-/// 账号改名不应该在用户的 Chrome/Edge `User Data` 下凭空生成 Profile 目录，
-/// 因此这里只在 Profile 已经存在（说明该账号确实用过浏览器）时才写入显示名。
-pub fn sync_browser_profile_name(config: &GlobalConfig, account_id: &str) -> Result<(), AppError> {
-    // 缺少浏览器配置时无从判断 Profile 归属，直接跳过。
-    if config.browser_path.trim().is_empty() || config.browser_type.trim().is_empty() {
-        return Ok(());
-    }
-    let (user_data_dir, profile_name) =
-        browser_profile_location(config, &config.browser_path, account_id)?;
-    if profile_name == "Default" || !user_data_dir.join(&profile_name).exists() {
-        return Ok(());
-    }
-    sync_profile_display_name(
-        config,
-        &config.browser_path,
-        &user_data_dir,
-        &profile_name,
-        account_id,
-    )
-}
-
-/// 使用账号对应的独立浏览器 Profile 打开 Token 登录页。
-///
-/// Token 向导会先创建一个待完成的账号，因此这里和 Battle.net 登录流程一样，
-/// 可以依赖稳定的账号 ID 选择 Profile。URL 仍受 Battle.net 登录页白名单约束。
+/// 仍保留账号租约与账号存在检查，避免向导取消或账号被删除时打开登录页。
+/// URL 仍受 Battle.net 登录页白名单约束。
 #[tauri::command(async)]
 pub fn open_token_login_url(
     state: tauri::State<'_, SharedState>,
@@ -441,15 +239,67 @@ pub fn open_token_login_url(
         ));
     }
     AccountManager::load_meta(&config.accounts_dir, &account_id)?;
-    open_profile_window(&config, &config.browser_path, &account_id, Some(&url), true)
+    open_private_window(&config, &config.browser_path, Some(&url), true)
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        browser_profile_location, browser_profile_name, browser_profile_paths,
-        ensure_allowed_bnet_login_url,
+        browser_profile_name, browser_profile_paths, ensure_allowed_bnet_login_url,
+        open_private_window, private_window_flag,
     };
+
+    #[test]
+    fn browser_windows_use_private_mode_of_configured_browser() {
+        let edge = GlobalConfig {
+            browser_type: "edge".to_string(),
+            ..GlobalConfig::default()
+        };
+        let chrome = GlobalConfig {
+            browser_type: "chrome".to_string(),
+            ..GlobalConfig::default()
+        };
+        assert_eq!(
+            private_window_flag(&edge, r"C:\Edge\msedge.exe"),
+            "--inprivate"
+        );
+        assert_eq!(
+            private_window_flag(&chrome, r"C:\Chrome\chrome.exe"),
+            "--incognito"
+        );
+        let legacy = GlobalConfig::default();
+        assert_eq!(
+            private_window_flag(&legacy, r"C:\Edge\msedge.exe"),
+            "--inprivate"
+        );
+        assert_eq!(
+            private_window_flag(&legacy, r"C:\Chrome\chrome.exe"),
+            "--incognito"
+        );
+    }
+
+    #[test]
+    fn private_window_still_requires_saved_browser_and_login_url() {
+        let config = GlobalConfig {
+            browser_type: "chrome".to_string(),
+            browser_path: r"C:\Chrome\chrome.exe".to_string(),
+            ..GlobalConfig::default()
+        };
+        assert!(open_private_window(
+            &config,
+            r"C:\Other\chrome.exe",
+            Some("https://us.battle.net/login/en/?externalChallenge=login&app=OSI"),
+            true,
+        )
+        .is_err());
+        assert!(open_private_window(
+            &config,
+            &config.browser_path,
+            Some("https://example.com/"),
+            false
+        )
+        .is_err());
+    }
     use crate::domain::config::GlobalConfig;
     use std::path::Path;
 
@@ -473,16 +323,6 @@ mod tests {
         assert!(paths
             .iter()
             .any(|path| path.to_string_lossy().contains("Chrome")));
-    }
-
-    #[test]
-    fn browser_profile_location_rejects_path_like_account_ids() {
-        let config = GlobalConfig {
-            browser_type: "chrome".to_string(),
-            ..GlobalConfig::default()
-        };
-        assert!(browser_profile_location(&config, r"C:\Chrome\chrome.exe", "../escape").is_err());
-        assert!(browser_profile_location(&config, r"C:\Chrome\chrome.exe", "acount1").is_ok());
     }
 
     #[test]

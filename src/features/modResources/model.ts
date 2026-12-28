@@ -1,4 +1,5 @@
 import type { TaskSnapshot } from "../tasks/types";
+import { uiCopy } from "../../localization/locale";
 import type { InstalledModResource, ModResourceAsset, ModResourceState } from "./types";
 
 export function resourceTaskAsset(task: TaskSnapshot): string | undefined {
@@ -45,10 +46,15 @@ const REASON_COPY: Record<string, readonly [string, string]> = {
   not_installed: ["", ""],
 };
 
-export function resourceStatusMessage(status: InstalledModResource | undefined, en: boolean): string {
+export function resourceStatusMessage(status: InstalledModResource | undefined, language: boolean | string | null | undefined): string {
   if (!status) return "";
   const known = status.reason_code ? REASON_COPY[status.reason_code] : undefined;
-  if (known) return known[en ? 1 : 0];
-  if (en && status.update_available) return REASON_COPY.update_available[1];
+  const locale = typeof language === "boolean" ? (language ? "en-US" : "zh-CN") : language;
+  const en = locale === "en-US";
+  if (known) return uiCopy(known[0], known[1], locale);
+  if (status.update_available && (en || (locale === "zh-TW" && !status.protected))) {
+    const [chinese, english] = REASON_COPY.update_available;
+    return uiCopy(chinese, english, locale);
+  }
   return status.message;
 }

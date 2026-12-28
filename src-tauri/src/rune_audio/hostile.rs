@@ -131,7 +131,7 @@ fn dispatch(
                         "PID {target_pid}: {}",
                         error
                             .as_deref()
-                            .unwrap_or("已发送四次 Esc；游戏内结果待确认")
+                            .unwrap_or("已发送两次 Esc；游戏内结果待确认")
                     ),
                 );
                 let _ = app.emit(

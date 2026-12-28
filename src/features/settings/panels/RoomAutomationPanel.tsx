@@ -1,4 +1,5 @@
 import { switchPrimary } from "../../roomAutomation/roles";
+import { uiCopy } from "../../../localization/locale";
 import { RoomCollaborationMode } from "../../roomAutomation/RoomCollaborationMode";
 import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { copyRoomRule, parseRoomRule } from "../../roomAutomation/ruleShare";
@@ -38,6 +39,7 @@ import type {
 } from "../../roomAutomation/types";
 import { normalizeSettingsLanguage } from "../settingsRegistry";
 import "../roomAutomationParticipants.css";
+import { FloatButtonSettings } from "./FloatButtonSettings";
 import { VisualRecognitionSettings } from "./VisualRecognitionSettings";
 
 interface RoomAutomationPanelProps {
@@ -519,7 +521,7 @@ export function RoomAutomationPanel({
                           };
                         })}
                       />
-                      <span className="room-automation-account-name">{accountLabel(account)}</span>
+                      <span data-i18n-skip className="room-automation-account-name">{accountLabel(account)}</span>
                     </label>
                   );
                 })}
@@ -581,7 +583,7 @@ export function RoomAutomationPanel({
               {validation?.fieldErrors.followers && <small role="alert">{validation.fieldErrors.followers}</small>}
             </fieldset>
 
-            <p className="feature-help">{locale === "en-US" ? "Room tools are checked against each participating account’s launch arguments before starting." : "启动前会检查本次参与账号实际使用的 Mod 是否支持局内房间工具。"}</p>
+            <p className="feature-help">{uiCopy("启动前会检查本次参与账号实际使用的 Mod 是否支持局内房间工具。", "Room tools are checked against each participating account’s launch arguments before starting.", locale)}</p>
 
           </>
         )}
@@ -610,7 +612,7 @@ export function RoomAutomationPanel({
         <div className="room-automation-room-builder">
           <div className="room-automation-room-builder-heading">
             <div><strong>{copy.roomNaming}</strong><span>{copy.roomNamingHelp}</span></div>
-            <code aria-label={copy.preview} title={copy.preview}>{generatedRoomName(draft)}</code>
+            <code data-i18n-skip-attrs aria-label={copy.preview} title={copy.preview}>{generatedRoomName(draft)}</code>
           </div>
           <div className="room-rule-sharing">
             <p>{language === "en-US" ? "Share before creating the next room. Includes the password." : "建房前分享规则，双方使用相同序号。复制内容包含密码。"}</p>
@@ -728,6 +730,7 @@ export function RoomAutomationPanel({
         )}
 
       </section>
+      <FloatButtonSettings moduleEnabled={runtimeEnabled} language={language} />
       </div>
 
       <div className="settings-section-body" hidden={section !== "advanced"}>

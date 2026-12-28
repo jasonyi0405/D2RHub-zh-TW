@@ -10,6 +10,7 @@ interface ModalProps {
   open: boolean;
   onClose: () => void;
   title?: string;
+  titleIsLocalized?: boolean;
   children: ReactNode;
   footer?: ReactNode;
   width?: string;
@@ -24,11 +25,12 @@ export function Modal({
   open,
   onClose,
   title,
+  titleIsLocalized = false,
   children,
   footer,
   width = "max-w-md",
   closeOnContextMenu = false,
-  closeOnBackdropClick = true,
+  closeOnBackdropClick = false,
   dismissible = true,
   initialFocusRef,
   returnFocusRef,
@@ -142,13 +144,17 @@ export function Modal({
       role="dialog"
       aria-modal="true"
       aria-label={title || "对话框"}
+      data-i18n-skip-attrs={title && titleIsLocalized ? "" : undefined}
       className={`fixed inset-0 z-50 flex items-center justify-center ${closing ? "modal-backdrop-exit" : "modal-backdrop"}`}
       style={{ background: "var(--dialog-scrim)" }}
+      onMouseDown={(event) => {
+        if (event.target === backdropRef.current && (!dismissible || !closeOnBackdropClick)) event.preventDefault();
+      }}
       onClick={(e) => {
         if (dismissible && closeOnBackdropClick && open && e.target === backdropRef.current) onClose();
       }}
       onContextMenu={(e) => {
-        if (!dismissible || !closeOnContextMenu) return;
+        if (!dismissible || !closeOnContextMenu || e.target === backdropRef.current) return;
         e.preventDefault();
         if (open) onClose();
       }}
@@ -166,7 +172,8 @@ export function Modal({
         {/* Header */}
         {title && (
           <div className="modal-header flex items-center justify-between gap-4 px-5 pt-5 pb-3">
-            <h2 className="text-sm font-semibold text-text-primary tracking-normal">{title}</h2>
+            <h2 className="text-sm font-semibold text-text-primary tracking-normal"
+              data-i18n-skip={titleIsLocalized ? "" : undefined}>{title}</h2>
             {dismissible && (
               <button
                 type="button"

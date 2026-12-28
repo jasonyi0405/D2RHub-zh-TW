@@ -93,6 +93,14 @@ describe("pet achievement journal", () => {
     expect(state.refresh).toHaveBeenCalled();
   });
 
+  it("uses Taiwan item and slot names for wardrobe labels and actions", () => {
+    render(<div data-i18n-skip><PetWardrobePanel language="zh-TW" /></div>);
+    expect(screen.getByRole("button", { name: "頭飾" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "試穿 營地布帽" })).toBeTruthy();
+    expect(screen.getByText("營地布帽")).toBeTruthy();
+    expect(state.value.snapshot.wardrobe.equipped).toEqual({});
+  });
+
   it("keeps wardrobe, stats and behavior within the pet's own navigation", () => {
     render(<PetPanel config={{ app_language: "zh-CN", enable_bongo_cat: true } as GlobalConfig} windowPlacementBusy={null} updateConfig={vi.fn()} persistConfig={vi.fn()} onLocate={vi.fn()} />);
     const nav = screen.getByRole("navigation", { name: "小猫设置分页" });

@@ -1,3 +1,4 @@
+import { useUiCopy } from "../../localization/useUiCopy";
 import { achievementLabel } from "./progress";
 import { useEffect, useState } from "react";
 import { PET_ITEMS, PET_SLOTS } from "./catalog";
@@ -6,7 +7,7 @@ import { changeWardrobe, connectWardrobe, reloadWardrobe, usePetWardrobe } from 
 import type { PetAction, PetFrame, PetSlot, PetTone } from "./types";
 
 const button = "rounded-md border border-border-default px-2 py-1 text-xs hover:bg-surface-hover disabled:opacity-40 disabled:cursor-not-allowed";
-export function PetWardrobePanel({ english = false }: { english?: boolean }) {
+export function PetWardrobePanel({ english = false, language }: { english?: boolean; language?: string | null }) {
   const { snapshot, error } = usePetWardrobe();
   const [slot, setSlot] = useState<PetSlot>("head");
   const [frame, setFrame] = useState<PetFrame>("up");
@@ -21,7 +22,7 @@ export function PetWardrobePanel({ english = false }: { english?: boolean }) {
   const w = snapshot?.wardrobe;
   const today = new Date();
   const dayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-  const text = (zh: string, en: string) => english ? en : zh;
+  const text = useUiCopy(language ?? (english ? "en-US" : undefined));
   return <section className="pet-wardrobe spatial-panel p-3 space-y-3 text-text-primary" aria-label={text("装扮衣柜", "Wardrobe")}>
     <div className="flex items-center justify-between"><h3 className="text-sm font-bold">{text("装扮衣柜", "Wardrobe")}</h3>
       {w && <span className="text-xs text-accent">{text("碎片", "Fragments")} {w.fragments} · {w.owned.length}/{PET_ITEMS.length}</span>}</div>
@@ -35,17 +36,18 @@ export function PetWardrobePanel({ english = false }: { english?: boolean }) {
           <div className="flex gap-1"><button className={button} disabled={busy} onClick={() => void act({ kind: "clear" })}>{text("全部卸下", "Clear outfit")}</button>{preview && <button className={button} onClick={() => setPreview(null)}>{text("结束试穿", "End preview")}</button>}</div>
         </div>
       </div>
-      <div className="wardrobe-slots" aria-label={text("装扮部位", "Slots")}>{PET_SLOTS.map(s => <button key={s.id} className={`${button} ${slot === s.id ? "text-accent border-accent" : ""}`} aria-pressed={slot === s.id} onClick={() => { setSlot(s.id); setPreview(null); }}>{english ? s.en : s.name}</button>)}</div>
+      <div className="wardrobe-slots" aria-label={text("装扮部位", "Slots")}>{PET_SLOTS.map(s => <button key={s.id} className={`${button} ${slot === s.id ? "text-accent border-accent" : ""}`} aria-pressed={slot === s.id} onClick={() => { setSlot(s.id); setPreview(null); }}>{text(s.name, s.en)}</button>)}</div>
       <p className="text-2xs text-text-muted">{text("翅膀和光环有独立槽位，可与披风及其他装扮一起搭配。", "Wings and auras have their own slots and can be worn with capes and other accessories.")}</p>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">{PET_ITEMS.filter(item => item.slot === slot).map(item => {
         const owned = w.owned.includes(item.id);
         const equipped = w.equipped[slot] === item.id;
         const weightTotal = PET_ITEMS.reduce((sum, entry) => sum + entry.weight, 0);
+        const itemName = text(item.name, item.en);
         return <article key={item.id} data-preview={preview === item.id || undefined} className={`rounded-lg border p-2 space-y-2 ${equipped ? "border-accent" : "border-border-default"}`}>
-          <button className="flex w-full items-center gap-2 text-left" onClick={() => setPreview(item.id)} aria-label={`${text("试穿", "Preview")} ${english ? item.en : item.name}`}>
-            <PetAvatar equipped={{ [slot]: item.id }} width={75} /><span className="text-xs font-semibold">{english ? item.en : item.name}<span className="block font-normal text-text-muted">{equipped ? text("已装备", "Equipped") : owned ? text("已拥有", "Owned") : text("未解锁 · 可试穿", "Locked · preview available")}</span></span>
+          <button className="flex w-full items-center gap-2 text-left" onClick={() => setPreview(item.id)} aria-label={text("试穿 {item}", "Preview {item}", { item: itemName })}>
+            <PetAvatar equipped={{ [slot]: item.id }} width={75} /><span className="text-xs font-semibold">{itemName}<span className="block font-normal text-text-muted">{equipped ? text("已装备", "Equipped") : owned ? text("已拥有", "Owned") : text("未解锁 · 可试穿", "Locked · preview available")}</span></span>
           </button>
-          <p className="text-2xs text-text-muted">{item.source === "starter" ? text("初始赠送", "Starter gift") : item.source === "achievement" ? `${achievementLabel(item, w, english)}${item.bonus_fragments ? ` · +${item.bonus_fragments} ${text("碎片", "fragments")}` : ""}` : `${text("随机装扮池占比", "Share of accessory pool")} ${(item.weight / weightTotal * 100).toFixed(1)}% · ${item.cost} ${text("碎片可定向兑换", "fragments to redeem")}`}</p>
+          <p className="text-2xs text-text-muted">{item.source === "starter" ? text("初始赠送", "Starter gift") : item.source === "achievement" ? `${text(achievementLabel(item, w, false), achievementLabel(item, w, true))}${item.bonus_fragments ? ` · +${item.bonus_fragments} ${text("碎片", "fragments")}` : ""}` : `${text("随机装扮池占比", "Share of accessory pool")} ${(item.weight / weightTotal * 100).toFixed(1)}% · ${item.cost} ${text("碎片可定向兑换", "fragments to redeem")}`}</p>
           <div className="flex gap-1">{owned ? <button disabled={busy} className={button} onClick={() => void act(equipped ? { kind: "unequip", slot } : { kind: "equip", id: item.id })}>{equipped ? text("卸下", "Remove") : text("装备", "Equip")}</button> : item.source === "random" ? <button className={button} disabled={busy || w.fragments < item.cost} onClick={() => void act({ kind: "redeem", id: item.id })}>{text("兑换", "Redeem")} · {item.cost}</button> : null}</div>
         </article>;
       })}</div>

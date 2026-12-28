@@ -1,3 +1,4 @@
+import { uiCopy } from "../../localization/locale";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { listenEvent } from "../../platform/tauri";
 import type { GlobalConfig } from "../../store/types";
@@ -66,13 +67,19 @@ export function usePetCompanion(config: GlobalConfig | null) {
       try {
         const outcome = await settlePetActivity();
         if (cancelled) return;
-        const english = latest.current.config?.app_language === "en-US";
+        const language = latest.current.config?.app_language;
         for (const reward of outcome.rewards) {
           const item = PET_ITEM_BY_ID.get(reward.id);
-          const name = item ? english ? item.en : item.name : reward.id;
+          const name = item ? uiCopy(item.name, item.en, language) : reward.id;
           // Receipts only come from committed backend rewards, independent of chatter.
-          addDrop(reward.duplicate ? `${name} · ${english ? "duplicate, +4 fragments" : "重复装扮，碎片 +4"}` :
-            `${reward.achievement ? english ? "Achievement" : "成就解锁" : english ? "New accessory" : "获得装扮"}：${name}${reward.bonus_fragments ? ` · +${reward.bonus_fragments} ${english ? "fragments" : "碎片"}` : ""}`, "#856404");
+          const receipt = reward.duplicate
+            ? uiCopy("{name} · 重复装扮，碎片 +4", "{name} · duplicate, +4 fragments", language, { name })
+            : reward.achievement
+              ? uiCopy("成就解锁：{name}", "Achievement: {name}", language, { name })
+              : uiCopy("获得装扮：{name}", "New accessory: {name}", language, { name });
+          const bonus = !reward.duplicate && reward.bonus_fragments
+            ? uiCopy(" · +{count} 碎片", " · +{count} fragments", language, { count: reward.bonus_fragments }) : "";
+          addDrop(receipt + bonus, "#856404");
         }
       } catch { /* Retain progress; the wardrobe shows the storage error. */ }
       finally { progressTimer = undefined; }
@@ -93,15 +100,14 @@ export function usePetCompanion(config: GlobalConfig | null) {
       const { config: current, picker: pick } = latest.current;
       if (current?.bongo_cat_chatterbox !== false) {
         const line = pick(current?.app_language === "en-US");
-        if (line) addDrop(line, "#54403b");
+        if (line) addDrop(uiCopy(line, line, current?.app_language), "#54403b");
       }
     });
     const launchSubscription = listenEvent<{ success: boolean }>("launch-ended", event => {
       if (cancelled || latest.current.config?.bongo_cat_chatterbox === false) return;
-      const english = latest.current.config?.app_language === "en-US";
       const pool = event.payload.success ? PET_EVENT_LINES.launchSuccess : PET_EVENT_LINES.launchFailure;
       const line = pool[Math.floor(Math.random() * pool.length)];
-      addDrop(line[english ? 1 : 0], event.payload.success ? "#189f18" : "#b54040");
+      addDrop(uiCopy(line[0], line[1], latest.current.config?.app_language), event.payload.success ? "#189f18" : "#b54040");
     });
     const reportListenerError = (error: unknown) => {
       if (!cancelled) usePetWardrobe.setState({ error: String(error) });

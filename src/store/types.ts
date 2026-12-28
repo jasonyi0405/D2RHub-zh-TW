@@ -397,6 +397,8 @@ export interface InstalledAudioMod {
   audio_reusable: boolean;
   auto_exit_on_death_enabled: boolean;
   room_tools_default_hell?: boolean;
+  keep_source_pause?: boolean;
+  esc_starts_next_game?: boolean;
   scene_audio_enabled?: boolean;
 }
 

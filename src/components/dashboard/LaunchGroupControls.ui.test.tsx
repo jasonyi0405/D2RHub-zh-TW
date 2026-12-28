@@ -1,9 +1,11 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AccountMeta, LaunchGroup } from "../../store/types";
 import { FavoriteLaunchGroups } from "./FavoriteLaunchGroups";
 import { LaunchGroupPanel } from "./LaunchGroupPanel";
+import { toggleFavoriteLaunchGroupId } from "../../utils/launchGroups";
 
 const readyAccount: AccountMeta = {
   id: "account-1",
@@ -37,6 +39,22 @@ const group: LaunchGroup = {
 afterEach(cleanup);
 
 describe("launch group controls", () => {
+  it("adds a sixth star, blocks a seventh, and permits replacing a removed favorite", () => {
+    const groups = Array.from({ length: 7 }, (_, index) => ({ ...group, id: `group-${index}`, name: `方案${index + 1}` }));
+    function Harness() {
+      const [favorites, setFavorites] = useState(groups.slice(0, 5).map(item => item.id));
+      return <LaunchGroupPanel groups={groups} accounts={[readyAccount]} config={null} favoriteGroupIds={favorites}
+        onClose={vi.fn()} onLaunch={vi.fn()} onCreate={vi.fn()} onEdit={vi.fn()}
+        onToggleFavorite={item => setFavorites(current => toggleFavoriteLaunchGroupId(groups, current, item.id))} />;
+    }
+    render(<Harness />);
+    fireEvent.click(screen.getByRole("button", { name: "设为常用启动方案“方案6”" }));
+    expect(screen.getByRole("button", { name: "取消常用启动方案“方案6”" })).toHaveProperty("disabled", false);
+    expect(screen.getByRole("button", { name: "设为常用启动方案“方案7”" })).toHaveProperty("disabled", true);
+    fireEvent.click(screen.getByRole("button", { name: "取消常用启动方案“方案1”" }));
+    fireEvent.click(screen.getByRole("button", { name: "设为常用启动方案“方案7”" }));
+    expect(screen.getByRole("button", { name: "取消常用启动方案“方案7”" })).toBeTruthy();
+  });
   it("launches legacy schemes with account defaults", () => {
     const onEdit = vi.fn();
     const onLaunch = vi.fn();

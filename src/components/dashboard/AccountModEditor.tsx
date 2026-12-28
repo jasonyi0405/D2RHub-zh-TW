@@ -219,7 +219,7 @@ export function AccountModEditor({
             </button>
             {capsules.map((capsule) => {
               const active = capsule.launch_arguments.trim() === activeArguments.trim();
-              const features = capsuleFeatureLabels(capsule, isEnglish, minimalMode);
+              const features = capsuleFeatureLabels(capsule, isEnglish, minimalMode, language);
               return (
                 <button
                   type="button"
@@ -233,7 +233,7 @@ export function AccountModEditor({
                   title={`${capsule.name}${features.length ? ` · ${features.join("、")}` : ""}`}
                   onClick={() => void choose(capsule.id, capsule.launch_arguments)}
                 >
-                  <span>{capsule.name}</span>
+                  <span data-i18n-skip>{capsule.name}</span>
                   {active && <Check size={11} aria-hidden="true" />}
                 </button>
               );

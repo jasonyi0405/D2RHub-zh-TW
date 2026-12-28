@@ -125,10 +125,10 @@ it("keeps daily settings concise and lets filters apply without opening diagnost
 
 it("keeps specialist controls in advanced settings without crowding the listening page", async () => {
   render(<AutomationPanel {...panelProps()} />);
-  expect(screen.queryByRole("region", { name: "敌对自动重开" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "敌对自动退房" })).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: "诊断与高级" }));
-  expect(screen.getByRole("switch", { name: "启用敌对自动重开" })).toBeTruthy();
+  expect(screen.getByRole("switch", { name: "启用敌对自动退房" })).toBeTruthy();
   expect(screen.getByRole("combobox", { name: "触发范围" })).toBeTruthy();
   await userEvent.click(screen.getByRole("button", { name: "监听设置" }));
-  expect(screen.queryByRole("region", { name: "敌对自动重开" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "敌对自动退房" })).toBeNull();
 });

@@ -27,6 +27,21 @@ it("does not retry an already committed save when its notification fails", async
   expect(platform.invokeCommand.mock.calls.filter(([cmd]) => cmd === "patch_account_settings")).toHaveLength(1);
 });
 
+it("flushes the new account FPS before launch and ignores an older read that returns afterward", async () => {
+  platform.invokeCommand.mockResolvedValueOnce({ "Framerate Cap": 60 });
+  const { result } = renderHook(() => useAccountQuickSettings("one", true));
+  await waitFor(() => expect(result.current.loaded).toBe(true));
+  let finishOldRead!: (value: Record<string, unknown>) => void;
+  platform.invokeCommand.mockImplementationOnce(() => new Promise(resolve => { finishOldRead = resolve; }));
+  let refresh!: Promise<void>;
+  act(() => { refresh = result.current.load(true); });
+  act(() => result.current.update({ fps: 30 }));
+  await act(async () => { await flushAccountQuickSettings(["one"]); });
+  expect(platform.invokeCommand).toHaveBeenCalledWith("patch_account_settings", { accountId: "one", patch: { "Framerate Cap": 30 } });
+  await act(async () => { finishOldRead({ "Framerate Cap": 60 }); await refresh; });
+  expect(result.current.settings.fps).toBe(30);
+});
+
 it("keeps a failed edit available for retry while allowing the launch to continue", async () => {
   const { result } = renderHook(() => useAccountQuickSettings("one", true));
   await waitFor(() => expect(result.current.loaded).toBe(true));

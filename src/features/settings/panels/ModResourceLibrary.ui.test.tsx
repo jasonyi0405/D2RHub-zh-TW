@@ -3,6 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ModResourceLibrary } from "./ModResourceLibrary";
 import { ModProcessorStatus } from "./ModProcessorStatus";
+import { useGlobalConfig } from "../../../store/globalConfig";
+import type { GlobalConfig } from "../../../store/types";
 import type { TaskSnapshot } from "../../tasks/types";
 import type { ModCapsuleController } from "../../modCapsules/useModCapsulePool";
 const invoke = vi.hoisted(() => vi.fn());
@@ -30,8 +32,30 @@ const resourceTask = (overrides: Partial<TaskSnapshot> = {}): TaskSnapshot => ({
   ...overrides,
 });
 beforeEach(() => { subscribe.mockReset().mockResolvedValue(() => {}); invoke.mockReset(); picker.mockReset(); invoke.mockImplementation(async (cmd: string) => cmd === "get_mod_resources" ? state() : { path: "C:\\User\\tools\\processor.exe" }); });
-afterEach(cleanup);
+afterEach(() => { cleanup(); useGlobalConfig.setState({ config: null }); });
 describe("Mod resources", () => {
+  it("renders Taiwan download guidance, unknown-version copy and known status without changing installation checks", async () => {
+    useGlobalConfig.setState({ config: { app_language: "zh-TW" } as GlobalConfig });
+    invoke.mockResolvedValue({ ...state(), game_data_version: null, mods_directory: "", warning: "请先在运行环境中配置该版本的游戏目录" });
+    render(<ModResourceLibrary edition="CN" en={false} />);
+    const card = (await screen.findByText("LiteHub")).closest("article")!;
+    expect(screen.getByText("請先在執行環境中配置該版本的遊戲目錄")).toBeTruthy();
+    expect(within(card).getByText(/當前遊戲版本：無法辨識/)).toBeTruthy();
+    expect(within(card).getByRole("button", { name: "下載並安裝" })).toHaveProperty("disabled", true);
+    expect(within(card).getByText("請先在執行環境中設定遊戲目錄")).toBeTruthy();
+    expect(invoke.mock.calls.some(([command]) => command === "install_mod_resource")).toBe(false);
+  });
+  it("displays the Taiwan update message when a legacy resource has no reason code", async () => {
+    useGlobalConfig.setState({ config: { app_language: "zh-TW" } as GlobalConfig });
+    const local = {
+      id: "LiteHub", installed_version: "r1", update_available: true, protected: false,
+      message: "发现 Mod 更新；关闭游戏后可原位更新",
+    };
+    invoke.mockResolvedValue({ ...state(), mods: [local] });
+    render(<ModResourceLibrary edition="CN" en={false} />);
+    expect(await screen.findByText("有可用更新。請關閉遊戲後更新。")).toBeTruthy();
+    expect(local.message).toBe("发现 Mod 更新；关闭游戏后可原位更新");
+  });
   it.each([[false, "重新下载并覆盖"], [true, "更新 Mod"]] as const)("allows replacing an installed Mod with update=%s", async (updateAvailable, label) => {
     const data = { ...state(), game_data_version: "99999", mods: [{ id: "LiteHub", installed_version: "r1", update_available: updateAvailable, protected: true, reason_code: "replace_available" }] };
     const backup = "D:/Game/mods/.d2rhub-resource-backup-previous";

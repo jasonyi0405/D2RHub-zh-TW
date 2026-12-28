@@ -23,6 +23,7 @@ import {
 } from "../../utils/accountInitLifecycle";
 import { extractBattleNetToken } from "../../utils/battleNetToken";
 import { accountInitCopy } from "./accountInitCopy";
+import { uiCopy } from "../../localization/locale";
 import { SteamAccountDialog } from "./SteamAccountDialog";
 import "./accountInit.css";
 
@@ -47,7 +48,7 @@ type InitStep =
 const bnetSteps = [
   { id: "input_nickname" as const, label: "输入昵称", desc: "为账号设置一个本地昵称" },
   { id: "creating" as const, label: "创建配置", desc: "创建本地账号存储目录" },
-  { id: "browser_setup" as const, label: "浏览器配置", desc: "创建独立浏览器配置" },
+  { id: "browser_setup" as const, label: "无痕浏览器", desc: "准备无痕浏览器窗口" },
   { id: "browser_launch" as const, label: "启动浏览器", desc: "打开浏览器" },
   { id: "launching_bnet" as const, label: "启动战网", desc: "打开 Battle.net 登录界面" },
   { id: "waiting_login" as const, label: "等待登录", desc: "请在战网中完成登录" },
@@ -83,7 +84,8 @@ export function AccountInitDialog(props: Props) {
 function AccountWizard({ open, onClose, onDone, updateAccount, reinitializeAccount }: Props) {
   const { config } = useGlobalConfig();
   const en = config?.app_language === "en-US";
-  const copy = accountInitCopy[en ? "en-US" : "zh-CN"];
+  const tw = (value: string) => uiCopy(value, value, config?.app_language);
+  const copy = accountInitCopy[config?.app_language === "zh-TW" ? "zh-TW" : en ? "en-US" : "zh-CN"];
   const migratingToToken = Boolean(updateAccount
     && requiresTokenMigration(updateAccount.auth_mode, updateAccount.region, config));
   const [currentStep, setCurrentStep] = useState<InitStep>("input_nickname");
@@ -478,7 +480,7 @@ function AccountWizard({ open, onClose, onDone, updateAccount, reinitializeAccou
     }
     if (action === "ignore") return;
 
-    // Token 账号必须先落盘，登录页才能复用该账号的独立浏览器 Profile。
+    // Token 账号必须先落盘，登录页才能通过账号租约与存在检查（登录页使用无痕窗口，不建立浏览器 Profile）。
     // 账号此刻仍是待完成状态（initialized=false），取消时由这里负责回收。
     tokenAccountCreatingRef.current = true;
     setTokenAccountCreating(true);
@@ -655,7 +657,7 @@ function AccountWizard({ open, onClose, onDone, updateAccount, reinitializeAccou
         {stage > 0 && <div className="account-init-summary"><span className="account-init-avatar"><UserRound size={17} /></span><strong>{nickname}</strong><span className="account-init-summary-region"><Globe2 size={13} />{regionLabel}</span></div>}
         {!bnetRunning && <header className="account-init-heading">
           <h3 ref={headingRef} tabIndex={-1}>{stage === 0 ? copy.profileTitle : stage === 1 ? copy.authTitle : copy.connectTitle}</h3>
-          <p>{stage === 0 ? copy.profileDescription : stage === 1 ? copy.authDescription : addingSteam ? (en ? "Enter your Steam login and password." : "填写 Steam 登录名和密码。") : copy.connectDescription}</p>
+          <p>{stage === 0 ? copy.profileDescription : stage === 1 ? copy.authDescription : addingSteam ? (en ? "Enter your Steam login and password." : tw("填写 Steam 登录名和密码。")) : copy.connectDescription}</p>
         </header>}
   </>;
 
@@ -676,7 +678,7 @@ function AccountWizard({ open, onClose, onDone, updateAccount, reinitializeAccou
           {currentStep === "done" ? <Button variant="primary" size="sm" onClick={() => finishInitialization(wizardSessionRef.current, accountId)}>{copy.done}<Check size={14} /></Button>
             : bnetRunning ? null
             : connecting ? <Button variant="primary" size="sm" loading={tokenSubmitting} disabled={!extractBattleNetToken(token)} onClick={() => void tokenStepPasteNext()}>{tokenSubmitting ? copy.saving : existingAccount ? copy.save : copy.finish}<Check size={14} /></Button>
-            : tokenWizard === "token_auth" ? <Button variant="primary" size="sm" loading={tokenAccountCreating} onClick={() => void tokenStepAuthNext()}>{tokenAccountCreating ? copy.creating : steamSelected ? (en ? "Connect Steam" : "连接 Steam") : authMode === "bnet" ? copy.startBnet : copy.connect}<ArrowRight size={14} /></Button>
+            : tokenWizard === "token_auth" ? <Button variant="primary" size="sm" loading={tokenAccountCreating} onClick={() => void tokenStepAuthNext()}>{tokenAccountCreating ? copy.creating : steamSelected ? (en ? "Connect Steam" : tw("连接 Steam")) : authMode === "bnet" ? copy.startBnet : copy.connect}<ArrowRight size={14} /></Button>
             : <Button variant="primary" size="sm" onClick={tokenStepNickNext}>{existingAccount ? copy.connect : copy.next}<ArrowRight size={14} /></Button>}
         </div>
       </div>}
@@ -730,7 +732,7 @@ function AccountWizard({ open, onClose, onDone, updateAccount, reinitializeAccou
           {steamAvailable && <label className="account-init-auth-option" data-selected={steamSelected}>
             <input type="radio" name="account-init-auth" value="steam" checked={steamSelected} onChange={() => { setSteamSelected(true); setError(null); }} />
             <span className="account-init-auth-icon"><MonitorPlay size={21} /></span>
-            <span className="account-init-auth-copy"><strong>Steam</strong><span>{en ? "Launch using a Steam login and password." : "使用 Steam 账号和密码启动游戏。"}</span></span>
+            <span className="account-init-auth-copy"><strong>Steam</strong><span>{en ? "Launch using a Steam login and password." : tw("使用 Steam 账号和密码启动游戏。")}</span></span>
             <span className="account-init-radio">{steamSelected && <Check size={12} />}</span>
           </label>}
           {region === "CN" && <label className="account-init-auth-option" data-selected={authMode === "bnet"} data-disabled={!cnBattleNetModeAvailable}>
@@ -739,7 +741,7 @@ function AccountWizard({ open, onClose, onDone, updateAccount, reinitializeAccou
             <span className="account-init-auth-copy"><span className="account-init-auth-title"><strong>{copy.bnetTitle}</strong><small>{copy.compatibility}</small></span><span>{cnBattleNetModeAvailable ? copy.bnetDescription : copy.bnetUnavailable}</span></span>
             <span className="account-init-radio">{authMode === "bnet" && <Check size={12} />}</span>
           </label>}
-          <p className="account-init-notice"><ShieldCheck size={16} /><span>{steamSelected ? (en ? "Complete Steam Guard in Steam if prompted." : "如需 Steam Guard 验证，请在 Steam 窗口完成。") : authMode === "bnet" ? copy.bnetHint : region !== "CN" ? copy.globalHint : copy.tokenHint}</span></p>
+          <p className="account-init-notice"><ShieldCheck size={16} /><span>{steamSelected ? (en ? "Complete Steam Guard in Steam if prompted." : tw("如需 Steam Guard 验证，请在 Steam 窗口完成。")) : authMode === "bnet" ? copy.bnetHint : region !== "CN" ? copy.globalHint : copy.tokenHint}</span></p>
         </fieldset>}
         {!bnetRunning && connecting && <div className="account-init-connect">
           <section className="account-init-login">
@@ -764,8 +766,10 @@ function AccountWizard({ open, onClose, onDone, updateAccount, reinitializeAccou
             {bnetSteps.filter(step => step.id !== "input_nickname").map((step, index) => {
               const done = completedSteps.has(step.id) || currentStep === "done";
               const active = step.id === currentStep;
-              const labels = en ? [reinitializeAccount ? "Restore snapshot" : "Create account", "Prepare browser", "Open browser", "Open Battle.net", "Wait for sign-in", "Save snapshot", "Done"] : [reinitializeAccount ? "恢复账号快照" : "创建账号配置", "准备独立浏览器", "打开浏览器", "打开战网客户端", "等待完成登录", "保存认证快照", "完成"];
-              return <li key={step.id} data-active={active} data-done={done}><span>{done ? <Check size={14} /> : active && !error ? <Loader2 size={14} className="animate-spin" /> : <Circle size={12} />}</span><span>{labels[index]}</span></li>;
+              const [zh, english] = index === 0 && reinitializeAccount
+                ? ["恢复账号快照", "Restore snapshot"]
+                : BNET_PROGRESS_COPY[index];
+              return <li key={step.id} data-active={active} data-done={done}><span>{done ? <Check size={14} /> : active && !error ? <Loader2 size={14} className="animate-spin" /> : <Circle size={12} />}</span><span>{uiCopy(zh, english, config?.app_language)}</span></li>;
             })}
           </ol>
         </div>}
@@ -775,6 +779,15 @@ function AccountWizard({ open, onClose, onDone, updateAccount, reinitializeAccou
   );
 }
 
+const BNET_PROGRESS_COPY = [
+  ["创建账号配置", "Create account"],
+  ["准备无痕浏览器", "Prepare private browser"],
+  ["打开浏览器", "Open browser"],
+  ["打开战网客户端", "Open Battle.net"],
+  ["等待完成登录", "Wait for sign-in"],
+  ["保存认证快照", "Save snapshot"],
+  ["完成", "Done"],
+] as const;
 
 function sleep(ms: number) { return new Promise<void>(resolve => setTimeout(resolve, ms)); }
 

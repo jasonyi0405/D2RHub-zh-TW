@@ -48,6 +48,9 @@ pub enum AppError {
     #[error("文件操作失败: {0}")]
     FileError(String),
 
+    #[error("{0}")]
+    LaunchSettingsVerification(String),
+
     #[error("注册表操作失败: {0}")]
     RegistryError(String),
 

@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AccountMeta, GlobalConfig, LayoutMonitor, WindowLayout } from "../../store/types";
 import { useAccounts } from "../../store/accounts";
@@ -16,11 +16,11 @@ const displays: LayoutMonitor[] = [
 ];
 const saved: WindowLayout = { id: "desk", name: "日常三开", monitors: displays, windows: presetSlots(displays, 3, "2k").map((slot, index) => ({ ...slot, window_title: ["雷董2", "立山", "山鬼"][index] })) };
 let latest: GlobalConfig;
-function Harness({ layouts = [] as WindowLayout[], enabled = false }) {
-  const draft = useRef({ window_layouts: layouts, active_window_layout_id: layouts[0]?.id ?? null, window_layout_enabled: enabled, app_language: "zh-CN" } as unknown as GlobalConfig);
+function Harness({ layouts = [] as WindowLayout[], enabled = false, language = "zh-CN" as GlobalConfig["app_language"] }) {
+  const draft = useRef({ window_layouts: layouts, active_window_layout_id: layouts[0]?.id ?? null, window_layout_enabled: enabled, app_language: language } as unknown as GlobalConfig);
   const [, refresh] = useState(0);
   latest = draft.current;
-  return <WindowLayoutPanel config={draft.current} readDraft={() => draft.current}
+  return <WindowLayoutPanel config={{ ...draft.current, app_language: language }} readDraft={() => draft.current}
     updateConfig={mutate => { const next = structuredClone(draft.current); mutate(next); draft.current = next; refresh(index => index + 1); }}
     persistConfig={mocks.persist} />;
 }
@@ -125,6 +125,23 @@ describe("window layout library and editor", () => {
     expect(screen.getByRole("status").textContent).toContain("“新布局”已保存");
     expect(screen.queryByRole("textbox", { name: "布局名称" })).toBeNull();
     expect(mocks.restore).not.toHaveBeenCalled();
+  });
+
+  it("renders all preset captions in the active language inside the disclosed layout editor", async () => {
+    const { rerender } = render(<Harness layouts={[saved]} language="zh-TW" />);
+    fireEvent.click(screen.getByRole("button", { name: /日常三开/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "使用預設" }));
+    const captions = () => within(screen.getByRole("region", { name: /預設模板|预设模板|Preset templates/ }))
+      .getAllByRole("button").slice(3).map(button => button.querySelector("span")?.textContent);
+    expect(captions()).toEqual(["雙開", "三開", "四開", "五開", "六開", "七開", "八開"]);
+    rerender(<Harness layouts={[saved]} language="zh-CN" />);
+    expect(captions()).toEqual(["双开", "三开", "四开", "五开", "六开", "七开", "八开"]);
+    rerender(<Harness layouts={[saved]} language="en-US" />);
+    expect(captions()).toEqual(["2 windows", "3 windows", "4 windows", "5 windows", "6 windows", "7 windows", "8 windows"]);
+    fireEvent.click(screen.getByRole("button", { name: "Fill 2k 8-window preset" }));
+    expect((screen.getByRole("spinbutton", { name: "Window count" }) as HTMLInputElement).value).toBe("8");
+    expect((screen.getByRole("textbox", { name: "Layout name" }) as HTMLInputElement).value).toBe(saved.name);
+    expect(mocks.persist).not.toHaveBeenCalled();
   });
   it("keeps saved window title bindings when accounts start in another order", async () => {
     mocks.order.mockResolvedValue(["first", "later"]);

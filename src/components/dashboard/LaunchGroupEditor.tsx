@@ -1,3 +1,4 @@
+import { useChineseUiCopy, useUiCopy } from "../../localization/useUiCopy";
 import { switchPrimary } from "../../features/roomAutomation/roles";
 import { useState } from "react";
 import { createPortal } from "react-dom";
@@ -5,12 +6,15 @@ import { ArrowDown, ArrowUp, Copy, Trash2 } from "lucide-react";
 import type { LaunchGroupController } from "../../hooks/useLaunchGroupController";
 import { useGlobalConfig } from "../../store/globalConfig";
 import { useAccounts } from "../../store/accounts";
-import type { LayoutSlot, ModCapsulePool, SchemeEnvironment, WindowLayout } from "../../store/types";
+import type { LaunchGroupMember, LayoutSlot, ModCapsulePool, SchemeEnvironment, WindowLayout } from "../../store/types";
 import { DisplaySection, GraphicsSection, AudioSection, GameplaySection, AutomapSection } from "../../features/settings/gameSettings/fields";
 import { Modal } from "../ui/Modal";
 import { invokeCommand } from "../../platform/tauri";
 import { createGameWindowLayout, getLayoutMonitors } from "../../features/windowLayouts/gateway";
 import { presetSlots, validateLayout } from "../../features/windowLayouts/model";
+import { layoutDisplayName } from "../../features/windowLayouts/displayName";
+import { formatKnownAccountConfigError } from "../../localization/accountConfigMessages";
+import { FRAMERATE_CAP_KEY, LEGACY_FRAMERATE_TARGET_KEY, type GameSettingsMap } from "../../utils/gameSettings";
 import type { RoomAutomationConfigSnapshot } from "../../features/roomAutomation/types";
 import { showToast } from "../ui/Toast";
 import "./launchSchemeEditor.css";
@@ -22,6 +26,8 @@ export function LaunchGroupEditor({ launchGroups: controller, modCapsulePool, on
   onOpenSettings?: (tab: string) => void;
   hidden?: boolean;
 }) {
+  const tw = useChineseUiCopy();
+  const t = useUiCopy();
   const config = useGlobalConfig(state => state.config);
   const accounts = useAccounts(state => state.accounts);
   const [tab, setTab] = useState("accounts");
@@ -48,7 +54,7 @@ export function LaunchGroupEditor({ launchGroups: controller, modCapsulePool, on
   };
   const layoutLabel = (slot: LayoutSlot) => slot.account_id
     ? name(slot.account_id)
-    : slot.window_title || (en ? "Unassigned" : "未绑定");
+    : slot.window_title || (en ? "Unassigned" : tw("未绑定"));
   const edit = controller.updateEnvironment;
   const setting = <K extends keyof SchemeEnvironment["settings"]>(key: K, value: SchemeEnvironment["settings"][K]) => edit(env => { env.settings[key] = value; });
   const errors: string[] = [];
@@ -57,14 +63,37 @@ export function LaunchGroupEditor({ launchGroups: controller, modCapsulePool, on
     if (room.follower_account_ids.some(id => !selected.some(account => account.id === id) || id === room.primary_account_id)) errors.push("跟房：请选择有效的小号");
   }
   if (settings.rune_audio_target_account && !selected.some(account => account.id === settings.rune_audio_target_account)) errors.push("识别：请选择方案内的账号");
-  if (env.layout_id && !savedLayout) errors.push(en ? "Select a saved window layout." : "请选择一个已保存的窗口布局");
-  const ready = draft.name.trim() && draft.members.length && draft.members.every(member => member.snapshot && (!member.graphics_configured || (member.resolution && member.fps != null))) && !errors.length && !newLayout;
+  if (env.layout_id && !savedLayout) errors.push(en ? "Select a saved window layout." : tw("请选择一个已保存的窗口布局"));
+  const ready = draft.name.trim() && draft.members.length && draft.members.every(member => member.snapshot
+    && (!member.graphics_configured || (member.resolution && member.fps != null
+      && Number.isInteger(member.fps) && member.fps >= 0 && member.fps <= 500))) && !errors.length && !newLayout;
+  const loadMemberSettings = async (member: LaunchGroupMember, source: "account" | "system") => {
+    const system = source === "system";
+    setLayoutBusy(true);
+    try {
+      const params = { accountId: member.account_id };
+      const settings = system ? await invokeCommand<GameSettingsMap>("get_game_settings", params)
+        : await invokeCommand<GameSettingsMap>("get_account_settings", { ...params, defaultsOnly: true });
+      if (!Object.keys(settings).length) throw new Error(system
+        ? t("系统 Settings.json 没有可用的设置，请先使用对应客户端进入游戏一次。", "No system settings are available. Enter the game once with this client first.")
+        : t("账号游戏设置为空", "The account's game settings are empty"));
+      controller.updateMember(member.account_id, current => current.snapshot
+        ? { snapshot: { ...current.snapshot, game_settings: settings } } : {}, draft.key);
+      if (system) showToast("success", t("已将系统设置快照到方案草稿", "System settings captured in the scheme draft"));
+    } catch (error) {
+      const raw = error instanceof Error ? error.message : String(error);
+      const detail = formatKnownAccountConfigError(raw, config.app_language) ?? raw;
+      showToast("error", system
+        ? t("快照系统配置失败：{detail}", "Could not capture system settings: {detail}", { detail })
+        : t("读取账号设置失败：{detail}", "Could not load account settings: {detail}", { detail }));
+    } finally { setLayoutBusy(false); }
+  };
   const createLayout = async () => {
     setLayoutBusy(true);
     try {
       const monitors = await getLayoutMonitors();
       if (!monitors.length) throw new Error("未检测到显示器");
-      const base = (draft.name.trim() || (en ? "New layout" : "新布局")).slice(0, 35);
+      const base = (draft.name.trim() || (en ? "New layout" : tw("新布局"))).slice(0, 35);
       let name = base;
       let suffix = 2;
       while (layouts.some(layout => layout.name.trim().toLowerCase() === name.toLowerCase())) name = base + " " + suffix++;
@@ -90,7 +119,7 @@ export function LaunchGroupEditor({ launchGroups: controller, modCapsulePool, on
       await useGlobalConfig.getState().load();
       edit(env => { env.layout_id = layout.id; });
       setLayoutDraft(null);
-      showToast("success", en ? "Window layout saved" : "窗口布局已保存");
+      showToast("success", en ? "Window layout saved" : tw("窗口布局已保存"));
     } catch (error) { showToast("error", String(error)); }
     finally { setLayoutBusy(false); }
   };
@@ -126,7 +155,7 @@ export function LaunchGroupEditor({ launchGroups: controller, modCapsulePool, on
     </>}>
     <div className="scheme-form">
       <label>方案名称<input autoFocus maxLength={32} value={draft.name} disabled={controller.busy} onChange={event => controller.renameDraft(event.target.value)} /></label>
-      <p className="scheme-note" data-i18n-skip>{en ? "Save to use these values on future scheme launches. Running games and account defaults stay unchanged." : "保存后在下次按此方案启动时使用，当前游戏与账号默认配置保持不变。"}</p>
+      <p className="scheme-note" data-i18n-skip>{t("方案 FPS 上限用于新启动的游戏。已经打开的游戏需先关闭，再从本方案启动。直接启动账号使用账号的 FPS 设置。", "The scheme FPS cap applies to newly started games. Close any running game and launch it from this scheme. Starting an account directly uses its account FPS setting.")}</p>
       <nav className="section-nav" aria-label="方案设置">{[["accounts", "账号与启动"], ["room", "跟房"], ["recognition", "识别"], ["layout", "窗口布局"]].map(([id, label]) => <button type="button" key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>)}</nav>
       <fieldset key={tab} disabled={controller.busy || layoutBusy} className="scheme-body">
         {tab === "accounts" && <>
@@ -139,6 +168,14 @@ export function LaunchGroupEditor({ launchGroups: controller, modCapsulePool, on
             const layoutSlot = savedLayout?.windows[layoutIndex];
             const edition = modCapsulePool?.accounts.find(account => account.account_id === member.account_id)?.edition;
             const mods = modCapsulePool?.capsules.filter(capsule => capsule.edition === edition && capsule.ready) ?? [];
+            const gameSettings = { ...snapshot?.game_settings, "Screen Resolution (Windowed)": member.resolution, [FRAMERATE_CAP_KEY]: member.fps };
+            const updateGameSetting = (key: string, value: unknown) => {
+              if (key === "Screen Resolution (Windowed)") update({ resolution: String(value) });
+              else if (key === FRAMERATE_CAP_KEY || key === LEGACY_FRAMERATE_TARGET_KEY) update({ fps: Number(value) });
+              else controller.updateMember(member.account_id, current => current.snapshot ? {
+                snapshot: { ...current.snapshot, game_settings: { ...current.snapshot.game_settings, [key]: value } },
+              } : {}, draft.key);
+            };
             return <section className="scheme-account" key={member.account_id}>
               <div className="scheme-row"><strong>{index + 1}. {name(member.account_id)}</strong><span className="scheme-spacer" />
                 <button className="icon-btn" aria-label={`上移 ${name(member.account_id)}`} disabled={index === 0} onClick={() => controller.moveMember(member.account_id, -1)}><ArrowUp size={14}/></button>
@@ -147,11 +184,13 @@ export function LaunchGroupEditor({ launchGroups: controller, modCapsulePool, on
               </div>
               <div className="scheme-fields">
                 <label>Mod<select value={member.mod_args ?? ""} onChange={event => update({ mod_args: event.target.value })}><option value="">不使用 Mod</option>{member.mod_args && !mods.some(mod => mod.launch_arguments === member.mod_args) && <option value={member.mod_args}>{member.mod_args}</option>}{mods.map(mod => <option key={mod.id} value={mod.launch_arguments}>{mod.name}</option>)}</select></label>
-                <label>分辨率{layoutSlot ? <span className="scheme-note" data-i18n-skip>{en ? `Scheme layout · Slot ${layoutIndex + 1}` : `方案布局 · 位置 ${layoutIndex + 1}`}<br/>{layoutSlot.width} × {layoutSlot.height}</span> : <input aria-label={`${name(member.account_id)} 分辨率`} value={member.resolution ?? ""} placeholder="1920x1080" disabled={!snapshot} onChange={event => update({ resolution: event.target.value, fps: member.fps ?? 30, graphics_configured: true })}/>}</label>
-                <label>FPS（0 为不限）<input type="number" min={0} max={500} disabled={!snapshot} value={member.fps ?? ""} placeholder={en ? "Game default" : "游戏默认"} onChange={event => update({ fps: Number(event.target.value), resolution: member.resolution ?? "1280x720", graphics_configured: true })}/></label>
+                <label>分辨率{layoutSlot ? <span className="scheme-note" data-i18n-skip>{en ? `Scheme layout · Slot ${layoutIndex + 1}` : tw("方案布局 · 位置 {0}", { "0": layoutIndex + 1 })}<br/>{layoutSlot.width} × {layoutSlot.height}</span> : <input aria-label={`${name(member.account_id)} 分辨率`} value={member.resolution ?? ""} placeholder="1920x1080" disabled={!snapshot} onChange={event => update({ resolution: event.target.value, fps: member.fps ?? 30, graphics_configured: true })}/>}</label>
+                <label>{t("方案 FPS 上限（0 为不限）", "Scheme FPS cap (0 = unlimited)")}<input type="number" min={0} max={500} step={1} disabled={!snapshot}
+                  aria-label={t("{name} 方案 FPS 上限", "{name} scheme FPS cap", { name: name(member.account_id) })} data-i18n-skip-attrs
+                  value={member.fps ?? ""} placeholder={t("游戏默认", "Game default")} onChange={event => update({ fps: event.target.value === "" ? null : event.target.valueAsNumber, resolution: member.resolution ?? "1280x720", graphics_configured: true })}/></label>
               </div>
               {!snapshot ? <p className="scheme-note">正在读取账号默认设置…</p> : <details><summary>位置、语言与启动参数</summary><div className="scheme-fields">
-                <label>位置<select disabled={!!layoutSlot} value={snapshot.position ? member.position_preset_id ?? "snapshot" : ""} onChange={event => { const position = account?.position_presets?.find(position => position.id === event.target.value); update({ position_preset_id: position?.id ?? null, snapshot: { ...snapshot, position: position ? [position.x, position.y] : null } }); }}><option value="">不指定位置</option>{snapshot.position && <option value={member.position_preset_id ?? "snapshot"}>已保存位置（{snapshot.position.join(", ")}）</option>}{account?.position_presets?.filter(position => position.id !== member.position_preset_id).map(position => <option key={position.id} value={position.id}>{position.name}</option>)}</select></label>
+                <label>位置<select disabled={!!layoutSlot} value={snapshot.position ? member.position_preset_id ?? "snapshot" : ""} onChange={event => { const position = account?.position_presets?.find(position => position.id === event.target.value); update({ position_preset_id: position?.id ?? null, snapshot: { ...snapshot, position: position ? [position.x, position.y] : null } }); }}><option value="">不指定位置</option>{snapshot.position && <option value={member.position_preset_id ?? "snapshot"}>已保存位置（{snapshot.position.join(", ")}）</option>}{account?.position_presets?.filter(position => position.id !== member.position_preset_id).map(position => <option data-i18n-skip key={position.id} value={position.id}>{position.name}</option>)}</select></label>
                 {!layoutSlot && snapshot.position && <>{["X", "Y"].map((axis, coordinate) => <label key={axis}>{axis}<input type="number" value={snapshot.position![coordinate]} onChange={event => { const position: [number, number] = [...snapshot.position!]; position[coordinate] = Number(event.target.value); update({ snapshot: { ...snapshot, position } }); }}/></label>)}</>}
                 <label>区服<select disabled={account?.auth_mode !== "token" && account?.auth_mode !== "steam"} value={snapshot.region ?? ""} onChange={event => update({ snapshot: { ...snapshot, region: event.target.value } })}>{(snapshot.region === "CN" ? ["CN"] : ["KR", "NA", "EU"]).map(region => <option key={region} value={region}>{({ CN: "国服", KR: "亚洲", NA: "美洲", EU: "欧洲" } as Record<string, string>)[region]}</option>)}</select></label>
                 <label>文字语言<input value={snapshot.language ?? ""} placeholder="跟随游戏默认" onChange={event => update({ snapshot: { ...snapshot, language: event.target.value || null } })}/></label>
@@ -159,16 +198,20 @@ export function LaunchGroupEditor({ launchGroups: controller, modCapsulePool, on
                 <label className="scheme-wide">启动参数<input value={member.mod_args ?? ""} onChange={event => update({ mod_args: event.target.value })}/></label>
               </div></details>}
               {snapshot && <><label className="scheme-toggle"><input type="checkbox" checked={Object.keys(snapshot.game_settings).length > 0} onChange={event => {
-                if (!event.target.checked) { update({ snapshot: { ...snapshot, game_settings: {} } }); return; }
-                setLayoutBusy(true);
-                void invokeCommand<Record<string, unknown>>("get_account_settings", { accountId: member.account_id, defaultsOnly: true })
-                  .then(settings => { if (!Object.keys(settings).length) throw new Error("账号游戏设置为空"); update({ snapshot: { ...snapshot, game_settings: settings } }); })
-                  .catch(error => showToast("error", `读取账号设置失败：${error}`)).finally(() => setLayoutBusy(false));
-              }}/>覆盖账号游戏设置</label>{Object.keys(snapshot.game_settings).length > 0 && <details><summary>独立游戏设置</summary>{[...(!layoutSlot ? [DisplaySection] : []), GraphicsSection, AudioSection, GameplaySection, AutomapSection].map((Section, sectionIndex) => <Section key={sectionIndex} settings={{ ...snapshot.game_settings, "Screen Resolution (Windowed)": member.resolution, "Framerate Cap": member.fps }} update={(key, value) => {
-                if (key === "Screen Resolution (Windowed)") update({ resolution: String(value) });
-                else if (key === "Framerate Cap" || key === "Framerate Target") update({ fps: Number(value) });
-                else update({ snapshot: { ...snapshot, game_settings: { ...snapshot.game_settings, [key]: value } } });
-              }}/>)}</details>}</>}
+                if (event.target.checked) void loadMemberSettings(member, "account");
+                else update({ snapshot: { ...snapshot, game_settings: {} } });
+              }}/>{t("覆盖账号游戏设置", "Override account game settings")}</label>
+                <p className="scheme-note" data-i18n-skip>{t("此选项控制其他游戏设置是否随方案保存。上方方案 FPS 上限独立生效。", "This option saves the other game settings with the scheme. The scheme FPS cap above applies independently.")}</p>
+                {Object.keys(snapshot.game_settings).length > 0 && <details>
+                  <summary>{t("独立游戏设置", "Independent game settings")}</summary>
+                  <div className="scheme-row scheme-settings-snapshot">
+                    <Button type="button" size="sm" onClick={() => void loadMemberSettings(member, "system")}>{t("快照系统配置", "Capture system settings")}</Button>
+                    <p className="scheme-note">{t("将此游戏版本的系统游戏设置复制到方案草稿。上方方案分辨率及 FPS 保持所填数值。", "Copy system game settings for this edition into the scheme draft. The scheme resolution and FPS above keep their current values.")}</p>
+                  </div>
+                  <DisplaySection settings={gameSettings} update={updateGameSetting} showResolution={!layoutSlot} />
+                  {[GraphicsSection, AudioSection, GameplaySection, AutomapSection].map((Section, sectionIndex) =>
+                    <Section key={sectionIndex} settings={gameSettings} update={updateGameSetting} />)}
+                </details>}</>}
             </section>;
           })}
           <div className="scheme-fields"><label>保留战网<select value={settings.keep_battle_net_account_id ?? ""} onChange={event => setting("keep_battle_net_account_id", event.target.value || null)}><option value="">不保留</option>{selected.filter(account => account.auth_mode === "bnet").map(account => <option key={account.id} value={account.id}>{name(account.id)}</option>)}</select></label></div>
@@ -186,36 +229,36 @@ export function LaunchGroupEditor({ launchGroups: controller, modCapsulePool, on
         </>}
         {tab === "layout" && <>
           {newLayout ? <>
-            <label>{en ? "Layout name" : "布局名称"}<input maxLength={40} value={newLayout.name} onChange={event => updateNewLayout({ ...newLayout, name: event.target.value })} /></label>
+            <label>{en ? "Layout name" : tw("布局名称")}<input maxLength={40} value={newLayout.name} onChange={event => updateNewLayout({ ...newLayout, name: event.target.value })} /></label>
             <SchemeLayoutPreview layout={newLayout} names={newLayout.windows.map(layoutLabel)} />
             {newLayout.windows.map((slot, index) => <section className="scheme-account" key={index}>
-              <header className="scheme-slot-heading"><span>{en ? "Position" : "位置"} {index + 1}</span><strong>{layoutLabel(slot)}</strong></header>
+              <header className="scheme-slot-heading"><span>{en ? "Position" : tw("位置")} {index + 1}</span><strong>{layoutLabel(slot)}</strong></header>
               <div className="scheme-fields">
-                <label>{en ? "Account" : "绑定账号"}<select value={slot.account_id ?? ""} onChange={event => updateNewSlot(index, { account_id: event.target.value })}>
+                <label>{en ? "Account" : tw("绑定账号")}<select value={slot.account_id ?? ""} onChange={event => updateNewSlot(index, { account_id: event.target.value })}>
                   {draft.members.map(member => <option key={member.account_id} value={member.account_id}>{name(member.account_id)}</option>)}
                 </select></label>
-                <label>{en ? "Display" : "显示器"}<select value={slot.monitor_id} onChange={event => updateNewSlot(index, { monitor_id: event.target.value })}>
+                <label>{en ? "Display" : tw("显示器")}<select value={slot.monitor_id} onChange={event => updateNewSlot(index, { monitor_id: event.target.value })}>
                   {newLayout.monitors.map(monitor => <option key={monitor.id} value={monitor.id}>{monitor.name}</option>)}
                 </select></label>
-                <label>{en ? "Window mode" : "窗口模式"}<select value={slot.fullscreen ? "fullscreen" : "windowed"} onChange={event => updateNewSlot(index, { fullscreen: event.target.value === "fullscreen" || undefined })}>
-                  <option value="windowed">{en ? "Windowed" : "窗口化"}</option><option value="fullscreen">{en ? "Borderless fullscreen" : "无边框全屏"}</option>
+                <label>{en ? "Window mode" : tw("窗口模式")}<select value={slot.fullscreen ? "fullscreen" : "windowed"} onChange={event => updateNewSlot(index, { fullscreen: event.target.value === "fullscreen" || undefined })}>
+                  <option value="windowed">{en ? "Windowed" : tw("窗口化")}</option><option value="fullscreen">{en ? "Borderless fullscreen" : tw("无边框全屏")}</option>
                 </select></label>
-                {!slot.fullscreen && ([["x", "X"], ["y", "Y"], ["width", en ? "Width" : "分辨率宽"], ["height", en ? "Height" : "分辨率高"]] as const)
+                {!slot.fullscreen && ([["x", "X"], ["y", "Y"], ["width", en ? "Width" : tw("分辨率宽")], ["height", en ? "Height" : tw("分辨率高")]] as const)
                   .map(([key, label]) => <label key={key}>{label}<input type="number" value={slot[key]} onChange={event => updateNewSlot(index, { [key]: Number(event.target.value) })} /></label>)}
               </div>
             </section>)}
             <div className="scheme-row">
-              <Button type="button" size="sm" onClick={() => setLayoutDraft(null)}>{en ? "Cancel layout" : "取消新建布局"}</Button>
-              <Button type="button" variant="primary" size="sm" onClick={() => void saveNewLayout()}>{en ? "Save layout" : "保存布局"}</Button>
+              <Button type="button" size="sm" onClick={() => setLayoutDraft(null)}>{en ? "Cancel layout" : tw("取消新建布局")}</Button>
+              <Button type="button" variant="primary" size="sm" onClick={() => void saveNewLayout()}>{en ? "Save layout" : tw("保存布局")}</Button>
             </div>
           </> : <>
             <div className="scheme-fields">
-              <label>{en ? "Saved layout" : "已保存布局"}<select value={env.layout_id ?? ""} onChange={event => edit(env => { env.layout_id = event.target.value || null; })}>
-                <option value="">{en ? "Use account positions" : "使用账号独立位置"}</option>
-                {layouts.map(layout => <option key={layout.id} value={layout.id}>{layout.name}</option>)}
+              <label>{en ? "Saved layout" : tw("已保存布局")}<select value={env.layout_id ?? ""} onChange={event => edit(env => { env.layout_id = event.target.value || null; })}>
+                <option value="">{en ? "Use account positions" : tw("使用账号独立位置")}</option>
+                {layouts.map(layout => <option key={layout.id} value={layout.id} data-i18n-skip>{layoutDisplayName(layout, config.app_language)}</option>)}
               </select></label>
-              <button type="button" className="control-btn" disabled={!draft.members.length || layouts.length >= 64} onClick={() => void createLayout()}>{en ? "New layout" : "新建布局"}</button>
-              {savedLayout && onOpenSettings && <button type="button" className="control-btn" onClick={() => onOpenSettings("window-layouts")}>{en ? "Manage saved layouts" : "管理已保存布局"}</button>}
+              <button type="button" className="control-btn" disabled={!draft.members.length || layouts.length >= 64} onClick={() => void createLayout()}>{en ? "New layout" : tw("新建布局")}</button>
+              {savedLayout && onOpenSettings && <button type="button" className="control-btn" onClick={() => onOpenSettings("window-layouts")}>{en ? "Manage saved layouts" : tw("管理已保存布局")}</button>}
             </div>
             {savedLayout && <SchemeLayoutPreview layout={savedLayout} names={savedLayout.windows.map(layoutLabel)} />}
           </>}

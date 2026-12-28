@@ -1,3 +1,5 @@
+import { withTaiwanLocale } from "../../localization/locale";
+
 const zh = {
   title: "添加账号", updateTitle: "更新账号 Token", migrateTitle: "迁移为 Token 直启", reinitTitle: "重新初始化战网账号",
   steps: ["账号信息", "认证方式", "连接账号"], progress: "账号创建进度",
@@ -54,4 +56,4 @@ const en: AccountInitCopy = {
   cnOnly: "Global accounts require Token launch", bnetPathError: "Configure the CN Battle.net.exe before using client authentication.", cleanupPending: "Cancellation requested. The unfinished account will be removed after background cleanup.",
 };
 
-export const accountInitCopy = { "zh-CN": zh, "en-US": en };
+export const accountInitCopy = withTaiwanLocale({ "zh-CN": zh, "en-US": en });

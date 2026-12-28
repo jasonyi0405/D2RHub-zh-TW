@@ -46,3 +46,29 @@ it("renders English account actions, Mod details, and position capture without D
   expect(screen.getByRole("textbox", { name: "Nickname" })).toBeTruthy();
   expect(screen.getByRole("tab", { name: "Launch" })).toBeTruthy();
 });
+
+it("localizes all six tabs inside the protected account header while preserving account data", () => {
+  useGlobalConfig.setState({ config: { app_language: "zh-TW" } as GlobalConfig });
+  const name = "简体账号 {name}";
+  const account = { id: "one", display_name: name, initialized: true, mod_args: "-mod 简体目录 -txt" } as AccountMeta;
+  const callbacks = props({ accounts: [account], selectedAccount: account, accountNicknameDraft: name });
+  const view = render(<AccountsPanel {...callbacks} />);
+  expect(screen.getAllByRole("tab").map(tab => tab.textContent)).toEqual(["啟動", "顯示", "圖形", "音訊", "玩法", "地圖"]);
+  expect(screen.getByRole("textbox", { name: "暱稱" })).toHaveProperty("value", name);
+  expect(screen.getByText("-mod 简体目录 -txt")).toBeTruthy();
+  const error = "D:\\用户资料\\Settings.json 不存在";
+  view.rerender(<AccountsPanel {...callbacks} gameSettingsLoadError={error} />);
+  expect(screen.getByText("尚未找到畫質配置")).toBeTruthy();
+  expect(screen.getByText(/請先使用對應客戶端進入遊戲一次/).textContent).toContain(error);
+  expect(callbacks.saveAccount).not.toHaveBeenCalled();
+});
+
+it("shows the Taiwan save-directory guidance and keeps the original diagnostic available", () => {
+  useGlobalConfig.setState({ config: { app_language: "zh-TW" } as GlobalConfig });
+  const error = "配置读取失败: 账号属于国服，画质配置需要先设置该版本的存档目录";
+  render(<AccountsPanel {...props({ gameSettingsLoadError: error })} />);
+  expect(screen.getByText(/畫質配置需要先設定該版本的存檔目錄/)).toBeTruthy();
+  const source = screen.getByText("原始診斷").closest("details");
+  expect(source?.hasAttribute("open")).toBe(false);
+  expect(source?.textContent).toContain(error);
+});

@@ -1304,16 +1304,6 @@ pub fn rename_account(
         &transaction,
     )
     .rename(&account_id, &new_name)?;
-
-    // 昵称只影响浏览器 Profile 的可见名称，Profile 目录始终由稳定 account_id 决定。
-    // 同步失败不影响改名结果，只记录警告；未用浏览器的账号不会被创建出 Profile。
-    if let Err(error) = crate::commands::browser::sync_browser_profile_name(&cfg, &renamed.id) {
-        log::warn!(
-            "账号 {} 昵称已更新，但浏览器 Profile 名称同步失败: {}",
-            renamed.id,
-            error
-        );
-    }
     Ok(renamed)
 }
 
@@ -2969,14 +2959,8 @@ fn run_bnet_initialization_transaction(
         emit("clean", "ok", "共享进程环境已清理");
 
         if !cfg.browser_path.is_empty() && !cfg.browser_type.is_empty() {
-            emit("browser", "running", "正在启动该账号的独立浏览器配置");
-            match super::browser::open_profile_window(
-                &cfg,
-                &cfg.browser_path,
-                account_id,
-                None,
-                true,
-            ) {
+            emit("browser", "running", "正在打开无痕浏览器窗口");
+            match super::browser::open_private_window(&cfg, &cfg.browser_path, None, true) {
                 Ok(receipt) => {
                     login_receipt = receipt;
                     emit("browser", "ok", "浏览器已启动");

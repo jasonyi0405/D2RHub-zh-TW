@@ -78,17 +78,6 @@ impl<'a> KeyDelivery<'a> {
     }
 }
 
-struct EnteredPassword {
-    process_created_at: u64,
-    hwnd: isize,
-    create: bool,
-    password: String,
-}
-
-// Shared by create/join and retained across capability restarts. Never persisted
-// or published in workflow status. Creation time guards against PID reuse.
-static ENTERED_PASSWORDS: OnceLock<Mutex<HashMap<u32, EnteredPassword>>> = OnceLock::new();
-
 struct PreparedForm {
     created: u64,
     hwnd: isize,
@@ -109,18 +98,12 @@ impl Drop for PreparationAttempt {
         if self.committed {
             return;
         }
-        // A failed operation provides no evidence that any form or password
-        // is still present. In particular, the user may close it before retry.
+        // A failed operation provides no evidence that any form is still
+        // present. In particular, the user may close it before retry.
         if let Some(forms) = PREPARED_FORMS.get() {
             let mut forms = forms.lock();
             for pid in &self.pids {
                 forms.remove(pid);
-            }
-        }
-        if let Some(passwords) = ENTERED_PASSWORDS.get() {
-            let mut passwords = passwords.lock();
-            for pid in &self.pids {
-                passwords.remove(pid);
             }
         }
     }
@@ -235,25 +218,6 @@ pub(crate) fn prepare_background_room(
         }
     }
     let forms = PREPARED_FORMS.get_or_init(|| Mutex::new(HashMap::new()));
-    let passwords = ENTERED_PASSWORDS.get_or_init(|| Mutex::new(HashMap::new()));
-    let password_needed = {
-        let cached = passwords.lock();
-        targets.iter().any(|target| {
-            !cached.get(&target.pid).is_some_and(|entry| {
-                entry.hwnd == target.hwnd
-                    && entry.process_created_at == target.created
-                    && entry.create == target.primary
-                    && entry.password == config.password
-            })
-        })
-    };
-    // A partial paste must not become a password-cache hit on the next attempt.
-    if password_needed {
-        let mut cached = passwords.lock();
-        for target in &targets {
-            cached.remove(&target.pid);
-        }
-    }
     let results = std::thread::scope(|scope| {
         let handles = targets
             .iter()
@@ -307,39 +271,40 @@ pub(crate) fn prepare_background_room(
         cancel,
         "room_name.paste",
     )?;
-    if password_needed {
-        // Every participant uses the same password; refresh the group when any
-        // participant lacks a valid cache, otherwise leave all passwords alone.
-        if input.uses_foreground_keys() {
-            input.key_down(VK_TAB)?;
-            // Release before visiting followers, avoiding physical key repeat.
-            wait(
-                cancel,
-                Duration::from_millis(flow.key_hold_ms.clamp(10, 250)),
-            )?;
-            input.release_all()?;
-        }
-        for target in &background {
-            deliver_key(
-                target,
-                VK_TAB,
-                false,
-                flow.key_hold_ms,
-                0,
-                cancel,
-                "password.tab",
-            )?;
-        }
-        wait(cancel, Duration::from_millis(flow.step_delay_ms))?;
-        paste_group(
-            &mut input,
-            &background,
-            &config.password,
-            flow,
+    // Always retype the password. Delivered keys never prove that a game kept the
+    // text, and changing character or typing by hand leaves another one behind.
+    if input.uses_foreground_keys() {
+        input.key_down(VK_TAB)?;
+        // Release before visiting followers, avoiding physical key repeat.
+        wait(
             cancel,
-            "password.paste",
+            Duration::from_millis(flow.key_hold_ms.clamp(10, 250)),
+        )?;
+        input.release_all()?;
+    }
+    for target in &background {
+        deliver_key(
+            target,
+            VK_TAB,
+            false,
+            flow.key_hold_ms,
+            0,
+            cancel,
+            "password.tab",
         )?;
     }
+    wait(
+        cancel,
+        Duration::from_millis(password_focus_ms(flow.step_delay_ms)),
+    )?;
+    paste_group(
+        &mut input,
+        &background,
+        &config.password,
+        flow,
+        cancel,
+        "password.paste",
+    )?;
     // Let the game observe Ctrl-up before the externally visible submit.
     // This gap is outside the Ctrl+A/V step and prevents Ctrl+Enter coupling.
     wait(cancel, Duration::from_millis(flow.step_delay_ms))?;
@@ -365,17 +330,6 @@ pub(crate) fn prepare_background_room(
         )?;
     }
     for target in &targets {
-        if password_needed {
-            passwords.lock().insert(
-                target.pid,
-                EnteredPassword {
-                    process_created_at: target.created,
-                    hwnd: target.hwnd,
-                    password: config.password.clone(),
-                    create: target.primary,
-                },
-            );
-        }
         if !target.primary {
             forms.lock().insert(
                 target.pid,
@@ -772,6 +726,12 @@ fn room_form_settle_ms(create: bool, configured_ms: u64) -> u64 {
     }
 }
 
+/// Tab moves the focus on a game frame, and background windows draw few of them.
+/// Pasting too early would replace the room name with the password.
+fn password_focus_ms(step_delay_ms: u64) -> u64 {
+    step_delay_ms.max(150)
+}
+
 fn deliver_key(
     target: &KeyDelivery<'_>,
     key: u16,
@@ -1041,17 +1001,18 @@ pub(crate) fn hostile_escape_burst(pid: u32, active: impl Fn() -> bool) -> Resul
         strategy: BackgroundTextStrategy::from_value("post_message"),
         timeout_ms: 100,
     };
-    for index in 0..4 {
+    // One double-Esc only: never send another pair after leaving the game.
+    for index in 0..2 {
         if !active()
             || process_creation_time(pid) != Some(created)
             || crate::infrastructure::system::find_game_hwnd(pid) != Some(hwnd)
         {
-            return Err("敌对重开已取消或目标窗口已变化".into());
+            return Err("敌对退房已取消或目标窗口已变化".into());
         }
         let down = delivery.send(VK_ESCAPE, true, "hostile-escape-down");
         let up = delivery.release(VK_ESCAPE, "hostile-escape-up");
         combine_cleanup(down, up)?;
-        if index < 3 {
+        if index < 1 {
             std::thread::sleep(Duration::from_millis(150));
         }
     }
@@ -1287,5 +1248,157 @@ mod timing_tests {
         assert_eq!(room_form_settle_ms(true, 2000), 2000);
         assert_eq!(room_form_settle_ms(false, 0), 0);
         assert_eq!(room_form_settle_ms(false, 600), 600);
+        assert_eq!(password_focus_ms(50), 150);
+        assert_eq!(password_focus_ms(400), 400);
+    }
+}
+
+/// Types into a stand-in join form instead of a game. It briefly holds the
+/// physical Ctrl key and replaces the clipboard, so it never runs by default:
+///
+/// `cargo test --lib live_join_form -- --ignored --nocapture`
+#[cfg(test)]
+mod live_form_tests {
+    use super::*;
+    use windows::core::w;
+    use windows::Win32::Foundation::{HGLOBAL, HWND, LPARAM, LRESULT, WPARAM};
+    use windows::Win32::System::DataExchange::{CloseClipboard, GetClipboardData, OpenClipboard};
+    use windows::Win32::System::Memory::{GlobalLock, GlobalUnlock};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW,
+        PostMessageW as PostWindowMessage, PostQuitMessage, RegisterClassW, MSG, WM_CLOSE,
+        WM_DESTROY, WNDCLASSW, WS_EX_NOACTIVATE, WS_POPUP, WS_VISIBLE,
+    };
+
+    #[derive(Default)]
+    struct Form {
+        fields: [String; 2],
+        focus: usize,
+        ctrl: bool,
+        selected: bool,
+    }
+
+    static FORM: Mutex<Option<Form>> = Mutex::new(None);
+
+    fn clipboard_text() -> String {
+        const CF_UNICODETEXT: u32 = 13;
+        unsafe {
+            OpenClipboard(None).unwrap();
+            let text = GetClipboardData(CF_UNICODETEXT)
+                .map(|handle| {
+                    let memory = HGLOBAL(handle.0);
+                    let text = windows::core::PCWSTR(GlobalLock(memory).cast())
+                        .to_string()
+                        .unwrap();
+                    let _ = GlobalUnlock(memory);
+                    text
+                })
+                .unwrap_or_default();
+            CloseClipboard().unwrap();
+            text
+        }
+    }
+
+    unsafe extern "system" fn form_proc(
+        hwnd: HWND,
+        message: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+    ) -> LRESULT {
+        match message {
+            WM_KEYDOWN | WM_KEYUP => {
+                let down = message == WM_KEYDOWN;
+                let mut form = FORM.lock();
+                let form = form.get_or_insert_with(Form::default);
+                match wparam.0 as u16 {
+                    0x11 => form.ctrl = down,
+                    // Opening the form shows empty boxes, as after a character change.
+                    VK_RETURN if down => *form = Form::default(),
+                    VK_TAB if down => form.focus = (form.focus + 1) % 2,
+                    0x41 if down && form.ctrl => form.selected = true,
+                    VK_BACK if down && std::mem::take(&mut form.selected) => {
+                        form.fields[form.focus].clear();
+                    }
+                    0x56 if down && form.ctrl => {
+                        if std::mem::take(&mut form.selected) {
+                            form.fields[form.focus].clear();
+                        }
+                        form.fields[form.focus].push_str(&clipboard_text());
+                    }
+                    _ => {}
+                }
+                return LRESULT(0);
+            }
+            WM_CLOSE => DestroyWindow(hwnd).unwrap(),
+            WM_DESTROY => PostQuitMessage(0),
+            _ => {}
+        }
+        DefWindowProcW(hwnd, message, wparam, lparam)
+    }
+
+    #[test]
+    #[ignore = "holds the physical Ctrl key and replaces the clipboard"]
+    fn live_join_form_gets_the_password_for_every_room() {
+        struct Active;
+        impl CancellationCheck for Active {
+            fn check(&self) -> Result<(), String> {
+                Ok(())
+            }
+            fn wait_cancelled(&self, duration: Duration) -> bool {
+                std::thread::sleep(duration);
+                false
+            }
+        }
+        let (ready, opened) = std::sync::mpsc::channel();
+        let window = std::thread::spawn(move || unsafe {
+            let class = w!("D2RHubFakeJoinForm");
+            RegisterClassW(&WNDCLASSW {
+                lpfnWndProc: Some(form_proc),
+                lpszClassName: class,
+                ..Default::default()
+            });
+            let hwnd = CreateWindowExW(
+                WS_EX_NOACTIVATE,
+                class,
+                class,
+                WS_POPUP | WS_VISIBLE,
+                0,
+                0,
+                40,
+                40,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+            ready.send(hwnd.0 as isize).unwrap();
+            let mut message = MSG::default();
+            while GetMessageW(&mut message, None, 0, 0).0 > 0 {
+                DispatchMessageW(&message);
+            }
+        });
+        let hwnd = opened.recv().unwrap();
+        let pid = std::process::id();
+        let mut config = RoomAutomationConfig {
+            join_only: true,
+            follower_account_ids: vec!["follower".into()],
+            ..Default::default()
+        };
+        let mut typed = Vec::new();
+        for (room, password) in [("run-001", "pw"), ("run-002", "pw"), ("run-003", "")] {
+            config.password = password.into();
+            prepare_background_room(&config, pid, &[], room, &Active).unwrap();
+            typed.push(FORM.lock().as_ref().unwrap().fields.clone());
+        }
+        unsafe {
+            PostWindowMessage(HWND(hwnd as *mut _), WM_CLOSE, WPARAM(0), LPARAM(0)).unwrap();
+        }
+        window.join().unwrap();
+        println!("{typed:?}");
+        assert_eq!(
+            typed,
+            [["run-001", "pw"], ["run-002", "pw"], ["run-003", ""]]
+        );
     }
 }

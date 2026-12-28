@@ -565,6 +565,14 @@
   line-height: 1.5;
 }
 
+.room-float-button { margin-top: 22px; }
+
+.room-float-button-reset {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
 .room-automation-section,
 .room-automation-advanced {
   padding: 13px 14px;

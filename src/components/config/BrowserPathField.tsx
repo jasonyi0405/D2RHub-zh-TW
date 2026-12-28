@@ -1,5 +1,6 @@
+import { useChineseUiCopy } from "../../localization/useUiCopy";
 import { useEffect, useId, useRef, useState } from "react";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open } from "../../platform/tauri/dialogs";
 import { invokeCommand } from "../../platform/tauri";
 import { Button } from "../ui/Button";
 import { showToast } from "../ui/Toast";
@@ -9,10 +10,11 @@ function brand(path: string) {
   return file === "msedge.exe" ? "edge" : file === "chrome.exe" ? "chrome" : "";
 }
 
-export function BrowserPathField({ type, path, en, disabled, onChange }: {
-  type: string; path: string; en: boolean; disabled?: boolean;
+export function BrowserPathField({ type, path, en, language, disabled, onChange }: {
+  type: string; path: string; en: boolean; language?: string | null; disabled?: boolean;
   onChange: (type: string, path: string) => void;
 }) {
+  const tw = useChineseUiCopy(language);
   const id = useId();
   const change = useRef(onChange);
   change.current = onChange;
@@ -37,19 +39,19 @@ export function BrowserPathField({ type, path, en, disabled, onChange }: {
       const file = await open({ multiple: false, filters: [{ name: "Edge / Chrome", extensions: ["exe"] }] });
       if (typeof file !== "string") return;
       const browser = brand(file);
-      if (!browser) { showToast("error", en ? "Choose chrome.exe or msedge.exe." : "请选择 chrome.exe 或 msedge.exe。"); return; }
+      if (!browser) { showToast("error", en ? "Choose chrome.exe or msedge.exe." : tw("请选择 chrome.exe 或 msedge.exe。")); return; }
       onChange(browser, file);
     } catch (error) { showToast("error", String(error)); }
   }
   return <div className="space-y-2">
-    <div className="flex items-center justify-between gap-3"><label className="text-xs text-text-muted" htmlFor={id}>{en ? "Isolated browser" : "隔离浏览器"}</label>
+    <div className="flex items-center justify-between gap-3"><label className="text-xs text-text-muted" htmlFor={id}>{en ? "Isolated browser" : tw("隔离浏览器")}</label>
     <select className="h-8 rounded-lg border border-border-default bg-surface-hover px-2 text-xs" id={id} disabled={disabled} value={selected} onChange={event => onChange(event.target.value, "")}>
-      <option value="">{en ? "None" : "未指定"}</option><option value="edge">Microsoft Edge</option><option value="chrome">Google Chrome</option>
+      <option value="">{en ? "None" : tw("未指定")}</option><option value="edge">Microsoft Edge</option><option value="chrome">Google Chrome</option>
     </select></div>
     <div className="path-input-row">
-      <input className="line-input min-w-0 h-9 px-3 text-xs" aria-label={en ? "Browser path" : "浏览器路径"} value={brand(path) === selected ? path : ""} title={path} readOnly />
-      <Button size="sm" disabled={disabled} onClick={() => void browse()}>{en ? "Browse" : "浏览"}</Button>
+      <input className="line-input min-w-0 h-9 px-3 text-xs" aria-label={en ? "Browser path" : tw("浏览器路径")} value={brand(path) === selected ? path : ""} title={path} readOnly />
+      <Button size="sm" disabled={disabled} onClick={() => void browse()}>{en ? "Browse" : tw("浏览")}</Button>
     </div>
-    {missing && <p role="status">{en ? "Browser not found. Browse to choose its executable." : "未找到所选浏览器，请浏览选择程序。"}</p>}
+    {missing && <p role="status">{en ? "Browser not found. Browse to choose its executable." : tw("未找到所选浏览器，请浏览选择程序。")}</p>}
   </div>;
 }

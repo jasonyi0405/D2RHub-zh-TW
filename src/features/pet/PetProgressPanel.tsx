@@ -1,3 +1,4 @@
+import { useUiCopy } from "../../localization/useUiCopy";
 import { useEffect, useState } from "react";
 import { PET_ITEMS, PET_SLOTS } from "./catalog";
 import { PetAvatar } from "./PetAvatar";
@@ -21,7 +22,7 @@ export function PetProgressPanel({ english = false }: { english?: boolean }) {
     try { await settlePetActivity(); } catch { /* The store displays the save error. */ }
     finally { setBusy(false); }
   };
-  const t = (zh: string, en: string) => english ? en : zh;
+  const t = useUiCopy(english ? "en-US" : undefined);
   const w = snapshot?.wardrobe;
   const achievements = PET_ITEMS.filter(item => item.source === "achievement");
   const unlocked = achievements.filter(item => w?.owned.includes(item.id)).length;
@@ -45,12 +46,12 @@ export function PetProgressPanel({ english = false }: { english?: boolean }) {
       <div className="spatial-panel p-3 space-y-3"><h3 className="text-sm font-bold">{t("收藏进度", "Collection progress")}</h3><div className="grid grid-cols-2 sm:grid-cols-3 gap-3">{PET_SLOTS.map(slot => {
         const items = PET_ITEMS.filter(item => item.slot === slot.id);
         const count = items.filter(item => w.owned.includes(item.id)).length;
-        return <div key={slot.id}><div className="flex justify-between text-xs"><span>{english ? slot.en : slot.name}</span><span>{count}/{items.length}</span></div><ProgressBar label={english ? slot.en : slot.name} max={items.length} value={count} /></div>;
+        return <div key={slot.id}><div className="flex justify-between text-xs"><span>{t(slot.name, slot.en)}</span><span>{count}/{items.length}</span></div><ProgressBar label={t(slot.name, slot.en)} max={items.length} value={count} /></div>;
       })}</div></div>
       <div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-bold mr-auto">{t("成就手册", "Achievement journal")}</h3>{[["all", t("全部", "All")], ["locked", t("进行中", "In progress")], ["unlocked", t("已达成", "Completed")]].map(([key, label]) => <button key={key} className={`${button} ${filter === key ? "text-accent border-accent" : ""}`} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</button>)}</div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">{achievements.filter(item => filter === "all" || (filter === "unlocked") === w.owned.includes(item.id)).map(item => {
         const done = w.owned.includes(item.id);
-        return <article key={item.id} className={`spatial-panel p-3 space-y-2 ${done ? "border-accent" : ""}`}><div className="flex items-center gap-2"><PetAvatar equipped={{ [item.slot]: item.id }} width={86} /><div><h4 className="text-xs font-bold">{english ? item.en : item.name}</h4><p className="text-2xs text-accent mt-1">{done ? t("已达成 · 奖励已发放", "Completed · reward delivered") : t("进行中 · 达成自动发放", "In progress · automatic reward")}</p></div></div><p className="text-xs">{achievementLabel(item, w, english)}</p><ProgressBar label={english ? item.en : item.name} max={item.target ?? 0} value={achievementProgress(item, w)} /><p className="text-2xs text-text-muted">{t("奖励：专属饰品", "Reward: exclusive accessory")}{item.bonus_fragments ? ` + ${item.bonus_fragments} ${t("碎片", "fragments")}` : ""}</p></article>;
+        return <article key={item.id} className={`spatial-panel p-3 space-y-2 ${done ? "border-accent" : ""}`}><div className="flex items-center gap-2"><PetAvatar equipped={{ [item.slot]: item.id }} width={86} /><div><h4 className="text-xs font-bold">{t(item.name, item.en)}</h4><p className="text-2xs text-accent mt-1">{done ? t("已达成 · 奖励已发放", "Completed · reward delivered") : t("进行中 · 达成自动发放", "In progress · automatic reward")}</p></div></div><p className="text-xs">{t(achievementLabel(item, w, false), achievementLabel(item, w, true))}</p><ProgressBar label={t(item.name, item.en)} max={item.target ?? 0} value={achievementProgress(item, w)} /><p className="text-2xs text-text-muted">{t("奖励：专属饰品", "Reward: exclusive accessory")}{item.bonus_fragments ? ` + ${item.bonus_fragments} ${t("碎片", "fragments")}` : ""}</p></article>;
       })}</div>
       {filter === "unlocked" && unlocked === 0 && <p className="text-xs text-text-muted">{t("还没有达成成就，第一段旅途已经开始。", "No completed achievements yet. Your journey has begun.")}</p>}
       {filter === "locked" && unlocked === achievements.length && <p className="text-xs text-text-muted">{t("当前成就全部达成！", "All current achievements completed!")}</p>}

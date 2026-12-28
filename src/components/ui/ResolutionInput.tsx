@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { useUiCopy } from "../../localization/useUiCopy";
 
 const RESOLUTION_OPTIONS = ["800x600", "1024x768", "1280x720", "1600x900", "1920x1080", "2560x1440", "3840x2160"];
 
@@ -10,11 +11,12 @@ function normalizeResolution(value: string): string | null {
   return `${Math.max(800, Math.min(7680, width))}x${Math.max(600, Math.min(4320, height))}`;
 }
 
-export function ResolutionInput({ value, onChange, onCommit, label = "分辨率", disabled, onClick }: {
+export function ResolutionInput({ value, onChange, onCommit, label, language, disabled, onClick }: {
   value: string;
   onChange: (value: string) => void;
   onCommit?: () => void;
   label?: string;
+  language?: string | null;
   disabled?: boolean;
   onClick?: React.MouseEventHandler<HTMLInputElement>;
 }) {
@@ -22,6 +24,7 @@ export function ResolutionInput({ value, onChange, onCommit, label = "分辨率"
   const [draft, setDraft] = useState(value);
   const [invalid, setInvalid] = useState(false);
   const focused = useRef(false);
+  const copy = useUiCopy(language);
   useEffect(() => { if (!focused.current) setDraft(value); }, [value]);
   const commit = () => {
     const normalized = normalizeResolution(draft);
@@ -34,9 +37,9 @@ export function ResolutionInput({ value, onChange, onCommit, label = "分辨率"
   return (
     <div className="resolution-input">
       <div className="combo-input">
-        <input aria-label={label} aria-invalid={invalid || undefined} aria-describedby={invalid ? `${id}-error` : undefined}
+        <input aria-label={label ?? copy("分辨率", "Resolution")} aria-invalid={invalid || undefined} aria-describedby={invalid ? `${id}-error` : undefined}
           value={draft} list={`${id}-options`} disabled={disabled} placeholder="1280x720"
-          title="可输入自定义分辨率，最小 800 × 600" onClick={onClick}
+          title={copy("可输入自定义分辨率，最小 800 × 600", "Enter a custom resolution of at least 800 × 600")} onClick={onClick}
           onFocus={() => { focused.current = true; }}
           onChange={event => { setDraft(event.target.value); setInvalid(false); }}
           onBlur={() => { focused.current = false; commit(); }}
@@ -46,7 +49,7 @@ export function ResolutionInput({ value, onChange, onCommit, label = "分辨率"
           }} />
         <datalist id={`${id}-options`}>{RESOLUTION_OPTIONS.map(option => <option key={option} value={option} />)}</datalist>
       </div>
-      {invalid && <span id={`${id}-error`} role="alert" className="resolution-error">请输入宽 × 高，例如 1280x720</span>}
+      {invalid && <span id={`${id}-error`} role="alert" className="resolution-error">{copy("请输入宽 × 高，例如 1280x720", "Enter width × height, for example 1280x720")}</span>}
     </div>
   );
 }

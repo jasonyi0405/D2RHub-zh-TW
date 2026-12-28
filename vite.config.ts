@@ -22,6 +22,7 @@ export default defineConfig(async () => ({
         main: resolve(__dirname, "index.html"),
         overlay: resolve(__dirname, "overlay.html"),
         bongoCat: resolve(__dirname, "bongo-cat.html"),
+        runewordTracker: resolve(__dirname, "runeword-tracker.html"),
       },
     },
   },

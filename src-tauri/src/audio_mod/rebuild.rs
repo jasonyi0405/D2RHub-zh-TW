@@ -37,11 +37,11 @@ pub(super) fn recipe(
         let supported = match group.id.as_str() {
             "audio_telemetry" => AUDIO_TELEMETRY_FEATURE_RECIPE_VERSION,
             "in_game_room_tools" => IN_GAME_ROOM_TOOLS_FEATURE_RECIPE_VERSION,
-            "esc_next_game" => 4,
+            "esc_next_game" => 5,
             "scene_shortcuts" => 7,
             "party_loot" => 4,
             JCY_INVENTORY_FEATURE_ID => JCY_INVENTORY_FEATURE_RECIPE_VERSION,
-            "hostile_auto_restart" => 1,
+            "hostile_auto_restart" => 2,
             "auto_exit_on_death" => AUTO_EXIT_ON_DEATH_FEATURE_RECIPE_VERSION,
             _ => {
                 return Err(format!(

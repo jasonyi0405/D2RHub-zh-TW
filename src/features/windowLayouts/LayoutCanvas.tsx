@@ -1,3 +1,4 @@
+import { useChineseUiCopy } from "../../localization/useUiCopy";
 import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import type { LayoutRect, LayoutSlot, WindowLayout } from "../../store/types";
 import { moveSlot, resizeSlot, slotRect, visibleSlotRect, visibleInsets, type ResizeHandle } from "./model";
@@ -14,6 +15,7 @@ export function LayoutCanvas({ layout, labels, selected, onSelect, onChange, foc
   english?: boolean;
   disabled?: boolean;
 }) {
+  const tw = useChineseUiCopy();
   const svg = useRef<SVGSVGElement>(null);
   const clipId = useId();
   const [viewport, setViewport] = useState({ width: 760, height: 360 });
@@ -97,14 +99,14 @@ export function LayoutCanvas({ layout, labels, selected, onSelect, onChange, foc
   // also reachable in the account list even when completely covered.
   visibleSlots.sort((a, b) => (a.index === selected ? 2 : a.index === 0 ? 1 : 0) - (b.index === selected ? 2 : b.index === 0 ? 1 : 0) || b.index - a.index);
   return <svg ref={svg} className="layout-canvas" viewBox={`${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}`}
-    style={{ "--canvas-scale": scale } as CSSProperties} role="group" aria-label={english ? "Window layout canvas" : "窗口布局画布"}
+    style={{ "--canvas-scale": scale } as CSSProperties} role="group" aria-label={english ? "Window layout canvas" : tw("窗口布局画布")}
     data-dragging={dragging} onPointerMove={move} onPointerUp={event => end(event)} onPointerCancel={event => end(event, true)}
     onLostPointerCapture={event => { if (drag.current) end(event, true); }}>
     {displayed.map(monitor => <g key={monitor.id} className="layout-monitor">
       <rect className="layout-monitor-bounds" x={monitor.bounds.x} y={monitor.bounds.y} width={monitor.bounds.width} height={monitor.bounds.height} rx={8 / scale} vectorEffect="non-scaling-stroke" />
       <rect className="layout-monitor-work" x={monitor.work_area.x} y={monitor.work_area.y} width={monitor.work_area.width} height={monitor.work_area.height} rx={6 / scale} />
-      <text className="layout-monitor-label" x={monitor.bounds.x + 12 / scale} y={monitor.bounds.y - 16 / scale}>
-        {monitor.name}{monitor.primary ? (english ? " · Primary" : " · 主屏") : ""} · {monitor.bounds.width} × {monitor.bounds.height} · {Math.round(monitor.scale_factor * 100)}%
+      <text data-i18n-skip className="layout-monitor-label" x={monitor.bounds.x + 12 / scale} y={monitor.bounds.y - 16 / scale}>
+        {monitor.name}{monitor.primary ? (english ? " · Primary" : tw(" · 主屏")) : ""} · {monitor.bounds.width} × {monitor.bounds.height} · {Math.round(monitor.scale_factor * 100)}%
       </text>
     </g>)}
     {visibleSlots.map(({ slot, index }) => {
@@ -141,7 +143,7 @@ export function LayoutCanvas({ layout, labels, selected, onSelect, onChange, foc
           <path d={`M ${rect.x + rect.width - edge.top * 0.8} ${rect.y + edge.top * 0.35} l ${edge.top * 0.3} ${edge.top * 0.3} m 0 ${-edge.top * 0.3} l ${-edge.top * 0.3} ${edge.top * 0.3}`} />
         </g>}
         <rect className="layout-window-client" x={rect.x + edge.left} y={rect.y + edge.top} width={client.width} height={client.height} />
-        <title>{labels[index]} · {english ? "Position" : "位置"} {index + 1}</title>
+        <title>{labels[index]} · {english ? "Position" : tw("位置")} {index + 1}</title>
         <defs><clipPath id={`${clipId}-${index}`}><rect x={rect.x + padding} y={rect.y} width={Math.max(0, rect.width - 2 * padding)} height={rect.height} /></clipPath></defs>
         <text className="layout-window-name" x={rect.x + padding} y={rect.y + edge.top + 27 / scale} clipPath={`url(#${clipId}-${index})`}>{labels[index]}</text>
         {rect.width * scale >= 110 && rect.height * scale >= 65 && <text className="layout-window-size" x={rect.x + padding} y={rect.y + edge.top + 45 / scale}>{client.width} × {client.height}</text>}

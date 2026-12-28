@@ -3,7 +3,7 @@ import { emitEvent, invokeCommand, listenEvent } from "../platform/tauri";
 
 import { useAccounts } from "../store/accounts";
 import { showToast } from "../components/ui/Toast";
-import { readFramerateCap } from "../utils/gameSettings";
+import { FRAMERATE_CAP_KEY, readFramerateCap } from "../utils/gameSettings";
 
 export interface AccountQuickSettings {
   resolution: string;
@@ -106,7 +106,7 @@ export function useAccountQuickSettings(accountId: string, enabled: boolean) {
         setError(null);
       })
       .catch((loadError) => {
-        if (mountedRef.current) {
+        if (mountedRef.current && epoch === readEpoch.current) {
           loadedRef.current = false;
           setLoaded(false);
           setError(String(loadError));
@@ -137,8 +137,10 @@ export function useAccountQuickSettings(accountId: string, enabled: boolean) {
       try {
         const changes: Record<string, unknown> = {};
         if (patch.resolution !== undefined) changes["Screen Resolution (Windowed)"] = patch.resolution;
-        if (patch.fps !== undefined) changes["Framerate Cap"] = patch.fps;
+        if (patch.fps !== undefined) changes[FRAMERATE_CAP_KEY] = patch.fps;
         await invokeCommand("patch_account_settings", { accountId, patch: changes });
+        // A read started before this save must not put the previous FPS back in the drawer.
+        readEpoch.current++;
 
         const account = useAccounts.getState().accounts.find((candidate) => candidate.id === accountId);
         if (account && !account.has_customized_settings) {

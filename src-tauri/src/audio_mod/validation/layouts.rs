@@ -858,11 +858,34 @@ pub(in crate::audio_mod) fn validate_lobby_return_hint(
     Ok(())
 }
 
+fn validate_esc_exit_to_lobby_controller(directory: &Path) -> Result<(), String> {
+    let controller = read_room_tool_layout(directory, "D2RHubEscExitToLobbyhd.json")?;
+    // Opening Pause can arm Esc again. Close the receiver at the exit deadline,
+    // before ExitGame, as well as immediately when this controller opens.
+    let expected = serde_json::json!([
+        {"type":"TimerWidget","name":"D2RHubCloseEscArm","fields":{"time":0.001,"message":"PanelManager:ClosePanel:D2RHubQuickRecreateEscArm"}},
+        {"type":"TimerWidget","name":"D2RHubEscExitOpenPause","fields":{"time":0.01,"message":"PanelManager:OpenPanel:PauseLayoutGarden"}},
+        {"type":"TimerWidget","name":"D2RHubEscExitDisarmBeforeExit","fields":{"time":0.05,"message":"PanelManager:ClosePanel:D2RHubQuickRecreateEscArm"}},
+        {"type":"TimerWidget","name":"D2RHubEscExitCommit","fields":{"time":0.05,"message":"PausePanelMessage:ExitGame"}},
+        {"type":"TimerWidget","name":"D2RHubEscExitClose","fields":{"time":0.05,"message":"PanelManager:ClosePanel:D2RHubEscExitToLobby"}}
+    ]);
+    if controller["type"].as_str() != Some("MainMenuHDPanel")
+        || controller["name"].as_str() != Some("D2RHubEscExitToLobby")
+        || controller["fields"] != serde_json::json!({"rect":{"x":-9999,"y":-9999,"scale":0.01}})
+        || controller["children"] != expected
+    {
+        return Err("双击 Esc 返回大厅控制器无效；不得载入角色、创建或加入下一局".into());
+    }
+    Ok(())
+}
+
 pub(in crate::audio_mod) fn validate_esc_next_game_layouts(
     mod_directory: &Path,
     mod_name: &str,
     recipe_version: u32,
+    starts_next_game: bool,
 ) -> Result<(), String> {
+    let returns_to_lobby = recipe_version >= 5 && !starts_next_game;
     let directory = mod_directory
         .join(format!("{mod_name}.mpq"))
         .join(ROOM_TOOL_LAYOUT_DIRECTORY);
@@ -880,9 +903,14 @@ pub(in crate::audio_mod) fn validate_esc_next_game_layouts(
             return Err("双击 Esc 模块的 HUD 不应关闭 Esc 接收器，请重新加工".into());
         }
     }
+    let expected_action = if returns_to_lobby {
+        "PanelManager:OpenPanel:D2RHubEscExitToLobby"
+    } else {
+        "PanelManager:OpenPanel:D2RHubQuickRecreate"
+    };
     let arm = read_room_tool_layout(&directory, "D2RHubQuickRecreateEscArmhd.json")?;
     let receiver = find_layout_node(&arm, "D2RHubEscNextGame")
-        .ok_or_else(|| "缺少双击 Esc 下一局入口".to_string())?;
+        .ok_or_else(|| "缺少双击 Esc 返回大厅入口".to_string())?;
     if arm.get("type").and_then(serde_json::Value::as_str) != Some("TooltipsPanel")
         || receiver
             .pointer("/fields/acceptsEscKeyEverywhere")
@@ -891,14 +919,14 @@ pub(in crate::audio_mod) fn validate_esc_next_game_layouts(
         || receiver
             .pointer("/fields/onClickMessage")
             .and_then(serde_json::Value::as_str)
-            != Some("PanelManager:OpenPanel:D2RHubQuickRecreate")
+            != Some(expected_action)
         || !layout_has_timed_child_message(
             &arm,
             "PanelManager:ClosePanel:D2RHubQuickRecreateEscArm",
             0.5,
         )
     {
-        return Err("双击 Esc 下一局接收器无效".to_string());
+        return Err("双击 Esc 返回大厅接收器无效".to_string());
     }
     for name in ["pauselayouthd.json", "pauselayoutgardenhd.json"] {
         let pause = read_room_tool_layout(&directory, name)?;
@@ -916,6 +944,9 @@ pub(in crate::audio_mod) fn validate_esc_next_game_layouts(
         ) {
             return Err(format!("暂停布局缺少双击 Esc 超时关闭：{name}，请重新加工"));
         }
+    }
+    if returns_to_lobby {
+        return validate_esc_exit_to_lobby_controller(&directory);
     }
     let controller = read_room_tool_layout(&directory, "D2RHubQuickRecreatehd.json")?;
     let messages = controller
@@ -1027,7 +1058,14 @@ pub(in crate::audio_mod) fn validate_in_game_room_tool_layouts_for_version(
         }
         let esc_arm = read_room_tool_layout(&layout_directory, "D2RHubQuickRecreateEscArmhd.json")?;
         let receiver = find_layout_node(&esc_arm, "D2RHubEscNextGame")
-            .ok_or_else(|| "缺少双击 Esc 下一局入口，请重新加工".to_string())?;
+            .ok_or_else(|| "缺少双击 Esc 返回大厅入口，请重新加工".to_string())?;
+        if receiver
+            .pointer("/fields/onClickMessage")
+            .and_then(serde_json::Value::as_str)
+            == Some("PanelManager:OpenPanel:D2RHubEscExitToLobby")
+        {
+            validate_esc_exit_to_lobby_controller(&layout_directory)?;
+        }
         if esc_arm.get("type").and_then(serde_json::Value::as_str) != Some("TooltipsPanel")
             || esc_arm
                 .pointer("/fields/priority")
@@ -1041,17 +1079,22 @@ pub(in crate::audio_mod) fn validate_in_game_room_tool_layouts_for_version(
                 .pointer("/fields/acceptsReturnKey")
                 .and_then(serde_json::Value::as_bool)
                 != Some(false)
-            || receiver
-                .pointer("/fields/onClickMessage")
-                .and_then(serde_json::Value::as_str)
-                != Some("PanelManager:OpenPanel:D2RHubQuickRecreate")
+            || !matches!(
+                receiver
+                    .pointer("/fields/onClickMessage")
+                    .and_then(serde_json::Value::as_str),
+                Some(
+                    "PanelManager:OpenPanel:D2RHubQuickRecreate"
+                        | "PanelManager:OpenPanel:D2RHubEscExitToLobby"
+                )
+            )
             || !layout_has_timed_child_message(
                 &esc_arm,
                 "PanelManager:ClosePanel:D2RHubQuickRecreateEscArm",
                 QUICK_RECREATE_DOUBLE_CLICK_WINDOW_SECONDS,
             )
         {
-            return Err("双击 Esc 下一局入口或双击时限无效，请重新加工".to_string());
+            return Err("双击 Esc 返回大厅入口或双击时限无效，请重新加工".to_string());
         }
     }
     for action in [

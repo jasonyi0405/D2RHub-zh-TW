@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   audioModFeatureDefaultsForPurpose,
   audioModFeatureInvokeOptions,
+  pauseOptionChanges,
   hasAudioTelemetry,
   hasSelectedAudioModFeature,
   selectedAudioModFeatureAddsCapability,
@@ -19,6 +20,24 @@ describe("audio feature group truth", () => {
     expect(audioModFeatureInvokeOptions(selection).roomToolsDefaultHell).toBe(false);
     expect(audioModFeatureInvokeOptions({ ...selection, includeRoomTools: false }).roomToolsDefaultHell).toBeUndefined();
     expect(hasSelectedAudioModFeature({ ...selection, includeRoomTools: false })).toBe(false);
+  });
+  it("only sends pause-menu choices to modules that use them", () => {
+    const base = { includeAudioTelemetry: true, includeRoomTools: false, includeAutoExitOnDeath: false, keepSourcePause: true, escStartsNextGame: true };
+    expect(audioModFeatureInvokeOptions(base)).not.toHaveProperty("keepSourcePause");
+    expect(audioModFeatureInvokeOptions(base)).not.toHaveProperty("escStartsNextGame");
+    expect(audioModFeatureInvokeOptions({ ...base, includeRoomTools: true })).toMatchObject({ keepSourcePause: true });
+    expect(audioModFeatureInvokeOptions({ ...base, includeRoomTools: true })).not.toHaveProperty("escStartsNextGame");
+    expect(audioModFeatureInvokeOptions({ ...base, includeEscNextGame: true })).toMatchObject({ keepSourcePause: true, escStartsNextGame: true });
+    expect(audioModFeatureInvokeOptions({ ...base, includeHostileAutoRestart: true })).toMatchObject({ includeEscNextGame: true, escStartsNextGame: false });
+  });
+  it("detects pause-menu changes and when the original source is needed", () => {
+    const modules = { includeRoomTools: true, includeEscNextGame: true };
+    const mod = { feature_groups: ["in_game_room_tools", "esc_next_game"], keep_source_pause: false, esc_starts_next_game: false };
+    expect(pauseOptionChanges(modules, {}, mod)).toEqual({ changed: false, restoresSourcePause: false });
+    expect(pauseOptionChanges(modules, { escStartsNextGame: true }, mod)).toEqual({ changed: true, restoresSourcePause: false });
+    expect(pauseOptionChanges(modules, { keepSourcePause: true }, mod)).toEqual({ changed: true, restoresSourcePause: true });
+    expect(pauseOptionChanges(modules, { keepSourcePause: false }, { ...mod, keep_source_pause: true })).toEqual({ changed: true, restoresSourcePause: false });
+    expect(pauseOptionChanges(modules, { keepSourcePause: true }, { ...mod, feature_groups: ["audio_telemetry"] }).restoresSourcePause).toBe(false);
   });
   it("supports scene restart independently and forwards the opt-in", () => {
     const selection = { includeAudioTelemetry: false, includeRoomTools: false, includeAutoExitOnDeath: false, includeSceneShortcuts: true };

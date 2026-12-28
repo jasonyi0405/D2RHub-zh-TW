@@ -36,7 +36,7 @@ def build():
             f'Mod processor source not found at {repo}. Follow docs/DEVELOPMENT.md to check out '
             'd2r-audio-mod, or set D2RHUB_PROCESSOR_REPO to its source directory.'
         )
-    target = repo / 'target'
+    target = Path(os.environ.get('D2RHUB_PROCESSOR_TARGET_DIR', repo / 'target')).resolve()
     subprocess.run(['cargo', 'build', '--locked', '--release', '--bin', 'd2r-audio-mod',
                     '--target-dir', str(target)], cwd=repo, check=True)
     binary = target / 'release' / 'd2r-audio-mod.exe'

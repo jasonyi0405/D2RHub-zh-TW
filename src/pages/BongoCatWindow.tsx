@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { useUiCopy } from "../localization/useUiCopy";
 import { invokeCommand } from "../platform/tauri";
 import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
 import { useGlobalConfig, initConfigSync } from "../store/globalConfig";
@@ -18,13 +19,21 @@ import {
 
 export function BongoCatWindow() {
   const { config } = useGlobalConfig();
-  const isEnglish = config?.app_language === "en-US";
+  const copy = useUiCopy(config?.app_language);
   const { frame, clickCount, activeDrops, equipped, resetCount } = usePetCompanion(config);
   const placementRestoredRef = useRef(false);
   const markPlacementInteraction = useWindowPlacementSave({
     label: "bongo-cat",
     legacyStorageKey: "d2rhub-cat-position",
   });
+
+  const windowTitle = copy("D2RHub 桌面宠物", "D2RHub Bongo Cat");
+  useEffect(() => {
+    document.title = windowTitle;
+    void getCurrentWindow().setTitle(windowTitle).catch(error => {
+      console.warn("Failed to update the pet window title:", error);
+    });
+  }, [windowTitle]);
 
   // Load config on mount
   useEffect(() => {
@@ -152,7 +161,7 @@ export function BongoCatWindow() {
     <div
       className="select-none relative overflow-visible"
       tabIndex={0}
-      aria-label={isEnglish ? "Desktop companion. Press Shift+F10 for actions." : "桌宠，按 Shift+F10 打开操作菜单"}
+      aria-label={copy("桌宠，按 Shift+F10 打开操作菜单", "Desktop companion. Press Shift+F10 for actions.")}
       onKeyDown={event => {
         if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
           event.preventDefault();
@@ -246,7 +255,7 @@ export function BongoCatWindow() {
         <div
           ref={menuRef}
           role="menu"
-          aria-label={isEnglish ? "Companion actions" : "桌宠操作"}
+          aria-label={copy("桌宠操作", "Companion actions")}
           className="pet-context-menu absolute z-50"
           style={{ top: menuPos.y, left: menuPos.x, width: Math.min(220, window.innerWidth), maxHeight: Math.max(1, window.innerHeight - menuPos.y), overflowY: "auto" }}
           onClick={(e) => e.stopPropagation()}
@@ -261,15 +270,15 @@ export function BongoCatWindow() {
         >
           <button role="menuitem"
             onClick={() => void runMenuAction(() => invokeCommand("pet_open_wardrobe"))}>
-            {isEnglish ? "Open wardrobe" : "打开装扮衣柜"}
+            {copy("打开装扮衣柜", "Open wardrobe")}
           </button>
           {[0, 1, 2].map(index => <button key={index} role="menuitem"
             onClick={() => void runMenuAction(() => changeWardrobe({ kind: "load_preset", index }))}
             >
-            {isEnglish ? "Wear outfit" : "穿上搭配"} {index + 1}
+            {copy("穿上搭配 {index}", "Wear outfit {index}", { index: index + 1 })}
           </button>)}
           <button role="menuitem" onClick={() => void runMenuAction(() => changeWardrobe({ kind: "clear" }))}>
-            {isEnglish ? "Remove accessories" : "卸下所有装扮"}
+            {copy("卸下所有装扮", "Remove accessories")}
           </button>
           <hr />
 
@@ -277,14 +286,14 @@ export function BongoCatWindow() {
             role="menuitem"
             onClick={() => { resetCount(); closeMenu(); }}
           >
-            {isEnglish ? "Reset count" : "重置计数"}
+            {copy("重置计数", "Reset count")}
           </button>
 
           <button
             role="menuitem"
             onClick={() => void runMenuAction(hideWindow)}
           >
-            {isEnglish ? "Hide companion" : "隐藏桌宠"}
+            {copy("隐藏桌宠", "Hide companion")}
           </button>
           {menuError && <p role="alert" className="px-2 py-1 text-xs text-error break-words">{menuError}</p>}
         </div>

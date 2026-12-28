@@ -1,3 +1,4 @@
+import { useChineseUiCopy } from "../../localization/useUiCopy";
 import { useEffect, useRef, useState } from "react";
 import {
   parseShortcutFromKeyEvent,
@@ -26,6 +27,7 @@ export function useShortcutBindingController({
   config,
   updateConfig,
 }: ShortcutBindingControllerParams) {
+  const tw = useChineseUiCopy(config?.app_language);
   const { recordingPos, setRecordingPos } = useShortcutRecorder();
   const [shortcutErrors, setShortcutErrors] = useState<Record<string, string>>({});
   const [checkingShortcut, setCheckingShortcut] = useState<string | null>(null);
@@ -68,14 +70,14 @@ export function useShortcutBindingController({
     e.currentTarget.blur();
     setShortcutErrors(current => ({ ...current, [target]: "" }));
     if (/(?:^|\+)F12$/i.test(combo)) {
-      rejectShortcut(isEnglish ? "F12 is reserved by Windows. Choose another shortcut." : "F12 是 Windows 调试器保留键，请选择其他快捷键");
+      rejectShortcut(isEnglish ? "F12 is reserved by Windows. Choose another shortcut." : tw("F12 是 Windows 调试器保留键，请选择其他快捷键"));
       return;
     }
 
     if ((target.startsWith("app:") || target.startsWith("scheme:"))
       && !/^(Ctrl|Alt|Shift)\+/.test(combo)
       && !/^F(?:[1-9]|1\d|2[0-4])$/.test(combo)) {
-      rejectShortcut(isEnglish ? "Use Ctrl, Alt, Shift, or a function key for this global shortcut." : "全局快捷键必须包含 Ctrl、Alt、Shift，或使用 F1-F24 功能键");
+      rejectShortcut(isEnglish ? "Use Ctrl, Alt, Shift, or a function key for this global shortcut." : tw("全局快捷键必须包含 Ctrl、Alt、Shift，或使用 F1-F24 功能键"));
       return;
     }
 
@@ -90,19 +92,19 @@ export function useShortcutBindingController({
       const assigned = [
         ...(config.launch_scheme_shortcuts ?? []).map((binding, slot) => ({
           target: `scheme:${slot}`, shortcut: binding.shortcut,
-          label: isEnglish ? `launch scheme slot ${slot + 1}` : `启动方案配置 ${slot + 1}`,
+          label: isEnglish ? `launch scheme slot ${slot + 1}` : tw("启动方案配置 {0}", { "0": slot + 1 }),
         })),
         ...Object.entries(bindings).map(([position, shortcut]) => ({
           target: `account:${position}`,
           shortcut,
-          label: isEnglish ? `account position #${position}` : `账号位置 #${position}`,
+          label: isEnglish ? `account position #${position}` : tw("账号位置 #{0}", { "0": position }),
         })),
-        { target: "app:toggle", shortcut: config.show_main_window_shortcut || config.hide_main_window_shortcut || "", label: isEnglish ? "Toggle main window" : "切换主面板" },
+        { target: "app:toggle", shortcut: config.show_main_window_shortcut || config.hide_main_window_shortcut || "", label: isEnglish ? "Toggle main window" : tw("切换主面板") },
       ];
       const conflict = assigned.find((entry) => entry.target !== target
         && normalizeShortcut(entry.shortcut).toLowerCase() === combo.toLowerCase());
       if (conflict) {
-        rejectShortcut(isEnglish ? `${combo} is already assigned to ${conflict.label}. Previous binding kept.` : `快捷键 ${combo} 已用于${conflict.label}，原设置保持不变`);
+        rejectShortcut(isEnglish ? `${combo} is already assigned to ${conflict.label}. Previous binding kept.` : tw("快捷键 {0} 已用于{1}，原设置保持不变", { "0": combo, "1": conflict.label }));
         return;
       }
 
@@ -116,7 +118,7 @@ export function useShortcutBindingController({
           || JSON.stringify(latest?.launch_scheme_shortcuts) !== JSON.stringify(config.launch_scheme_shortcuts)
           || latest?.show_main_window_shortcut !== config.show_main_window_shortcut
           || latest?.hide_main_window_shortcut !== config.hide_main_window_shortcut) {
-          throw new Error(isEnglish ? "Settings changed during the check. Record the shortcut again." : "检查期间设置已变化，请重新录入快捷键");
+          throw new Error(isEnglish ? "Settings changed during the check. Record the shortcut again." : tw("检查期间设置已变化，请重新录入快捷键"));
         }
         updateConfig(c => {
           if (target === "app:toggle") {
@@ -131,7 +133,7 @@ export function useShortcutBindingController({
             c.shortcut_bindings_json = JSON.stringify(bindings);
           }
         });
-        showToast("success", isEnglish ? `Shortcut available: ${combo}. Save settings to apply.` : `快捷键 ${combo} 可用，保存设置后生效`);
+        showToast("success", isEnglish ? `Shortcut available: ${combo}. Save settings to apply.` : tw("快捷键 {0} 可用，保存设置后生效", { "0": combo }));
       } catch (error) {
         if (request === shortcutRequest.current) {
           rejectShortcut(error instanceof Error ? error.message : String(error));

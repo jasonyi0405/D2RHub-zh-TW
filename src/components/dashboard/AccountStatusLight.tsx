@@ -1,4 +1,7 @@
 import type { BatchMode } from "../../hooks/useAccountBatch";
+import { uiCopy } from "../../localization/locale";
+import { formatKnownAccountConfigError } from "../../localization/accountConfigMessages";
+import { translateLegacyCopy } from "../../localization/legacy";
 import { Check, Wrench } from "lucide-react";
 import "../../styles/accountStatusLight.css";
 
@@ -15,18 +18,29 @@ export interface AccountStatusLightProps {
   onRepair?: () => void;
   activity?: string;
   english?: boolean;
+  language?: string | null;
 }
-export function AccountStatusLight({ name, running, issue, selected, mode, disabled, uncertain, paused, onToggle, onRepair, activity, english = false }: AccountStatusLightProps) {
-  const copy = (zh: string, en: string) => english ? en : zh;
+export function AccountStatusLight({ name, running, issue, selected, mode, disabled, uncertain, paused, onToggle, onRepair, activity, english = false, language }: AccountStatusLightProps) {
+  const shown = language ?? (english ? "en-US" : "zh-CN");
+  const copy = (zh: string, en: string, values?: Record<string, string>) => uiCopy(zh, en, shown, values);
   const action = running ? copy("关闭", "close") : copy("启动", "launch");
   const mismatch = !!mode && mode !== (running ? "close" : "launch");
   const unknown = uncertain || issue === undefined;
-  const activityLabel = english && activity ? ({ "关闭中": "Closing", "启动中": "Launching" } as Record<string, string>)[activity] || activity : activity;
-  const label = activityLabel || (selected ? copy(`待${action}`, `To ${action}`) : issue ? copy(`${running ? "运行中 · " : ""}配置异常`, `${running ? "Running · " : ""}Needs setup`) : unknown ? copy("状态待确认", "Checking status") : running ? copy("运行中", "Running") : copy("未运行", "Stopped"));
-  const title = unknown ? copy("状态待确认，请稍后重试", "Status unavailable. Try again shortly.") : selected ? copy(`已选中待${action}，再次点击取消`, `Selected to ${action}. Click to deselect.`)
-    : mismatch ? copy("请先取消当前选择", "Clear the current selection first.") : issue && !running ? copy(`配置异常：${issue}，点击配置`, `Needs setup: ${issue}. Click to configure.`)
-    : copy(`${running ? "运行中" : "未运行"}，点击选择${action}${issue ? `；配置异常：${issue}` : ""}`, `${running ? "Running" : "Stopped"}. Click to select for ${action}.${issue ? ` Needs setup: ${issue}` : ""}`);
-  return <div className="account-status-control" data-paused={paused || undefined}>
+  const activityLabel = activity === "关闭中" ? copy("关闭中", "Closing")
+    : activity === "启动中" ? copy("启动中", "Launching") : activity;
+  const status = running ? copy("运行中", "Running") : copy("未运行", "Stopped");
+  const issueLabel = copy("配置异常", "Needs setup");
+  const displayIssue = issue ? formatKnownAccountConfigError(issue, shown) ?? translateLegacyCopy(issue, shown) : "";
+  const label = activityLabel || (selected ? copy("待{action}", "To {action}", { action })
+    : issue ? (running ? `${status} · ${issueLabel}` : issueLabel)
+      : unknown ? copy("状态待确认", "Checking status") : status);
+  const select = copy("{status}，点击选择{action}", "{status}. Click to select for {action}.", { status, action });
+  const title = unknown ? copy("状态待确认，请稍后重试", "Status unavailable. Try again shortly.")
+    : selected ? copy("已选中待{action}，再次点击取消", "Selected to {action}. Click to deselect.", { action })
+      : mismatch ? copy("请先取消当前选择", "Clear the current selection first.")
+        : issue && !running ? copy("配置异常：{issue}，点击配置", "Needs setup: {issue}. Click to configure.", { issue: displayIssue })
+          : issue ? copy("{select}；配置异常：{issue}", "{select} Needs setup: {issue}", { select, issue: displayIssue }) : select;
+  return <div className="account-status-control" data-paused={paused || undefined} data-i18n-skip>
     <span className="account-status-dot" aria-hidden="true" data-running={running} data-error={!!issue}
       data-selection={selected ? running ? "close" : "launch" : undefined} />
     {label && <span className="account-status-label" title={label}>{label}</span>}

@@ -13,7 +13,9 @@ pub(crate) mod room_automation_config;
 pub(crate) mod room_automation_runtime;
 #[cfg(target_os = "windows")]
 pub(crate) mod room_automation_windows;
+pub(crate) mod room_float_button;
 mod rune_audio;
+pub(crate) mod runeword_tracker;
 mod supervisor;
 
 pub(crate) use overlay_windows::restore_after_main_hidden;
@@ -24,7 +26,7 @@ use crate::application::capability::{
 };
 use crate::domain::config::{
     GlobalConfig, CURRENT_CONFIG_VERSION, OPTIONAL_MODULE_AUTOMATION, OPTIONAL_MODULE_OVERLAYS,
-    OPTIONAL_MODULE_PET, OPTIONAL_MODULE_ROOM_AUTOMATION,
+    OPTIONAL_MODULE_PET, OPTIONAL_MODULE_ROOM_AUTOMATION, OPTIONAL_MODULE_RUNEWORDS,
 };
 use crate::state::SharedState;
 use std::sync::Arc;
@@ -218,6 +220,9 @@ pub(crate) fn install(app: &tauri::AppHandle) {
                     "room_automation_start_followers",
                     "room_automation_retry",
                     "room_automation_cancel",
+                    "room_automation_get_float_button",
+                    "room_automation_save_float_button",
+                    "room_automation_reset_float_button",
                 ],
                 &[
                     room_automation_runtime::STATUS_EVENT,
@@ -225,6 +230,26 @@ pub(crate) fn install(app: &tauri::AppHandle) {
                 ],
             ),
             driver: room_driver,
+        },
+        CapabilityRegistration {
+            descriptor: CapabilityDescriptor::first_party(
+                runeword_tracker::RUNEWORD_TRACKER_ID,
+                CapabilityCategory::Companion,
+                1,
+                "runeword-tracker",
+                &[
+                    "runeword_get_progress",
+                    "runeword_set_completed",
+                    "runeword_replace_completed",
+                    "runeword_set_wanted",
+                    "runeword_add_runes",
+                    "runeword_set_always_on_top",
+                    "runeword_open_window",
+                    "runeword_export_progress",
+                ],
+                &[runeword_tracker::PROGRESS_EVENT],
+            ),
+            driver: runeword_tracker::RunewordTrackerCapability::install(app),
         },
     ]) {
         crate::logger::log_msg(
@@ -328,6 +353,7 @@ pub(crate) fn apply_configuration(
     app: Option<&tauri::AppHandle>,
     config: &GlobalConfig,
 ) {
+    room_float_button::project_language(&config.app_language);
     let runtime_ready = state.optional_runtime_ready();
     crate::input_listener::set_optional_shortcuts_allowed(
         runtime_ready && config.optional_features_runtime_allowed(),
@@ -386,7 +412,7 @@ pub(crate) fn apply_configuration(
     }
 }
 
-fn configured_capabilities(config: &GlobalConfig) -> [(CapabilityId, bool, &'static str); 4] {
+fn configured_capabilities(config: &GlobalConfig) -> [(CapabilityId, bool, &'static str); 5] {
     let overlays_installed = config.optional_module_runtime_allowed(OPTIONAL_MODULE_OVERLAYS);
     let automation_installed = config.optional_module_runtime_allowed(OPTIONAL_MODULE_AUTOMATION);
     [
@@ -410,6 +436,11 @@ fn configured_capabilities(config: &GlobalConfig) -> [(CapabilityId, bool, &'sta
             STATS_OVERLAY_ID,
             overlays_installed && automation_installed && config.enable_stats_overlay,
             "统计悬浮窗",
+        ),
+        (
+            runeword_tracker::RUNEWORD_TRACKER_ID,
+            config.optional_module_runtime_allowed(OPTIONAL_MODULE_RUNEWORDS),
+            "符文之语追踪器",
         ),
     ]
 }
@@ -485,6 +516,7 @@ mod tests {
             installed_optional_modules: vec![
                 OPTIONAL_MODULE_OVERLAYS.to_string(),
                 OPTIONAL_MODULE_PET.to_string(),
+                OPTIONAL_MODULE_RUNEWORDS.to_string(),
             ],
             ..GlobalConfig::default()
         };
@@ -499,6 +531,7 @@ mod tests {
                 ("audio-telemetry", false),
                 ("terror-zone-overlay", true),
                 ("statistics-overlay", false),
+                ("runeword-tracker", true),
             ]
         );
     }

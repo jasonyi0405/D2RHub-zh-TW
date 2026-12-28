@@ -1,3 +1,4 @@
+import type { RunewordSnapshot } from "./features/runewords/progressStore";
 import React, { useEffect, useState } from "react";
 import ReactDOM from "react-dom/client";
 import { version as appVersion } from "../package.json";
@@ -10,6 +11,7 @@ import { PET_ITEMS, PET_ITEM_BY_ID } from "./features/pet/catalog";
 import type { PetAction, PetOutcome } from "./features/pet/types";
 import { APPLICATION_DISCLOSURE_REVISION } from "./features/disclosures/disclosureStorage";
 import waypointCatalog from "../src-tauri/resources/waypoint-catalog.json";
+import type { FloatButtonSettings } from "./features/roomAutomation/floatButton";
 import type {
   RoomAutomationConfigSnapshot,
   RoomAutomationWorkflowStatus,
@@ -29,7 +31,8 @@ type Surface =
   | "about"
   | "overlay"
   | "stats-overlay"
-  | "bongo";
+  | "bongo"
+  | "runewords";
 
 type SettingsMap = Record<string, unknown>;
 
@@ -39,11 +42,24 @@ const params = new URLSearchParams(window.location.search);
 // Isolated browser-only fixture: start at the dashboard when reviewing batch controls.
 let acceptedDisclosureRevision: number | null = params.get("batch") === "1"
   ? APPLICATION_DISCLOSURE_REVISION : null;
+// `runewords=empty` previews D2RHub without accounts.
+const runewordPreview = { revision: 1, always_on_top: false, accounts: params.get("runewords") === "empty" ? [] : [
+  { id: "sorc-01", name: "Ladder Sorc", removed: false, completed: ["Steel", "Leaf", "Spirit_sh", "Spirit_sw", "Insight", "Stealth", "Smoke", "Lore", "ancients pledge", "Rhyme", "Enigma"], wanted: ["Infinity", "Grief"], runes: { 30: 1, 24: 2, 23: 1, 8: 6, 5: 3, 9: 4, 7: 9, 11: 2 } },
+  { id: "barb-02", name: "Trav Barb", removed: false, completed: ["Steel", "Grief", "Stealth"], wanted: ["Fortitude"], runes: {} },
+  { id: "pala-03", name: "Smiter", removed: false, completed: [] as string[], wanted: [], runes: {} },
+  { id: "old-04", name: "Old Druid", removed: true, completed: ["Leaf"], wanted: [], runes: {} },
+] as RunewordSnapshot["accounts"] };
+const runewordAccount = (id: string) => {
+  const account = runewordPreview.accounts.find(item => item.id === id);
+  if (!account) throw new Error("该账号已不存在，未作修改");
+  runewordPreview.revision += 1;
+  return account;
+};
 let auditVisionSnapshot = { generation: 0, config: { diagnostic_enabled: false, chat_send: false, chat_follow: false, chat_account_id: "", poll_ms: 2000, chat_roi: { x: 0, y: 0.4, width: 0.31, height: 0.4 }, area_enabled: true, area_roi: { x: 0.4, y: 0.2, width: 0.2, height: 0.09 } } };
 const surface = ((params.get("surface") as Surface | null) || "main") as Surface;
 const requestedTheme = normalizeTheme(params.get("theme") === "dark" ? "onyx" : params.get("theme"));
 const requestedFont = ["small", "large"].includes(params.get("font") || "") ? params.get("font")! : "default";
-const requestedLanguage = params.get("lang") === "en" ? "en-US" : "zh-CN";
+const requestedLanguage = params.get("lang") === "zh-TW" ? "zh-TW" : params.get("lang") === "en" ? "en-US" : "zh-CN";
 const auditFrame = params.get("frame");
 const settingsState = params.get("settingsState");
 const settingsTab = params.get("settingsTab");
@@ -58,7 +74,9 @@ const currentWindowLabel =
       ? "stats-overlay"
       : surface === "bongo"
         ? "bongo-cat"
-        : "main";
+        : surface === "runewords"
+          ? "runeword-tracker"
+          : "main";
 
 const petPreview: PetOutcome = {
   snapshot: { generation: 1, revision: 1, wardrobe: {
@@ -275,7 +293,7 @@ const baseConfig: GlobalConfig = {
   first_run_complete: surface !== "setup",
   feature_profile: "normal",
   feature_profile_prompt_revision: 1,
-  installed_optional_modules: ["overlays", "pet", "automation", "room-automation"],
+  installed_optional_modules: ["overlays", "pet", "automation", "room-automation", "runeword-tracker"],
   browser_path: "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
   browser_type: "chrome",
   enable_bongo_cat: true,
@@ -348,6 +366,7 @@ let persistedGlobalConfig: GlobalConfig = { ...baseConfig,
 let externalSelection: { pid: number; started_at: number } | null = null;
 if (params.get("accounts") === "none") accounts.splice(0);
 
+let floatButtonSettings: FloatButtonSettings = { enabled: false, size: "medium" };
 let roomAutomationSnapshot: RoomAutomationConfigSnapshot = {
   schema_version: 1,
   generation: 6,
@@ -449,6 +468,7 @@ const accountSettings: SettingsMap = {
   "Show Item Names": 1,
   "Quick Cast Skills": 1,
 };
+const systemGameSettings = { ...accountSettings, "Framerate Cap": 60, "Master Volume": 80 };
 
 let foregroundWindowTitle = "D2R - Ladder Sorc";
 
@@ -539,6 +559,41 @@ function installIpcMock() {
         petPreview.snapshot.generation += 1;
         return structuredClone(petPreview);
       }
+      case "runeword_get_progress":
+        return structuredClone(runewordPreview);
+      case "runeword_set_completed": {
+        const { accountId, ids, completed } = payload as { accountId: string; ids: string[]; completed: boolean };
+        const account = runewordAccount(accountId);
+        const next = new Set(account.completed);
+        ids.forEach(id => completed ? next.add(id) : next.delete(id));
+        account.completed = [...next];
+        return structuredClone(runewordPreview);
+      }
+      case "runeword_replace_completed": {
+        const { accountId, ids } = payload as { accountId: string; ids: string[] };
+        runewordAccount(accountId).completed = ids;
+        return structuredClone(runewordPreview);
+      }
+      case "runeword_set_wanted": {
+        const { accountId, ids, wanted } = payload as { accountId: string; ids: string[]; wanted: boolean };
+        const account = runewordAccount(accountId);
+        account.wanted = [...account.wanted.filter(id => !ids.includes(id)), ...(wanted ? ids : [])];
+        return structuredClone(runewordPreview);
+      }
+      case "runeword_add_runes": {
+        const { accountId, changes } = payload as { accountId: string; changes: Record<string, number> };
+        const account = runewordAccount(accountId);
+        account.runes = Object.fromEntries(Object.entries({ ...account.runes, ...Object.fromEntries(Object.entries(changes)
+          .map(([rune, change]) => [rune, (account.runes[rune] ?? 0) + change])) }).filter(([, count]) => count > 0));
+        return structuredClone(runewordPreview);
+      }
+      case "runeword_set_always_on_top":
+        runewordPreview.always_on_top = (payload as { enabled: boolean }).enabled;
+        runewordPreview.revision += 1;
+        return structuredClone(runewordPreview);
+      case "runeword_open_window":
+      case "runeword_export_progress":
+        return null;
       case "vision_get_config":
         return structuredClone(auditVisionSnapshot);
       case "vision_save_config":
@@ -628,6 +683,8 @@ function installIpcMock() {
           throw new Error("系统 Settings.json 不存在");
         }
         return accountSettings;
+      case "get_game_settings":
+        return settingsState === "missing" ? {} : systemGameSettings;
       case "snapshot_system_settings_to_account":
         return accountSettings;
       case "get_scene_stats":
@@ -756,8 +813,8 @@ function installIpcMock() {
             conflict_key: "audio-mod-build",
             state: "running",
             progress: 64,
-            step: "generating",
-            message: requestedLanguage === "en-US" ? "Generating localized data files" : "正在生成本地化数据文件",
+            step: "catalogs",
+            message: "正在生成识别清单并自检…",
             error_code: null,
             cancel_requested: false,
             retryable: false,
@@ -774,7 +831,7 @@ function installIpcMock() {
             state: "failed",
             progress: 20,
             step: "failed",
-            message: requestedLanguage === "en-US" ? "Battle.net login timed out" : "等待 Battle.net 登录超时",
+            message: "等待登录超时（180 秒）",
             error_code: "account-initialization-failed",
             cancel_requested: false,
             retryable: true,
@@ -793,7 +850,7 @@ function installIpcMock() {
             state: "running",
             progress: 0,
             step: "preflight",
-            message: requestedLanguage === "en-US" ? "Environment checked" : "运行环境检查完成",
+            message: "正在检查 Mod 加工环境",
             error_code: null,
             cancel_requested: false,
           },
@@ -802,8 +859,8 @@ function installIpcMock() {
             timestamp_ms: Date.now() - 8_000,
             state: "running",
             progress: 64,
-            step: "generating",
-            message: requestedLanguage === "en-US" ? "Generating localized data files" : "正在生成本地化数据文件",
+            step: "catalogs",
+            message: "正在生成识别清单并自检…",
             error_code: null,
             cancel_requested: false,
           },
@@ -817,6 +874,12 @@ function installIpcMock() {
         };
         return { snapshot: roomAutomationSnapshot, apply_warning: null };
       }
+      case "room_automation_get_float_button":
+        return floatButtonSettings;
+      case "room_automation_save_float_button":
+        return floatButtonSettings = { ...floatButtonSettings, ...(payload as Partial<FloatButtonSettings>) };
+      case "room_automation_reset_float_button":
+        return floatButtonSettings;
       case "room_automation_get_status":
       case "room_automation_start_primary":
       case "room_automation_start_followers":
@@ -979,6 +1042,12 @@ function AuditRuntime() {
         if (surface === "bongo") {
           const { BongoCatWindow } = await import("./pages/BongoCatWindow");
           if (!cancelled) setContent(<BongoCatWindow />);
+          return;
+        }
+
+        if (surface === "runewords") {
+          const { RunewordTrackerWindow } = await import("./pages/RunewordTrackerWindow");
+          if (!cancelled) setContent(<RunewordTrackerWindow />);
           return;
         }
 

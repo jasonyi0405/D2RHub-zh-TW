@@ -11,6 +11,14 @@ describe("account batch selection", () => {
     expect(screen.getByText("To close")).toBeTruthy();
     expect(screen.getByRole("button", { name: "A：Selected to close. Click to deselect." })).toBeTruthy();
   });
+  it("localizes the Taiwan repair hint without rewriting the account name or raw diagnostic", () => {
+    const name = "简体昵称 {issue}";
+    const issue = "D:\\配置异常\\用户资料.json";
+    render(<AccountStatusLight name={name} running={false} issue={issue} language="zh-TW" />);
+    const button = screen.getByRole("button");
+    expect(button.getAttribute("aria-label")).toBe(`${name}：配置異常：${issue}，點選配置`);
+    expect(button.title).toContain(issue);
+  });
   it("allows multiple same-action accounts, rejects mixed actions and leaves mode after last deselection", () => {
     const first = toggleBatchSelection(emptySelection, "a", false);
     const second = toggleBatchSelection(first, "b", false);
@@ -53,6 +61,10 @@ describe("account status light", () => {
     rerender(<AccountStatusLight name="A" running issue="缺少 Token" onRepair={repair} onToggle={toggle} />);
     fireEvent.click(screen.getByRole("button"));
     expect(toggle).toHaveBeenCalledOnce();
+  });
+  it("explains why an account needs setup in Taiwan copy", () => {
+    render(<AccountStatusLight name="A" running={false} issue="请先迁移为 Token 直启" language="zh-TW" />);
+    expect(screen.getByRole("button").title).toBe("配置異常：請先遷移為 Token 直啟，點選配置");
   });
   it("blocks opposite intent and unknown state, but lets an existing selection be cancelled", () => {
     const toggle = vi.fn();

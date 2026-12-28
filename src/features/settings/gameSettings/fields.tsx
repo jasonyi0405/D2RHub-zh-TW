@@ -1,4 +1,5 @@
 import React from "react";
+import { useChineseUiCopy } from "../../../localization/useUiCopy";
 import { Monitor, Volume2, Gamepad2, Map, Image } from "lucide-react";
 import { RangeSlider } from "../../../components/ui/RangeSlider";
 import { Toggle } from "../../../components/ui/Toggle";
@@ -588,11 +589,12 @@ function SettingsSection({
   update: (k: string, v: unknown) => void;
   actions?: React.ReactNode;
 }) {
+  const tw = useChineseUiCopy();
   return (
-    <SectionCard title={section.title} actions={actions}>
+    <SectionCard title={tw(section.title)} actions={actions}>
       {section.fields.filter(field => !field.existingOnly || [0, 1, true, false].includes(settings[field.key] as number | boolean)).map((field) => (
-        <SettingRow key={field.key} label={field.label}>
-          <FieldControl field={field} settings={settings} update={update} />
+        <SettingRow key={field.key} label={tw(field.label)}>
+          <FieldControl field={{ ...field, label: tw(field.label), options: (field.options ?? offOnOptions).map(option => ({ ...option, label: tw(option.label) })) }} settings={settings} update={update} />
         </SettingRow>
       ))}
     </SectionCard>
@@ -606,6 +608,7 @@ function GraphicsQualityPresetControl({
   settings: SettingsMap;
   update: (k: string, v: unknown) => void;
 }) {
+  const tw = useChineseUiCopy();
   const applyPreset = (preset: GraphicsQualityPreset) => {
     for (const [key, value] of Object.entries(createGraphicsQualityPreset(preset))) {
       update(key, value);
@@ -614,8 +617,8 @@ function GraphicsQualityPresetControl({
 
   return (
     <div className="flex items-center gap-2">
-      <span className="micro-meta">快速预设</span>
-      <div className="preset-pill-group" role="group" aria-label="图形质量快速预设">
+      <span className="micro-meta">{tw("快速预设")}</span>
+      <div className="preset-pill-group" role="group" aria-label={tw("图形质量快速预设")}>
         {graphicsQualityPresets.map((preset) => {
           const active = matchesGraphicsQualityPreset(settings, preset.id);
           return (
@@ -625,10 +628,10 @@ function GraphicsQualityPresetControl({
               className="preset-pill"
               data-active={active ? "true" : "false"}
               aria-pressed={active}
-              title={`应用${preset.label}画质预设`}
+              title={tw("应用{quality}画质预设", { quality: tw(preset.label) })}
               onClick={() => applyPreset(preset.id)}
             >
-              {preset.label}
+              {tw(preset.label)}
             </button>
           );
         })}
@@ -637,8 +640,10 @@ function GraphicsQualityPresetControl({
   );
 }
 
-export function DisplaySection({ settings, update }: { settings: SettingsMap; update: (k: string, v: unknown) => void }) {
-  return <SettingsSection section={settingsSections[0]} settings={settings} update={update} />;
+export function DisplaySection({ settings, update, showResolution = true }: { settings: SettingsMap; update: (k: string, v: unknown) => void; showResolution?: boolean }) {
+  const display = settingsSections[0];
+  const section = showResolution ? display : { ...display, fields: display.fields.filter(field => field.type !== "resolution") };
+  return <SettingsSection section={section} settings={settings} update={update} />;
 }
 
 export function GraphicsSection({ settings, update }: { settings: SettingsMap; update: (k: string, v: unknown) => void }) {

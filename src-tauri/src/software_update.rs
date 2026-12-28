@@ -214,12 +214,18 @@ pub async fn download_software_update(
         }
     }
 }
+fn preserve_local_build() -> Result<(), String> {
+    Err("此版本包含繁體中文與雙擊 Esc 返回大廳修訂。請重新執行本機繁中整合建置流程；不會安裝官方套件覆蓋此版本。".into())
+}
+
 #[tauri::command]
 pub async fn launch_downloaded_update(
     app: tauri::AppHandle,
     state: tauri::State<'_, SharedState>,
     version: String,
 ) -> Result<(), String> {
+    // Prevent the official installer from overwriting the local build.
+    preserve_local_build()?;
     let m = release_manifest(&app, state.inner(), false).await?;
     let p = &m.assets[0].payload;
     if p.version != version || !downloads::version_newer(&version, env!("CARGO_PKG_VERSION")) {
@@ -247,6 +253,12 @@ pub async fn launch_downloaded_update(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn official_installer_cannot_overwrite_local_customizations() {
+        assert!(preserve_local_build()
+            .unwrap_err()
+            .contains("不會安裝官方套件"));
+    }
     #[test]
     #[ignore = "Set D2RHUB_TEST_INSTALLER and D2RHUB_TEST_INSTALLER_VERSION to a real NSIS build"]
     fn actual_installer_version_must_match_manifest() {

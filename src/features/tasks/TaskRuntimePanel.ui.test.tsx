@@ -56,6 +56,21 @@ function gateway(tasks: TaskSnapshot[]): TaskGateway {
 }
 
 describe("TaskRuntimePanel", () => {
+  it("localizes processor progress and retained timeline entries without modifying native snapshots", async () => {
+    const task = snapshot({ message: "正在加工声纹资源（5/100）…" });
+    const source = gateway([task]);
+    const entries: TaskTimelineEntry[] = [{ revision: 1, timestamp_ms: Date.now(), state: "running", progress: 15, step: "baseline",
+      message: "正在复制现有 Mod，原文件不会被修改…", error_code: null, cancel_requested: false }];
+    vi.mocked(source.timeline).mockResolvedValue(entries);
+    render(<TaskRuntimePanel language="zh-TW" gateway={source} />);
+    expect(await screen.findByText("正在加工聲紋資源（5/100）…")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: /時間線/ }));
+    expect(await screen.findByText("準備基礎 Mod")).toBeTruthy();
+    expect(await screen.findByText("正在複製現有 Mod，原檔案不會被修改…")).toBeTruthy();
+    expect(task.message).toBe("正在加工声纹资源（5/100）…");
+    expect(entries[0].step).toBe("baseline");
+    expect(entries[0].message).toBe("正在复制现有 Mod，原文件不会被修改…");
+  });
   it("keeps pending cancellation scoped to its task while another task remains usable", async () => {
     let finish!: (value: TaskSnapshot) => void;
     const source = gateway([snapshot(), snapshot({ task_id: 8 })]);
@@ -89,6 +104,7 @@ describe("TaskRuntimePanel", () => {
     expect(source.cancel).toHaveBeenCalledWith(7);
 
     await user.click(screen.getByRole("button", { name: "Timeline" }));
+    expect(await screen.findByText("Preflight checks")).toBeTruthy();
     expect(await screen.findByText("Environment ready")).toBeTruthy();
     expect(source.timeline).toHaveBeenCalledWith(7);
   });

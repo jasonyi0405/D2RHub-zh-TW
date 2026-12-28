@@ -26,7 +26,7 @@ interface SettingsNavigationProps {
 
 const NAVIGATION_ORDER: readonly SettingsTabId[] = [
   "accounts", "paths", "window-layouts", "mod-processing",
-  "module-management", "overlays", "automation", "room-automation", "pet",
+  "module-management", "overlays", "automation", "room-automation", "pet", "runeword-tracker",
   "appearance", "shortcuts", "agent", "tasks", "advanced",
 ];
 

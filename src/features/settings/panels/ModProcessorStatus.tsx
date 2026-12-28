@@ -1,9 +1,12 @@
+import { formatTaskMessage } from "../../../localization/taskMessages";
+import { useChineseUiCopy } from "../../../localization/useUiCopy";
 import { useEffect, useRef, useState } from "react";
 import { invokeCommand } from "../../../platform/tauri";
 import "./modResources.css";
 
-interface Props { edition: string; en: boolean; onReady?: (ready: boolean | null) => void; onInventory?: (available: boolean) => void }
-export function ModProcessorStatus({ edition, en, onReady, onInventory }: Props) {
+interface Props { edition: string; en: boolean; language?: string | null; onReady?: (ready: boolean | null) => void; onInventory?: (available: boolean) => void }
+export function ModProcessorStatus({ edition, en, language, onReady, onInventory }: Props) {
+  const tw = useChineseUiCopy(language);
   const [status, setStatus] = useState<{ ready: boolean; capabilities?: string[]; blocking_reason?: string | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const readyCallback = useRef({onReady, onInventory});
@@ -22,5 +25,7 @@ export function ModProcessorStatus({ edition, en, onReady, onInventory }: Props)
   }, [edition]);
   if (status?.ready) return null;
   const failed = !!error || status?.ready === false;
-  return <div className="processor-status" data-state={failed ? "error" : "checking"} role={failed ? "alert" : "status"}><span>{error ?? status?.blocking_reason ?? (en ? "Checking bundled processor…" : "正在检查内置加工器…")}</span></div>;
+  return <div className="processor-status" data-state={failed ? "error" : "checking"} role={failed ? "alert" : "status"}><span>{error || status?.blocking_reason
+    ? formatTaskMessage(error ?? status?.blocking_reason ?? "", language)
+    : en ? "Checking bundled processor…" : tw("正在检查内置加工器…")}</span></div>;
 }

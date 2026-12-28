@@ -5,11 +5,27 @@ import { ModProcessingPanel } from "./ModProcessingPanel";
 import { modState, workflowFixture } from "../../mods/workflow/testFixtures";
 import { initialModFeatures } from "../../mods/workflow/model";
 import type { TaskSnapshot } from "../../tasks/types";
+import { useGlobalConfig } from "../../../store/globalConfig";
+import type { GlobalConfig } from "../../../store/types";
 
 vi.mock("../../../platform/tauri", () => ({ invokeCommand: vi.fn(async () => ({ ready: true })) }));
-afterEach(cleanup);
+afterEach(() => { cleanup(); useGlobalConfig.setState({ config: null }); });
 
 describe("ModProcessingPanel", () => {
+  it("updates real processing progress copy in Taiwan without rewriting workflow data or output names", () => {
+    useGlobalConfig.setState({ config: { app_language: "zh-TW" } as GlobalConfig });
+    const workflow = workflowFixture({ language: "zh-TW", busy: true, progress: { account_id: "one", phase: "audio", percent: 52, message: "正在加工声纹资源（320/1000）…" },
+      draft: { recipe: { kind: "create", source: "MyExistingMod", name: "简体Mod {count}" } } });
+    const original = JSON.stringify(workflow.progress);
+    const view = render(<ModProcessingPanel workflow={workflow} />);
+    expect(screen.getByText("正在加工聲紋資源（320/1000）…")).toBeTruthy();
+    expect(screen.getByDisplayValue("简体Mod {count}")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "取消加工" })).toBeTruthy();
+    view.rerender(<ModProcessingPanel workflow={{ ...workflow, progress: { ...workflow.progress!, phase: "catalogs", percent: 90, message: "正在生成识别清单并自检…" } }} />);
+    expect(screen.getByText("正在產生辨識清單並自檢…")).toBeTruthy();
+    expect(screen.getByText("90%")).toBeTruthy();
+    expect(JSON.stringify(workflow.progress)).toBe(original);
+  });
 
 
   it("supports arrow keys for source and output radio choices", async () => {
@@ -48,6 +64,21 @@ describe("ModProcessingPanel", () => {
       recipe: { kind: "create", source: null, name: "AudioOnly" },
     } })} />);
     expect(screen.queryByRole("checkbox", { name: "创建房间默认地狱" })).toBeNull();
+  });
+  it("offers pause-menu choices and locks double Esc to the lobby for hostile auto-exit", async () => {
+    const recipe = { kind: "create" as const, source: "MyExistingMod", name: "New" };
+    const features = { ...initialModFeatures("recognition"), includeRoomTools: true, includeEscNextGame: true };
+    const workflow = workflowFixture({ draft: { recipe, features } });
+    const view = render(<ModProcessingPanel workflow={workflow} />);
+    await userEvent.click(screen.getByRole("checkbox", { name: "保留原 Mod 的暂停菜单" }));
+    expect(workflow.actions.changeFeatures).toHaveBeenCalledWith({ keepSourcePause: true });
+    await userEvent.click(screen.getByRole("checkbox", { name: "退出后直接开新房" }));
+    expect(workflow.actions.changeFeatures).toHaveBeenCalledWith({ escStartsNextGame: true });
+    view.rerender(<ModProcessingPanel workflow={workflowFixture({ draft: { recipe,
+      features: { ...features, escStartsNextGame: true, includeHostileAutoRestart: true } } })} />);
+    const locked = screen.getByRole("checkbox", { name: "退出后直接开新房" }) as HTMLInputElement;
+    expect(locked.checked).toBe(false);
+    expect(locked.disabled).toBe(true);
   });
   it("offers native loot buttons and same-name processing with retained backups", async () => {
     const workflow = workflowFixture({ draft: { recipe: { kind: "create", source: "MyExistingMod", name: "Unused", replaceSource: true } } });

@@ -4,14 +4,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { invokeCommand } from "../../../platform/tauri";
 import { ModWorkspace } from "./ModWorkspace";
 import { modPool, testCatalog, workflowFixture } from "./testFixtures";
+import { useGlobalConfig } from "../../../store/globalConfig";
+import type { GlobalConfig } from "../../../store/types";
 
 vi.mock("../../../platform/tauri", () => ({ invokeCommand: vi.fn() }));
 vi.mock("../../../components/ui/Toast", () => ({ showToast: vi.fn() }));
 vi.mock("../../tasks/taskSync", () => ({ subscribeBeforeReadingTasks: vi.fn(async () => () => {}) }));
 beforeEach(() => vi.mocked(invokeCommand).mockReset());
-afterEach(cleanup);
+afterEach(() => { cleanup(); useGlobalConfig.setState({ config: null }); });
 
 describe("Mod library processor navigation", () => {
+  it("passes the full Taiwan language through the real workspace instead of collapsing it to Chinese", () => {
+    useGlobalConfig.setState({ config: { app_language: "zh-TW" } as GlobalConfig });
+    render(<ModWorkspace workflow={workflowFixture({ view: "library", language: "zh-TW", draft: undefined })} />);
+    expect(screen.getByRole("button", { name: "開啟資料夾" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "國際服" })).toBeTruthy();
+    expect(screen.getByText("沒有掃描到 國服 Mod")).toBeTruthy();
+    expect(screen.getByText("管理遊戲載入的內容。在帳號卡片中選用 Mod，重啟遊戲後生效。")).toBeTruthy();
+  });
   it("opens processing directly without a download or pairing request", async () => {
     vi.mocked(invokeCommand).mockResolvedValue({ catalog: { assets: [] }, processor: { ready: false } } as never);
     const catalog = testCatalog({ ...modPool, capsules: [{

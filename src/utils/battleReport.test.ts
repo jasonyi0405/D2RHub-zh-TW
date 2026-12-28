@@ -50,6 +50,15 @@ assert(defaultSnapshot.summary.runs === 2, "历史原始分段各参与累计一
 assert(defaultSnapshot.summary.totalSeconds === 50, "策略合并不能改变战报总耗时");
 assert(defaultSnapshot.sceneVisits[0]?.name === "崔凡克" && defaultSnapshot.sceneVisits[0].summary.average === 7, "独立场景计次应出现在战报中且与累计时间分开");
 
+const customTitle = "简体战报（自定义）";
+const customHeadline = "账号设置 {count}";
+const taiwanOptions = { reportConfig: { chartMetric: "runs" as const, customTitle, customHeadline } };
+const taiwan = buildBattleReportSnapshot(stats, taiwanOptions, now, 0, "zh-TW");
+const taiwanPage = pageReport.buildBattleReportSnapshot(stats, taiwanOptions, now, 0, "zh-TW");
+assert(taiwan.chartTitle === "戰鬥時間", "繁中战报翻译图表文案");
+assert(taiwan.title === customTitle && taiwan.headline === customHeadline, "翻译战报保持用户标题和摘要原值");
+assert(JSON.stringify(taiwan) === JSON.stringify(taiwanPage), "繁中战报在统计页和主界面使用相同数据与模板");
+
 for (const [chartMetric, count] of [["travincal", 1], ["chaos", 0]] as const) {
   const report = buildBattleReportSnapshot(stats, {
     reportConfig: { chartMetric, metrics: ["travincal", "chaos"] },

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { uiCopy } from "../localization/locale";
 
 import { showToast } from "../components/ui/Toast";
 import { useAccounts } from "../store/accounts";
@@ -56,6 +57,7 @@ export function useLaunchGroupController(modCapsulePool?: ModCapsulePool | null)
   const opening = useRef(0);
   const [draft, setDraft] = useState<LaunchGroupDraft | null>(null);
   const [pendingDelete, setPendingDelete] = useState<LaunchGroup | null>(null);
+  const copyName = (name: string) => uiCopy("{name} 副本", "{name} copy", config?.app_language, { name });
 
   const openDraft = async (group?: LaunchGroup, duplicate = false) => {
     const request = ++opening.current;
@@ -77,7 +79,7 @@ export function useLaunchGroupController(modCapsulePool?: ModCapsulePool | null)
       if (request !== opening.current) return;
       setDraft({ key: createLaunchGroupId(), id: duplicate ? null : group?.id || null,
         revision: duplicate ? null : group?.id ? group.revision ?? 0 : null,
-        name: duplicate ? `${group!.name} 副本` : group?.name ?? nextLaunchGroupName(config?.launch_groups ?? []),
+        name: duplicate ? copyName(group!.name) : group?.name ?? nextLaunchGroupName(config?.launch_groups ?? [], config?.app_language),
         members: group ? materializeLaunchGroupMembers(group, accounts) : [], environment });
     } catch (error) { showToast("error", `读取方案失败: ${error}`); }
     finally { if (request === opening.current) setBusy(false); }
@@ -86,7 +88,7 @@ export function useLaunchGroupController(modCapsulePool?: ModCapsulePool | null)
   const edit = (group: LaunchGroup) => { void openDraft(group); };
   const duplicate = () => {
     if (!draft) return;
-    setDraft({ ...structuredClone(draft), key: createLaunchGroupId(), id: null, revision: null, name: `${draft.name} 副本` });
+    setDraft({ ...structuredClone(draft), key: createLaunchGroupId(), id: null, revision: null, name: copyName(draft.name) });
   };
   const missing = draft?.members.filter(member => !member.snapshot).map(member => member.account_id).join("|") ?? "";
   useEffect(() => {
@@ -179,11 +181,11 @@ export function useLaunchGroupController(modCapsulePool?: ModCapsulePool | null)
     });
   };
 
-  const updateMember = (accountId: string, memberPatch: Partial<LaunchGroupMember>) => {
-    setDraft(current => current ? {
+  const updateMember = (accountId: string, memberPatch: Partial<LaunchGroupMember> | ((member: LaunchGroupMember) => Partial<LaunchGroupMember>), draftKey?: string) => {
+    setDraft(current => current && (!draftKey || current.key === draftKey) ? {
       ...current,
       members: current.members.map(member => member.account_id === accountId
-        ? { ...member, ...memberPatch, account_id: accountId }
+        ? { ...member, ...(typeof memberPatch === "function" ? memberPatch(member) : memberPatch), account_id: accountId }
         : member),
     } : current);
   };
@@ -202,6 +204,10 @@ export function useLaunchGroupController(modCapsulePool?: ModCapsulePool | null)
     if (draft.members.some(member =>
       !member.snapshot || (member.graphics_configured && (!member.resolution || member.fps == null)))) {
       showToast("warning", "请等待所有已选账号的分辨率与 FPS 加载完成");
+      return;
+    }
+    if (draft.members.some(member => member.graphics_configured && (!Number.isInteger(member.fps) || member.fps! < 0 || member.fps! > 500))) {
+      showToast("warning", uiCopy("方案 FPS 上限必须为 0 到 500 的整数", "The scheme FPS cap must be a whole number from 0 to 500", config.app_language));
       return;
     }
     if (launchGroupNameExists(config.launch_groups, name, draft.id)) {
@@ -258,9 +264,7 @@ export function useLaunchGroupController(modCapsulePool?: ModCapsulePool | null)
       config.favorite_launch_group_ids,
     );
     if (!favorites.includes(group.id) && favorites.length >= MAX_FAVORITE_LAUNCH_GROUPS) {
-      showToast("warning", config.app_language === "en-US"
-        ? "You can keep up to 3 favorite launch schemes"
-        : "常用启动方案最多保留 3 套");
+      showToast("warning", uiCopy("常用启动方案最多保留 {count} 套", "You can keep up to {count} favorite launch schemes", config.app_language, { count: MAX_FAVORITE_LAUNCH_GROUPS }));
       return;
     }
     try {

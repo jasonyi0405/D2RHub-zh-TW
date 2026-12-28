@@ -1,9 +1,10 @@
+import { useChineseUiCopy } from "../localization/useUiCopy";
 import { BrowserPathField } from "../components/config/BrowserPathField";
 import { DetectedPathButton } from "../components/config/DetectedPathButton";
 import React, { useEffect, useState } from "react";
 import { SteamPathField, useSteamGameDirectory } from "../components/accounts/SteamPathField";
 import { FolderOpen, HardDrive, Save, ArrowRight, Wrench, AlertTriangle, Globe } from "lucide-react";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open } from "../platform/tauri/dialogs";
 import { invokeCommand } from "../platform/tauri";
 import { useGlobalConfig } from "../store/globalConfig";
 import { showToast } from "../components/ui/Toast";
@@ -46,6 +47,7 @@ function isSavedGamesPath(field: string) {
 }
 
 export function SetupWizard({ onComplete, initialConfig }: Props) {
+  const tw = useChineseUiCopy();
   const { save, detectSavedGamesPath, detectGlobalSavedGamesPath, detectProgramDataAgentPath, detectAppDataRoamingBnetPath, detectBrowserPath } = useGlobalConfig();
   const en = initialConfig?.app_language === "en-US";
   const [config, setConfig] = useState<GlobalConfig>(initialConfig || defaultConfig);
@@ -119,7 +121,7 @@ export function SetupWizard({ onComplete, initialConfig }: Props) {
           candidate[field] = "";
           showToast("warning", en
             ? "Skipped the unavailable settings directory. You can set it later in Settings."
-            : "已跳过无效的游戏配置目录，可稍后在设置中补填。");
+            : tw("已跳过无效的游戏配置目录，可稍后在设置中补填。"));
         }
       }
       for (const path of [config.cn_game_path, config.global_game_path].filter(path => path.trim())) {
@@ -221,7 +223,7 @@ export function SetupWizard({ onComplete, initialConfig }: Props) {
         });
         if (active) {
           setIsCurrentStepValid(exists || isSavedGamesPath(step.key));
-          setPathError(exists ? null : en ? "This path does not exist or cannot be accessed." : "路径不存在或无法访问。");
+          setPathError(exists ? null : en ? "This path does not exist or cannot be accessed." : tw("路径不存在或无法访问。"));
         }
       } catch (e) {
         if (active) {
@@ -351,7 +353,7 @@ export function SetupWizard({ onComplete, initialConfig }: Props) {
                 placeholder={current.placeholder}
               />
               <DetectedPathButton path={current.detected} current={current.value} en={en} disabled={saving} onSelect={current.setValue} />
-              <button disabled={saving} aria-label={en ? "Browse" : "浏览"} onClick={async ()=>{
+              <button disabled={saving} aria-label={en ? "Browse" : tw("浏览")} onClick={async ()=>{
                 try {
                   if(current.isFile){ const sel=await open({multiple:false,filters:[{name:"可执行文件",extensions:["exe"]}]}); if(sel)current.setValue(sel as string); }
                   else { const sel=await open({directory:true,multiple:false}); if(sel)current.setValue(sel as string); }
@@ -359,7 +361,7 @@ export function SetupWizard({ onComplete, initialConfig }: Props) {
               }}
                 className="h-9 px-3 rounded-lg shrink-0"
                 style={{ border: "1px solid var(--border-default)" }}>
-                {en ? "Browse" : "浏览"}
+                {en ? "Browse" : tw("浏览")}
               </button>
             </div>
           )}

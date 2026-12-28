@@ -24,6 +24,19 @@ describe("batch processing", () => {
     const inherited = batchPlan([tools], ["Tools"], "augment", { ...features, includeRoomTools: false, includePartyLoot: true }, {}, false)[0];
     expect(inherited.features.roomToolsDefaultHell).toBe(false);
   });
+  it("keeps, changes, or rebuilds for pause-menu choices", () => {
+    const source = plain("Source");
+    const tools = { ...plain("Tools"), source_mod_name: "Source", feature_groups: ["in_game_room_tools", "esc_next_game"] };
+    const plan = (mod: typeof tools, mode: "augment" | "rebuild", extra: object, mods = [source, mod]) =>
+      batchPlan(mods, ["Tools"], mode, { ...features, ...extra }, {}, false)[0];
+    expect(plan(tools, "augment", {}).state).toBe("blocked");
+    expect(plan(tools, "augment", { escStartsNextGame: true })).toMatchObject({ state: "pending", mode: "augment", features: { escStartsNextGame: true } });
+    expect(plan(tools, "augment", { keepSourcePause: true })).toMatchObject({ state: "pending", mode: "rebuild", message: "将从原始源 Mod 重做，以还原暂停菜单" });
+    expect(plan(tools, "augment", { keepSourcePause: true }, [tools]).state).toBe("blocked");
+    const chosen = { ...tools, keep_source_pause: true, esc_starts_next_game: true };
+    expect(plan(chosen, "rebuild", {}).features).toMatchObject({ keepSourcePause: true, escStartsNextGame: true });
+    expect(plan(chosen, "augment", { includePartyLoot: true })).toMatchObject({ mode: "augment", features: { keepSourcePause: true, escStartsNextGame: true } });
+  });
   it("processes raw sources under their own names with explicit backups", async () => {
     vi.mocked(invokeCommand).mockResolvedValue(state as never);
     const { result } = renderHook(() => useBatchProcessing([testAccount], testCatalog(), { current: false }, false));

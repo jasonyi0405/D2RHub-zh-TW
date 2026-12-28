@@ -1,6 +1,6 @@
 import { useSteamGameDirectory } from "../accounts/SteamPathField";
 import { lazy, Suspense, useState, useEffect, useRef } from "react";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { open as openDialog } from "../../platform/tauri/dialogs";
 import { invokeCommand } from "../../platform/tauri";
 import { useGlobalConfig } from "../../store/globalConfig";
 import { useAccounts } from "../../store/accounts";
@@ -51,11 +51,13 @@ import {
   type FeatureProfile,
 } from "../../features/profile/featureProfile";
 import { DisclosureDialog } from "../../features/disclosures/DisclosureDialog";
+import { uiCopy } from "../../localization/locale";
 import "../../features/settings/settings.css";
 
 const ModWorkspace = lazy(() => import("../../features/mods/workflow/ModWorkspace").then(module => ({ default: module.ModWorkspace })));
 const AutomationPanel = lazy(() => import("../../features/settings/panels/AutomationPanel").then(module => ({ default: module.AutomationPanel })));
 const RoomAutomationPanel = lazy(() => import("../../features/settings/panels/RoomAutomationPanel").then(module => ({ default: module.RoomAutomationPanel })));
+const RunewordTrackerPanel = lazy(() => import("../../features/settings/panels/RunewordTrackerPanel").then(module => ({ default: module.RunewordTrackerPanel })));
 const OverlayPanel = lazy(() => import("../../features/settings/panels/OverlayPanel").then(module => ({ default: module.OverlayPanel })));
 const PetPanel = lazy(() => import("../../features/settings/panels/PetPanel").then(module => ({ default: module.PetPanel })));
 const WindowLayoutPanel = lazy(() => import("../../features/windowLayouts/WindowLayoutPanel").then(module => ({ default: module.WindowLayoutPanel })));
@@ -436,13 +438,14 @@ export function SettingsCenter({ open, onClose, onReconfigure, onInitializeAccou
   const accountRegionLabel = (region?: string | null) =>
     region === "KR" ? "亚服" : region === "NA" ? "美服" : region === "EU" ? "欧服" : region === "Global" ? "国际服" : "国服";
   const saveStatusText = gameSettingsSaving || appearanceApplying || navigationSaving || layoutSaving
-    ? "保存中"
-    : saveIssue ? (settingsLanguage === "en-US" ? "Unsaved draft kept" : "未保存 · 草稿保留")
+    ? uiCopy("保存中", "Saving", settingsLanguage)
+    : saveIssue ? uiCopy("未保存 · 草稿保留", "Unsaved draft kept", settingsLanguage)
     : layoutDraftDirty
-      ? (settingsLanguage === "en-US" ? "Layout draft unsaved" : "布局草稿未保存")
+      ? uiCopy("布局草稿未保存", "Layout draft unsaved", settingsLanguage)
       : hasAnyUnsavedChanges
-      ? "有未保存改动"
+      ? uiCopy("有未保存的修改", "Unsaved changes", settingsLanguage)
       : "";
+  const settingsTitle = uiCopy("设置中心", "Settings Center", settingsLanguage);
 
   const handleTabChange = async (nextTab: SettingsTabId): Promise<boolean> => {
     if (layoutSaving || navigationSaveRef.current) return false;
@@ -493,7 +496,7 @@ export function SettingsCenter({ open, onClose, onReconfigure, onInitializeAccou
     <>
       <SettingsShell
       open={open}
-      title={saveStatusText ? `设置中心 · ${saveStatusText}` : "设置中心"}
+      title={saveStatusText ? `${settingsTitle} · ${saveStatusText}` : settingsTitle}
       activeTab={activeTab}
       config={config}
       installedModules={installedModules}
@@ -678,6 +681,10 @@ export function SettingsCenter({ open, onClose, onReconfigure, onInitializeAccou
                   onLocate={() => locateWindow("bongo-cat")}
                 />
               </Suspense>
+            )}
+
+            {open && !minimalMode && installedModules.includes("runeword-tracker") && activeTab === "runeword-tracker" && config && (
+              <RunewordTrackerPanel language={config.app_language} />
             )}
 
             {activeTab === "shortcuts" && config && (

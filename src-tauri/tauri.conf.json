@@ -81,6 +81,22 @@
                 "skipTaskbar": true,
                 "visible": false,
                 "shadow": false
+            },
+            {
+                "label": "runeword-tracker",
+                "create": false,
+                "title": "D2RHub Runeword Tracker",
+                "url": "runeword-tracker.html",
+                "width": 1120,
+                "height": 780,
+                "minWidth": 400,
+                "minHeight": 420,
+                "resizable": true,
+                "decorations": false,
+                "transparent": true,
+                "shadow": false,
+                "center": true,
+                "visible": false
             }
         ],
         "security": {
@@ -102,6 +118,12 @@
         ],
         "resources": [
             "../docs/stats.html",
+            "../docs/zh-tw-offline.js",
+            "../LICENSES/opencc-js/LICENSE",
+            "../LICENSES/opencc-js/THIRD_PARTY_LICENSES.md",
+            "../LICENSES/opencc-js/Apache-2.0.txt",
+            "../LICENSES/d2r-runeword-collection-notes/LICENSE",
+            "../LICENSES/d2data/LICENSE",
             "../docs/user-guide.html",
             "../docs/guide-images/guide-figures.css",
             "../docs/guide-images/guide-figures.js",
@@ -127,8 +149,11 @@
                 "installMode": "currentUser",
                 "languages": [
                     "SimpChinese",
+                    "TradChinese",
                     "English"
-                ]
+                ],
+                "displayLanguageSelector": true,
+                "installerHooks": "windows/installer-hooks.nsh"
             }
         }
     },

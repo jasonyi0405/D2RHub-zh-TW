@@ -147,7 +147,15 @@ const names: LaunchGroup[] = [
   { id: "one", name: "启动方案 1", account_ids: ["account-a"] },
   { id: "farm", name: "Farm", account_ids: ["account-b"] },
 ];
+
+const sixFavorites = Array.from({ length: 7 }, (_, index): LaunchGroup => ({ id: `six-${index}`, name: `Scheme ${index}`, account_ids: [] }));
+assert(normalizeFavoriteLaunchGroupIds(sixFavorites, sixFavorites.map(item => item.id)).join(",") === "six-0,six-1,six-2,six-3,six-4,six-5", "keeps six ordered favorites and refuses a seventh");
+assert(toggleFavoriteLaunchGroupId(sixFavorites, sixFavorites.slice(0, 5).map(item => item.id), "six-5").length === 6, "the sixth favorite can be added");
+assert(!toggleFavoriteLaunchGroupId(sixFavorites, sixFavorites.slice(0, 6).map(item => item.id), "six-6").includes("six-6"), "a seventh favorite cannot replace a saved favorite");
 assert(nextLaunchGroupName(names) === "启动方案 2", "new schemes receive the next unused default name");
+assert(nextLaunchGroupName(names, "zh-TW") === "啟動方案 1", "the default name shown in the Taiwan draft is localized");
+assert(nextLaunchGroupName([...names, { id: "tw", name: "啟動方案 1", account_ids: [] }], "zh-TW") === "啟動方案 2", "localized names avoid collisions");
+assert(nextLaunchGroupName(names, "en-US") === "Launch scheme 1", "the English draft starts with an English name");
 assert(launchGroupNameExists(names, " farm "), "group name comparison ignores case and outer whitespace");
 assert(!launchGroupNameExists(names, "Farm", "farm"), "editing a group does not conflict with its own name");
 

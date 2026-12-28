@@ -1,4 +1,4 @@
-import type { AudioModFeatureGroup } from "../../store/types";
+import type { AudioModFeatureGroup, InstalledAudioMod } from "../../store/types";
 
 export interface AudioModPrepareProgress {
   account_id: string;
@@ -21,7 +21,11 @@ export interface AudioModFeatureSelection {
   includeSceneAudio?: boolean;
   includeRoomTools: boolean;
   roomToolsDefaultHell?: boolean;
+  /** Keep the source Mod's pause menu. Applies to room tools and double Esc, which both replace it. */
+  keepSourcePause?: boolean;
   includeEscNextGame?: boolean;
+  /** Double Esc starts the next Hell game instead of returning to the lobby. */
+  escStartsNextGame?: boolean;
   includeSceneShortcuts?: boolean;
   includeJcyInventory?: boolean;
   includePartyLoot?: boolean;
@@ -53,10 +57,49 @@ export function audioModFeatureDefaultsForPurpose(
   };
 }
 
+export interface PauseMenuOptions {
+  keepSourcePause: boolean;
+  escStartsNextGame: boolean;
+}
+
+type PauseMenuModules = Pick<AudioModFeatureSelection, "includeRoomTools" | "includeEscNextGame" | "includeHostileAutoRestart">;
+
+/** Drop choices that the selected modules do not use. Hostile auto-exit always returns to the lobby. */
+export function applicablePauseOptions(modules: PauseMenuModules, options: Partial<PauseMenuOptions>): PauseMenuOptions {
+  const doubleEsc = !!modules.includeEscNextGame || !!modules.includeHostileAutoRestart;
+  return {
+    keepSourcePause: !!options.keepSourcePause && (modules.includeRoomTools || doubleEsc),
+    escStartsNextGame: !!options.escStartsNextGame && doubleEsc && !modules.includeHostileAutoRestart,
+  };
+}
+
+/** Compare with what the Mod already uses. Restoring its own menu needs the unprocessed source. */
+export function pauseOptionChanges(
+  modules: PauseMenuModules,
+  requested: Partial<PauseMenuOptions>,
+  mod?: Pick<InstalledAudioMod, "feature_groups" | "keep_source_pause" | "esc_starts_next_game"> | null,
+): { changed: boolean; restoresSourcePause: boolean } {
+  const next = applicablePauseOptions(modules, requested);
+  const installed = applicablePauseOptions(modules, {
+    keepSourcePause: mod?.keep_source_pause, escStartsNextGame: mod?.esc_starts_next_game,
+  });
+  const menuReplaced = !!mod?.feature_groups.some(id => id === IN_GAME_ROOM_TOOLS_FEATURE_ID || id === ESC_NEXT_GAME_FEATURE_ID);
+  return {
+    changed: next.keepSourcePause !== installed.keepSourcePause || next.escStartsNextGame !== installed.escStartsNextGame,
+    restoresSourcePause: menuReplaced && next.keepSourcePause && !installed.keepSourcePause,
+  };
+}
+
 export function audioModFeatureInvokeOptions(
   selection: AudioModFeatureSelection,
 ): AudioModFeatureSelection {
+  const pause = applicablePauseOptions(selection, selection);
+  const doubleEsc = !!selection.includeEscNextGame || !!selection.includeHostileAutoRestart;
   return {
+    ...((selection.includeRoomTools || doubleEsc) && selection.keepSourcePause !== undefined
+      ? { keepSourcePause: pause.keepSourcePause } : {}),
+    ...(doubleEsc && selection.escStartsNextGame !== undefined
+      ? { escStartsNextGame: pause.escStartsNextGame } : {}),
     includeAudioTelemetry: selection.includeAudioTelemetry,
     ...(selection.includeAudioTelemetry && selection.includeSceneAudio !== undefined ? { includeSceneAudio: selection.includeSceneAudio } : {}),
     includeRoomTools: selection.includeRoomTools,

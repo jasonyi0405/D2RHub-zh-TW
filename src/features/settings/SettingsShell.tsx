@@ -6,6 +6,7 @@ import { SettingsNavigation } from "./SettingsNavigation";
 import { isMinimalMode } from "../profile/featureProfile";
 import {
   SETTINGS_COPY,
+  normalizeSettingsLanguage,
   type OptionalModuleTabId,
   type SettingsTabId,
 } from "./settingsRegistry";
@@ -37,7 +38,7 @@ export function SettingsShell({
   const [capabilityStatus, setCapabilityStatus] = useState<CapabilityStatusSnapshot | null>(null);
   const [capabilityStatusUnavailable, setCapabilityStatusUnavailable] = useState(false);
   const minimalMode = isMinimalMode(config);
-  const pageCopy = SETTINGS_COPY[config?.app_language === "en-US" ? "en-US" : "zh-CN"][activeTab];
+  const pageCopy = SETTINGS_COPY[normalizeSettingsLanguage(config?.app_language)][activeTab];
   const hasOwnHeading = ["module-management", "mod-processing", "room-automation", "tasks"].includes(activeTab);
 
   useEffect(() => {
@@ -76,6 +77,7 @@ export function SettingsShell({
       open={open}
       onClose={onClose}
       title={title}
+      titleIsLocalized
       width="settings-modal-size"
       closeOnContextMenu
       closeOnBackdropClick={false}

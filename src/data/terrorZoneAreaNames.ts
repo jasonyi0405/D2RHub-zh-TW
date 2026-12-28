@@ -1,3 +1,6 @@
+import { normalizeUiLanguage, toTaiwan, type UiLanguage } from "../localization/locale";
+import { TERROR_ZONE_TAIWAN_TERMS } from "../localization/terrorZoneTaiwanTerms";
+
 // Generated from C:/Users/Guo Jiayi/Downloads/area.json.
 export const TERROR_ZONE_AREA_NAME_EN: Record<string, string> = {
   "流亡者营地": "Rogue Encampment",
@@ -150,16 +153,24 @@ export const TERROR_ZONE_AREA_NAME_EN: Record<string, string> = {
 
 const TERROR_ZONE_AREA_NAME_ALIASES_EN: Record<string, string> = {
   "\u82e6\u6218\u4e18\u9675": "Bloody Foothills",
+  // Official forecast service's collective area, observed 2026-11-16.
+  "全部区域": "All areas",
 };
 
 const AREA_NAME_SEPARATOR = /\s*\/\s*/;
 
-function translateSingleTerrorZoneAreaName(name: string): string {
+function translateSingleTerrorZoneAreaName(name: string, language: UiLanguage): string {
   const trimmed = name.trim();
-  return TERROR_ZONE_AREA_NAME_EN[trimmed] ?? TERROR_ZONE_AREA_NAME_ALIASES_EN[trimmed] ?? trimmed;
+  const english = TERROR_ZONE_AREA_NAME_EN[trimmed] ?? TERROR_ZONE_AREA_NAME_ALIASES_EN[trimmed];
+  if (!english) return name; // Unknown/custom data keeps its original value.
+  if (language === "en-US") return english;
+  let result = toTaiwan(trimmed);
+  for (const [source, target] of TERROR_ZONE_TAIWAN_TERMS) result = result.replaceAll(source, target);
+  return result;
 }
 
-export function translateTerrorZoneAreaName(name: string, useEnglish: boolean): string {
-  if (!useEnglish || !name.trim()) return name;
-  return name.split(AREA_NAME_SEPARATOR).map(translateSingleTerrorZoneAreaName).join(" / ");
+export function translateTerrorZoneAreaName(name: string, language: UiLanguage | boolean): string {
+  const locale = typeof language === "boolean" ? (language ? "en-US" : "zh-CN") : normalizeUiLanguage(language);
+  if (locale === "zh-CN" || !name.trim()) return name;
+  return name.split(AREA_NAME_SEPARATOR).map(part => translateSingleTerrorZoneAreaName(part, locale)).join(" / ");
 }

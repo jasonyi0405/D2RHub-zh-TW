@@ -1,6 +1,7 @@
+import { useChineseUiCopy } from "../../localization/useUiCopy";
 import { invokeCommand } from "../../platform/tauri";
 import { useId, useEffect, useRef, useState } from "react";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open } from "../../platform/tauri/dialogs";
 import { Button } from "../ui/Button";
 import { showToast } from "../ui/Toast";
 
@@ -24,9 +25,10 @@ export function useSteamGameDirectory(steamPath: string | undefined) {
   return result?.source === steamPath ? result?.directory : undefined;
 }
 
-export function SteamPathField({ en, value, onChange, disabled, gameDirectory }: {
-  gameDirectory?: string | null; en: boolean; value: string; onChange: (path: string) => void; disabled?: boolean;
+export function SteamPathField({ en, language, value, onChange, disabled, gameDirectory }: {
+  gameDirectory?: string | null; en: boolean; language?: string | null; value: string; onChange: (path: string) => void; disabled?: boolean;
 }) {
+  const tw = useChineseUiCopy(language);
   const id = useId();
   const latest = useRef({ value, onChange });
   latest.current = { value, onChange };
@@ -41,7 +43,7 @@ export function SteamPathField({ en, value, onChange, disabled, gameDirectory }:
   }, []);
   async function browse() {
     try {
-      const file = await open({ multiple: false, title: en ? "Choose steam.exe" : "选择 steam.exe",
+      const file = await open({ multiple: false, title: en ? "Choose steam.exe" : tw("选择 steam.exe"),
         filters: [{ name: "steam.exe", extensions: ["exe"] }] });
       if (typeof file === "string") { edited.current = true; onChange(file); }
     } catch (error) {
@@ -49,17 +51,17 @@ export function SteamPathField({ en, value, onChange, disabled, gameDirectory }:
     }
   }
   return <div className="space-y-1">
-    <label className="text-xs text-text-muted" htmlFor={id}>{en ? "Steam path" : "Steam 路径"}</label>
+    <label className="text-xs text-text-muted" htmlFor={id}>{en ? "Steam path" : tw("Steam 路径")}</label>
     <div className="path-input-row">
       <input id={id} className="line-input flex-1 min-w-0 h-9 px-3 text-xs" value={value} disabled={disabled}
-        placeholder={en ? "Steam folder or steam.exe" : "安装目录或 steam.exe"}
+        placeholder={en ? "Steam folder or steam.exe" : tw("安装目录或 steam.exe")}
         onChange={event => { edited.current = true; onChange(event.target.value); }} />
-      <Button size="sm" disabled={disabled} onClick={() => void browse()} aria-label={en ? "Browse for Steam" : "浏览 Steam 路径"}>{en ? "Browse" : "浏览"}</Button>
+      <Button size="sm" disabled={disabled} onClick={() => void browse()} aria-label={en ? "Browse for Steam" : tw("浏览 Steam 路径")}>{en ? "Browse" : tw("浏览")}</Button>
     </div>
     {gameDirectory !== undefined && <div className="space-y-1">
-      <label className="text-xs text-text-muted" htmlFor={id+"-game"}>{en ? "Steam game directory" : "Steam 游戏目录"}</label>
+      <label className="text-xs text-text-muted" htmlFor={id+"-game"}>{en ? "Steam game directory" : tw("Steam 游戏目录")}</label>
       <input id={id+"-game"} readOnly value={gameDirectory ?? ""} title={gameDirectory ?? ""} className="line-input w-full h-9 px-3 text-xs"
-        placeholder={en ? "D2R was not found in this Steam library" : "此 Steam 库未检测到 D2R"} />
+        placeholder={en ? "D2R was not found in this Steam library" : tw("此 Steam 库未检测到 D2R")} />
     </div>}
   </div>;
 }

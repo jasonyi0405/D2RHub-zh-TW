@@ -221,7 +221,7 @@ pub fn snapshot_system_settings_to_account(
         .snapshot_system(&account_id)
 }
 
-/// 获取游戏安装目录下的 Settings.json（如果存在，用于对比）
+/// Read the system Saved Games Settings.json for this account's edition without saving a snapshot.
 #[tauri::command]
 pub fn get_game_settings(
     state: tauri::State<'_, SharedState>,
@@ -292,5 +292,42 @@ mod tests {
         let error =
             ensure_nonempty_settings(&HashMap::new(), "待保存的 Settings.json").unwrap_err();
         assert!(error.to_string().contains("无法创建完整"));
+    }
+
+    #[test]
+    fn default_launch_copies_the_saved_account_fps_and_other_graphics_values() {
+        let root = temp_dir("launch_account_fps");
+        let saved_games = root.join("saved-games");
+        std::fs::create_dir(&saved_games).unwrap();
+        let config = GlobalConfig {
+            accounts_dir: root.join("accounts").to_string_lossy().into_owned(),
+            cn_saved_games_path: saved_games.to_string_lossy().into_owned(),
+            ..GlobalConfig::default()
+        };
+        let account_dir =
+            AccountManager::account_dir_checked(&config.accounts_dir, "acount1").unwrap();
+        std::fs::create_dir_all(&account_dir).unwrap();
+        let mut meta = AccountMeta::new("acount1");
+        meta.region = Some("CN".into());
+        meta.auth_mode = Some("token".into());
+        AccountManager::save_meta(&config.accounts_dir, &meta).unwrap();
+        let system = saved_games.join("Settings.json");
+        std::fs::write(&system, br#"{"Framerate Cap":60}"#).unwrap();
+        let account_settings = HashMap::from([
+            ("Framerate Cap".into(), Value::from(30)),
+            ("Texture Quality".into(), Value::from(3)),
+        ]);
+        save_account_settings_with_config(&config, &meta.id, &account_settings).unwrap();
+        assert!(
+            AccountManager::load_meta(&config.accounts_dir, &meta.id)
+                .unwrap()
+                .has_customized_settings
+        );
+        assert_eq!(std::fs::read(&system).unwrap(), br#"{"Framerate Cap":60}"#);
+        crate::commands::account::copy_account_settings_to_system(&account_dir, &saved_games)
+            .unwrap();
+        let settings = super::read_required_settings_file(&system, "test").unwrap();
+        assert_eq!(settings, account_settings);
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

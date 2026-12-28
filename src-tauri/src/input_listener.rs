@@ -350,6 +350,35 @@ fn dispatch_capability_shortcut(shortcut: &str) -> bool {
     }
 }
 
+/// Delivers a module action exactly as its hotkey would, for an on-screen
+/// control. Whatever currently silences the hotkey silences the control too.
+pub(crate) fn press_capability_shortcut(owner_id: &str, action: &str) -> Result<(), String> {
+    if SHORTCUT_CAPTURE_ACTIVE.load(Ordering::Acquire) {
+        return Err("正在录入快捷键，请完成后再试".into());
+    }
+    if hotkeys::is_suspended() {
+        return Err("自动输入进行中，请稍后再试".into());
+    }
+    if !OPTIONAL_SHORTCUTS_ALLOWED.load(Ordering::Acquire) {
+        return Err("当前模式没有启用模块快捷键".into());
+    }
+    let shortcut = capability_shortcuts()
+        .read()
+        .owners
+        .get(owner_id)
+        .and_then(|(_, routes)| {
+            routes
+                .iter()
+                .find(|(_, route)| route.action == action)
+                .map(|(shortcut, _)| shortcut.clone())
+        });
+    if shortcut.is_some_and(|shortcut| dispatch_capability_shortcut(&shortcut)) {
+        Ok(())
+    } else {
+        Err("模块快捷键尚未就绪，请稍后再试".into())
+    }
+}
+
 impl Drop for CapabilityShortcutRegistration {
     fn drop(&mut self) {
         let mut registry = capability_shortcuts().write();

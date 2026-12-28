@@ -203,6 +203,7 @@
 .mod-feature-with-options > .mod-feature-choice { height: 100%; }
 .mod-feature-with-options:has(.mod-feature-options) > .mod-feature-choice { height: auto; border-radius: 7px 7px 0 0; }
 .mod-feature-options { padding: 10px 12px 12px 34px; border: 1px solid var(--border-strong); border-top: 0; border-radius: 0 0 7px 7px; background: var(--surface-hover); }
+.mod-feature-options:not(:last-child) { border-radius: 0; }
 .mod-feature-options label { display: flex; align-items: center; gap: 8px; color: var(--text-secondary); font-size: var(--text-xs); cursor: pointer; }
 .mod-feature-options p { margin: 5px 0 0 21px; color: var(--text-muted); font-size: var(--text-2xs); line-height: 1.55; }
 .mod-feature-options:has(input:disabled) label { cursor: not-allowed; }

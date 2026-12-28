@@ -1212,16 +1212,18 @@ fn esc_layouts_reject_legacy_hud_cleanup_only_for_new_recipe() {
         ]);
         std::fs::write(path, serde_json::to_vec(&pause).unwrap()).unwrap();
     }
-    validate_esc_next_game_layouts(&root.join(name), name, 3).unwrap();
+    validate_esc_next_game_layouts(&root.join(name), name, 3, false).unwrap();
     let path = directory.join("HudWarningshd.json");
     let mut hud: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
     hud["children"].as_array_mut().unwrap().push(serde_json::json!({"fields":{"time":0.001,"message":"PanelManager:ClosePanel:D2RHubQuickRecreateEscArm"}}));
     std::fs::write(path, serde_json::to_vec(&hud).unwrap()).unwrap();
-    assert!(validate_esc_next_game_layouts(&root.join(name), name, 3)
-        .unwrap_err()
-        .contains("HUD"));
-    validate_esc_next_game_layouts(&root.join(name), name, 2).unwrap();
+    assert!(
+        validate_esc_next_game_layouts(&root.join(name), name, 3, false)
+            .unwrap_err()
+            .contains("HUD")
+    );
+    validate_esc_next_game_layouts(&root.join(name), name, 2, false).unwrap();
     std::fs::remove_dir_all(root).unwrap();
 }
 
@@ -1477,6 +1479,40 @@ fn room_tools_processing_can_disable_and_restore_default_hell() {
     document["room_tools_default_hell"] = "false".into();
     std::fs::write(path, serde_json::to_vec(&document).unwrap()).unwrap();
     assert!(validate_audio_mod(root.path(), name).is_err());
+}
+
+#[test]
+fn pause_menu_choices_are_recorded_and_inherited() {
+    let root = TemporaryDirectory::create(test_mods_directory("pause_options")).unwrap();
+    let name = "Pause";
+    let directory = root.path().join(name);
+    write_test_audio_mod(root.path(), name, current_audio_manifest(name));
+    let manifest = directory.join("audio-telemetry-manifest.json");
+    let untouched = std::fs::read(&manifest).unwrap();
+    super::room_tool_options::record_keep_source_pause(root.path(), name, false).unwrap();
+    assert_eq!(std::fs::read(&manifest).unwrap(), untouched);
+    let defaults = super::resolve_pause_options(Some(&directory), None, None).unwrap();
+    assert_eq!(defaults, super::generator::PauseOptions::default());
+
+    super::room_tool_options::record_keep_source_pause(root.path(), name, true).unwrap();
+    let mut document: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&manifest).unwrap()).unwrap();
+    document["feature_groups"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({
+            "id": "esc_next_game",
+            "recipe_version": 5,
+            "fingerprint": crate::domain::mod_processing::ESC_NEW_GAME_FINGERPRINT
+        }));
+    std::fs::write(&manifest, serde_json::to_vec(&document).unwrap()).unwrap();
+    let inherited = super::resolve_pause_options(Some(&directory), None, None).unwrap();
+    assert!(inherited.keep_source && inherited.esc_starts_next_game);
+    let explicit =
+        super::resolve_pause_options(Some(&directory), Some(false), Some(false)).unwrap();
+    assert_eq!(explicit, super::generator::PauseOptions::default());
+    super::room_tool_options::record_keep_source_pause(root.path(), name, false).unwrap();
+    assert!(!super::room_tool_options::keep_source_pause(&directory).unwrap());
 }
 
 #[test]
@@ -2102,5 +2138,73 @@ fn published_old_protocol_can_update_in_place_but_foreign_manifests_remain_block
     assert!(!foreign.ready);
     assert!(!foreign.update_required);
     assert_eq!(foreign.reason_code, "unsupported_mod");
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn local_esc_lobby_contract_rejects_recreating_a_game() {
+    use super::validation::layouts::validate_esc_next_game_layouts;
+    let root = test_mods_directory("esc-lobby-contract");
+    let name = "esc-lobby-probe";
+    write_test_room_tool_layouts(&root, name);
+    let directory = root
+        .join(name)
+        .join(format!("{name}.mpq/data/global/ui/layouts"));
+    let arm_path = directory.join("D2RHubQuickRecreateEscArmhd.json");
+    let mut arm: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&arm_path).unwrap()).unwrap();
+    fn update_action(value: &mut serde_json::Value) {
+        if value["name"] == "D2RHubEscNextGame" {
+            value["fields"]["onClickMessage"] =
+                serde_json::json!("PanelManager:OpenPanel:D2RHubEscExitToLobby");
+        }
+        if let Some(children) = value
+            .get_mut("children")
+            .and_then(serde_json::Value::as_array_mut)
+        {
+            for child in children {
+                update_action(child);
+            }
+        }
+    }
+    update_action(&mut arm);
+    std::fs::write(&arm_path, serde_json::to_vec(&arm).unwrap()).unwrap();
+    std::fs::write(directory.join("HudWarningshd.json"), br#"{"children":[]}"#).unwrap();
+    for name in ["pauselayouthd.json", "pauselayoutgardenhd.json"] {
+        let pause = serde_json::json!({"children":[
+            {"fields":{"time":0.01,"message":"PanelManager:OpenPanel:D2RHubQuickRecreateEscArm"}},
+            {"fields":{"time":0.5,"message":"PanelManager:ClosePanel:D2RHubQuickRecreateEscArm"}}
+        ]});
+        std::fs::write(directory.join(name), serde_json::to_vec(&pause).unwrap()).unwrap();
+    }
+    // The lobby layouts above must not pass as the variant that starts another game.
+    assert!(validate_esc_next_game_layouts(&root.join(name), name, 5, true).is_err());
+    let path = directory.join("D2RHubEscExitToLobbyhd.json");
+    let mut exit = serde_json::json!({"type":"MainMenuHDPanel","name":"D2RHubEscExitToLobby","fields":{"rect":{"x":-9999,"y":-9999,"scale":0.01}},"children":[
+        {"type":"TimerWidget","name":"D2RHubCloseEscArm","fields":{"time":0.001,"message":"PanelManager:ClosePanel:D2RHubQuickRecreateEscArm"}},
+        {"type":"TimerWidget","name":"D2RHubEscExitOpenPause","fields":{"time":0.01,"message":"PanelManager:OpenPanel:PauseLayoutGarden"}},
+        {"type":"TimerWidget","name":"D2RHubEscExitDisarmBeforeExit","fields":{"time":0.05,"message":"PanelManager:ClosePanel:D2RHubQuickRecreateEscArm"}},
+        {"type":"TimerWidget","name":"D2RHubEscExitCommit","fields":{"time":0.05,"message":"PausePanelMessage:ExitGame"}},
+        {"type":"TimerWidget","name":"D2RHubEscExitClose","fields":{"time":0.05,"message":"PanelManager:ClosePanel:D2RHubEscExitToLobby"}}
+    ]});
+    std::fs::write(&path, serde_json::to_vec(&exit).unwrap()).unwrap();
+    validate_esc_next_game_layouts(&root.join(name), name, 5, false).unwrap();
+    exit["children"].as_array_mut().unwrap().swap(2, 3);
+    std::fs::write(&path, serde_json::to_vec(&exit).unwrap()).unwrap();
+    assert!(validate_esc_next_game_layouts(&root.join(name), name, 5, false).is_err());
+    exit["children"].as_array_mut().unwrap().swap(2, 3);
+    for message in [
+        "CharacterSelect:LoadCharacter:2",
+        "CreateGame:CreateGame",
+        "JoinGame:JoinGame",
+    ] {
+        exit["children"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({"fields":{"time":0.05,"message":message}}));
+        std::fs::write(&path, serde_json::to_vec(&exit).unwrap()).unwrap();
+        assert!(validate_esc_next_game_layouts(&root.join(name), name, 5, false).is_err());
+        exit["children"].as_array_mut().unwrap().pop();
+    }
     std::fs::remove_dir_all(root).unwrap();
 }

@@ -49,3 +49,6 @@ src-tauri/processor/
 /dev/*-package-check/
 /dev/*-report.json
 /dev/vision-log-analysis*.json
+
+# Generated offline localization bundle (built from pinned source).
+/docs/zh-tw-offline.js

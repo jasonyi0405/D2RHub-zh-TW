@@ -38,3 +38,7 @@ D2RHub is a local Windows tool for managing multiple Diablo II: Resurrected acco
 项目有权授权的源码与原创素材采用 [MIT License](LICENSE)，第三方素材与商标见 [第三方声明](THIRD_PARTY_NOTICES.md)。D2RHub 是非官方第三方项目，与 Blizzard Entertainment 无隶属、授权或背书关系。
 
 [报告问题](https://github.com/gjy991229/D2RHub/issues) · [参与讨论](https://github.com/gjy991229/D2RHub/discussions)
+
+## 本機繁中修訂
+
+本機 `zh-TW-r3` 以 v0.9.123 為基準，補齊設定中心、帳號頁籤、快捷鍵欄位與 Mod 加工進度訊息的繁中入口；星號常用方案與啟動方案快捷鍵皆支援 6 組。保留 TZ 繁中、帳號 Mod 指派背景執行及雙擊 Esc／敵對返回遊戲大廳客製。官方簡中、英文及來源版本保留；操作、固定來源、驗證限制與再次建置請見 [繁中維護說明](docs/zh-TW-maintenance.md)。

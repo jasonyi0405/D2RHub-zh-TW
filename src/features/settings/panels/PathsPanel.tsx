@@ -1,3 +1,4 @@
+import { useChineseUiCopy, useUiCopy } from "../../../localization/useUiCopy";
 import { BrowserPathField } from "../../../components/config/BrowserPathField";
 import { DetectedPathButton } from "../../../components/config/DetectedPathButton";
 import "./corePanels.css";
@@ -46,9 +47,13 @@ function InstallationProfileFields({
   pickFolder,
   applyDetectedPath,
 }: InstallationProfileFieldsProps) {
+  const tw = useChineseUiCopy(config.app_language);
+  const copy = useUiCopy(config.app_language);
   const isCn = edition === "CN";
   const en = config.app_language === "en-US";
-  const label = isCn ? "国服" : "国际服";
+  const label = isCn ? copy("国服", "China edition") : copy("国际服", "Global edition");
+  const gameFolder = copy("{edition}游戏安装目录", "{edition} game folder", { edition: label });
+  const settingsFolder = copy("{edition}配置目录", "{edition} settings folder", { edition: label });
   const fields: Record<"game" | "savedGames", InstallationPathField> = isCn
     ? { game: "cn_game_path", savedGames: "cn_saved_games_path" }
     : { game: "global_game_path", savedGames: "global_saved_games_path" };
@@ -63,8 +68,8 @@ function InstallationProfileFields({
           <p className="text-xs font-semibold text-text-secondary">{label}</p>
           <p className="text-2xs text-text-muted mt-0.5">
             {isCn
-              ? (en ? "Battle.net or Token. The configuration folder is only used for per-account graphics settings." : "支持战网或 Token；配置目录仅用于账号独立画质。")
-              : (en ? "Asia, Americas, and Europe. Token or Steam. The configuration folder is only used for per-account graphics settings." : "亚/美/欧服共用，支持 Token 或 Steam；配置目录仅用于账号独立画质。")}
+              ? (en ? "Battle.net or Token. The configuration folder is only used for per-account graphics settings." : tw("支持战网或 Token；配置目录仅用于账号独立画质。"))
+              : (en ? "Asia, Americas, and Europe. Token or Steam. The configuration folder is only used for per-account graphics settings." : tw("亚/美/欧服共用，支持 Token 或 Steam；配置目录仅用于账号独立画质。"))}
           </p>
         </div>
         {hasConfiguration && <Button size="sm" className="shrink-0 whitespace-nowrap" onClick={() => clearEdition(edition)}>清除此版本</Button>}
@@ -72,7 +77,7 @@ function InstallationProfileFields({
 
       {hasConfiguration && !profileComplete && (
         <p className="text-xs text-text-muted leading-relaxed">
-          {isCn ? (en ? "To add a China account, select Battle.net.exe and the game folder." : "添加国服账号需要国服战网客户端和游戏安装目录。") : (en ? "To add an international account, select the game folder." : "添加国际服账号需要游戏安装目录。")}
+          {isCn ? (en ? "To add a China account, select Battle.net.exe and the game folder." : tw("添加国服账号需要国服战网客户端和游戏安装目录。")) : (en ? "To add an international account, select the game folder." : tw("添加国际服账号需要游戏安装目录。"))}
         </p>
       )}
 
@@ -80,18 +85,18 @@ function InstallationProfileFields({
         <>
           <label htmlFor="path-cn-bnet" className="text-xs text-text-muted block">国服战网客户端 (Battle.net.exe)</label>
           <div className="path-input-row">
-            <input id="path-cn-bnet" aria-label="国服战网客户端 (Battle.net.exe)" title={config.cn_battle_net_path} placeholder={en ? "Choose Battle.net.exe" : "最终选择 Battle.net.exe"} type="text" value={config.cn_battle_net_path} readOnly className="min-w-0 flex-1 h-9 px-3 rounded-lg bg-surface-hover text-xs border border-border-default text-text-primary" />
-            <DetectedPathButton en={en} path={detectedPaths.battleNet} current={config["cn_battle_net_path"]} onSelect={path => applyDetectedPath("cn_battle_net_path", path)} />
-        <Button aria-label="浏览国服战网客户端" size="sm" className="shrink-0 whitespace-nowrap" onClick={() => pickFile("cn_battle_net_path", "国服 Battle.net.exe", ["exe"])}>浏览</Button>
+            <input id="path-cn-bnet" aria-label="国服战网客户端 (Battle.net.exe)" title={config.cn_battle_net_path} placeholder={en ? "Choose Battle.net.exe" : tw("最终选择 Battle.net.exe")} type="text" value={config.cn_battle_net_path} readOnly className="min-w-0 flex-1 h-9 px-3 rounded-lg bg-surface-hover text-xs border border-border-default text-text-primary" />
+            <DetectedPathButton en={en} language={config.app_language} path={detectedPaths.battleNet} current={config["cn_battle_net_path"]} onSelect={path => applyDetectedPath("cn_battle_net_path", path)} />
+            <Button aria-label="浏览国服战网客户端" size="sm" className="shrink-0 whitespace-nowrap" onClick={() => pickFile("cn_battle_net_path", "国服 Battle.net.exe", ["exe"])}>浏览</Button>
           </div>
         </>
       )}
 
       <label htmlFor={`path-${fields.game}`} className="text-xs text-text-muted block">游戏安装目录</label>
       <div className="path-input-row">
-        <input id={`path-${fields.game}`} aria-label={`${label}游戏安装目录`} title={config[fields.game]} placeholder={en ? "Choose Diablo II Resurrected (containing D2R.exe)" : "最终选择 游戏文件夹（包含 D2R.exe）"} type="text" value={config[fields.game]} readOnly className="min-w-0 flex-1 h-9 px-3 rounded-lg bg-surface-hover text-xs border border-border-default text-text-primary" />
-        <DetectedPathButton en={en} path={detectedPaths.battleGame} current={config[fields.game]} onSelect={path => applyDetectedPath(fields.game, path)} />
-        <Button aria-label={`浏览${label}游戏安装目录`} size="sm" className="shrink-0 whitespace-nowrap" onClick={() => pickFolder(fields.game, `${label}游戏安装目录`)}>浏览</Button>
+        <input id={`path-${fields.game}`} aria-label={gameFolder} title={config[fields.game]} placeholder={en ? "Choose Diablo II Resurrected (containing D2R.exe)" : tw("最终选择 游戏文件夹（包含 D2R.exe）")} type="text" value={config[fields.game]} readOnly className="min-w-0 flex-1 h-9 px-3 rounded-lg bg-surface-hover text-xs border border-border-default text-text-primary" />
+        <DetectedPathButton en={en} language={config.app_language} path={detectedPaths.battleGame} current={config[fields.game]} onSelect={path => applyDetectedPath(fields.game, path)} />
+        <Button aria-label={copy("浏览{folder}", "Browse for {folder}", { folder: gameFolder })} size="sm" className="shrink-0 whitespace-nowrap" onClick={() => pickFolder(fields.game, gameFolder)}>浏览</Button>
       </div>
 
 
@@ -99,9 +104,9 @@ function InstallationProfileFields({
         配置目录（可选） · Diablo II Resurrected{isCn ? " (CN)" : ""}
       </label>
       <div className="path-input-row">
-        <input id={`path-${fields.savedGames}`} aria-label={`${label}配置目录`} title={config[fields.savedGames]} placeholder={`最终选择 Diablo II Resurrected${isCn ? " (CN)" : ""}`} type="text" value={config[fields.savedGames]} readOnly className="min-w-0 flex-1 h-9 px-3 rounded-lg bg-surface-hover text-xs border border-border-default text-text-primary" />
-        <DetectedPathButton en={en} path={detectedSavedGames} current={config[fields.savedGames]} onSelect={path => applyDetectedPath(fields.savedGames, path)} />
-        <Button aria-label={`浏览${label}配置目录`} size="sm" className="shrink-0 whitespace-nowrap" onClick={() => pickFolder(fields.savedGames, `${label}配置目录`)}>浏览</Button>
+        <input id={`path-${fields.savedGames}`} aria-label={settingsFolder} title={config[fields.savedGames]} placeholder={copy("最终选择 {game}", "Choose {game}", { game: `Diablo II Resurrected${isCn ? " (CN)" : ""}` })} type="text" value={config[fields.savedGames]} readOnly className="min-w-0 flex-1 h-9 px-3 rounded-lg bg-surface-hover text-xs border border-border-default text-text-primary" />
+        <DetectedPathButton en={en} language={config.app_language} path={detectedSavedGames} current={config[fields.savedGames]} onSelect={path => applyDetectedPath(fields.savedGames, path)} />
+        <Button aria-label={copy("浏览{folder}", "Browse for {folder}", { folder: settingsFolder })} size="sm" className="shrink-0 whitespace-nowrap" onClick={() => pickFolder(fields.savedGames, settingsFolder)}>浏览</Button>
       </div>
 
 
@@ -111,7 +116,7 @@ function InstallationProfileFields({
         <div className="flex items-start gap-2 px-3 py-2.5 rounded-lg" style={{ background: "var(--toast-warning-bg)", border: "1px solid var(--toast-warning-border)" }}>
           <ShieldAlert size={14} className="text-warning shrink-0 mt-0.5" />
           <p className="text-xs text-text-secondary leading-relaxed">
-            {label}配置目录中未检测到 Settings.json，保存新的配置目录时将创建默认模板。
+            {copy("{folder}中未检测到 Settings.json，保存新的配置目录时将创建默认模板。", "Settings.json was not found in the {folder}. A default template will be created when the new folder is saved.", { folder: settingsFolder })}
           </p>
         </div>
       )}
@@ -130,6 +135,8 @@ export function PathsPanel({
   pickFolder,
   applyDetectedPath,
 }: PathsPanelProps) {
+  const tw = useChineseUiCopy(config.app_language);
+  const copy = useUiCopy(config.app_language);
   const en = config.app_language === "en-US";
   return (
     <div className="settings-content-grid settings-paths-grid">
@@ -158,27 +165,27 @@ export function PathsPanel({
           applyDetectedPath={applyDetectedPath}
         />
         <div className="border-t border-border-default/50 pt-3">
-        <SteamPathField gameDirectory={steamGame} value={config.steam_path ?? ""} en={en} onChange={path => updateConfig(next => { next.steam_path = path; })} />
+        <SteamPathField language={config.app_language} gameDirectory={steamGame} value={config.steam_path ?? ""} en={en} onChange={path => updateConfig(next => { next.steam_path = path; })} />
         </div>
       </div>
 
       <details className="spatial-panel p-3 space-y-2">
         <summary className="settings-advanced-summary">辅助路径与浏览器 <span>按需修改</span></summary>
         {([
-          ["program_data_agent_path", "Agent.exe 目录", "Agent 目录", "agent"],
-          ["app_data_roaming_bnet_path", "Battle.net 数据目录", "Roaming 战网目录", "roaming"],
-        ] as const).map(([field, label, dialogTitle, detectedKey]) => (
+          ["program_data_agent_path", copy("Agent.exe 目录", "Agent.exe folder"), "agent"],
+          ["app_data_roaming_bnet_path", copy("Battle.net 数据目录", "Battle.net data folder"), "roaming"],
+        ] as const).map(([field, label, detectedKey]) => (
           <div className="space-y-2" key={field}>
             <label htmlFor={`path-${field}`} className="text-xs text-text-muted block">{label}</label>
             <div className="path-input-row">
-              <input id={`path-${field}`} aria-label={label} title={config[field]} placeholder={en ? "Choose a folder" : "浏览选择目录"} type="text" value={config[field]} readOnly className="min-w-0 flex-1 h-9 px-3 rounded-lg bg-surface-hover text-xs border border-border-default text-text-primary" />
-              <DetectedPathButton en={en} path={detectedPaths[detectedKey]} current={config[field]} onSelect={path => applyDetectedPath(field, path)} />
-              <Button aria-label={`浏览${label}`} size="sm" className="shrink-0 whitespace-nowrap" onClick={() => pickFolder(field, dialogTitle)}>浏览</Button>
+              <input id={`path-${field}`} aria-label={label} title={config[field]} placeholder={en ? "Detect automatically or browse" : tw("自动探测，或浏览选择")} type="text" value={config[field]} readOnly className="min-w-0 flex-1 h-9 px-3 rounded-lg bg-surface-hover text-xs border border-border-default text-text-primary" />
+              <DetectedPathButton en={en} language={config.app_language} path={detectedPaths[detectedKey]} current={config[field]} onSelect={path => applyDetectedPath(field, path)} />
+              <Button aria-label={copy("浏览{folder}", "Browse for {folder}", { folder: label })} size="sm" className="shrink-0 whitespace-nowrap" onClick={() => pickFolder(field, label)}>浏览</Button>
             </div>
           </div>
         ))}
 
-        <BrowserPathField type={config.browser_type} path={config.browser_path} en={en}
+        <BrowserPathField language={config.app_language} type={config.browser_type} path={config.browser_path} en={en}
           onChange={(type, path) => updateConfig(next => { next.browser_type = type; next.browser_path = path; })} />
       </details>
     </div>

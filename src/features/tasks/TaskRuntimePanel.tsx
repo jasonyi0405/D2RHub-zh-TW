@@ -1,3 +1,5 @@
+import { normalizeUiLanguage, uiCopy, withTaiwanLocale, type UiLanguage } from "../../localization/locale";
+import { formatTaskMessage, formatTaskStep } from "../../localization/taskMessages";
 import { ProgressBar } from "../../components/ui/ProgressBar";
 import {
   Ban,
@@ -17,14 +19,14 @@ import { taskGateway, type TaskGateway } from "./gateway";
 import { subscribeBeforeReadingTasks, type TaskSnapshotMap } from "./taskSync";
 import type { TaskSnapshot, TaskState, TaskTimelineEntry } from "./types";
 
-type Language = "zh-CN" | "en-US";
+type Language = UiLanguage;
 
 interface TaskRuntimePanelProps {
   language?: string | null;
   gateway?: TaskGateway;
 }
 
-const COPY = {
+const COPY = withTaiwanLocale({
   "zh-CN": {
     title: "后台任务",
     description: "查看账号启动、初始化、Mod 加工与自动跟房的进度，需要时可取消或查看执行详情。",
@@ -79,9 +81,9 @@ const COPY = {
       cancelled: "Cancelled",
     } satisfies Record<TaskState, string>,
   },
-} as const;
+});
 
-const KIND_LABELS: Record<Language, Record<string, string>> = {
+const KIND_LABELS: Record<Language, Record<string, string>> = withTaiwanLocale({
   "zh-CN": {
     "account-launch": "账号启动",
     "battle-net-launch": "Battle.net 启动",
@@ -106,7 +108,7 @@ const KIND_LABELS: Record<Language, Record<string, string>> = {
     "audio-mod-upgrade": "Mod upgrade",
     "room-automation": "Room automation",
   },
-};
+});
 
 function stateIcon(state: TaskState) {
   if (state === "succeeded") return CheckCircle2;
@@ -127,7 +129,7 @@ export function TaskRuntimePanel({
   language,
   gateway = taskGateway,
 }: TaskRuntimePanelProps) {
-  const locale: Language = language === "en-US" ? "en-US" : "zh-CN";
+  const locale = normalizeUiLanguage(language);
   const copy = COPY[locale];
   const [tasks, setTasks] = useState<TaskSnapshotMap>(new Map());
   const [loading, setLoading] = useState(true);
@@ -295,10 +297,10 @@ export function TaskRuntimePanel({
                         {formatTime(task.started_at_ms, locale)}
                       </time>
                     </div>
-                    <p className="task-runtime-reason">{task.message || copy.noMessage}</p>
+                    <p className="task-runtime-reason">{task.message ? formatTaskMessage(task.message, locale) : copy.noMessage}</p>
                     {task.state === "failed" && <p className="task-runtime-next-step">{task.retryable
-                      ? (locale === "en-US" ? "Resolve the cause above, then retry this task." : "处理上述原因后，可重试此任务。")
-                      : (locale === "en-US" ? "Review the timeline, then return to the original feature to try again." : "查看时间线中的详情，再返回原功能重新操作。")}</p>}
+                      ? uiCopy("处理上述原因后，可重试此任务。", "Resolve the cause above, then retry this task.", locale)
+                      : uiCopy("查看时间线中的详情，再返回原功能重新操作。", "Review the timeline, then return to the original feature to try again.", locale)}</p>}
                     {task.state === "running" && (
                       <ProgressBar value={task.progress} label={`${KIND_LABELS[locale][task.kind] ?? task.kind} ${task.progress}%`} />
                     )}
@@ -348,8 +350,8 @@ export function TaskRuntimePanel({
                       {timeline[task.task_id]?.map(entry => (
                         <div key={entry.revision} className="task-runtime-timeline-row">
                           <time>{formatTime(entry.timestamp_ms, locale)}</time>
-                          <span>{entry.step}</span>
-                          <p>{entry.message || copy.noMessage}</p>
+                          <span>{formatTaskStep(entry.step, locale)}</span>
+                          <p>{entry.message ? formatTaskMessage(entry.message, locale) : copy.noMessage}</p>
                         </div>
                       ))}
                     </div>

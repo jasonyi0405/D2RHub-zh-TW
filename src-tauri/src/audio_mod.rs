@@ -48,6 +48,8 @@ pub struct InstalledMod {
     pub audio_reusable: bool,
     pub auto_exit_on_death_enabled: bool,
     pub room_tools_default_hell: bool,
+    pub keep_source_pause: bool,
+    pub esc_starts_next_game: bool,
     pub scene_audio_enabled: bool,
 }
 
@@ -547,6 +549,8 @@ pub async fn prepare_audio_mod(
     include_scene_audio: Option<bool>,
     include_room_tools: Option<bool>,
     room_tools_default_hell: Option<bool>,
+    keep_source_pause: Option<bool>,
+    esc_starts_next_game: Option<bool>,
     include_esc_next_game: Option<bool>,
     include_scene_shortcuts: Option<bool>,
     include_party_loot: Option<bool>,
@@ -567,6 +571,8 @@ pub async fn prepare_audio_mod(
             include_scene_audio,
             include_room_tools,
             room_tools_default_hell,
+            keep_source_pause,
+            esc_starts_next_game,
             include_esc_next_game,
             include_scene_shortcuts,
             include_party_loot,
@@ -595,6 +601,8 @@ async fn prepare_audio_mod_task(
         include_scene_audio,
         include_room_tools,
         room_tools_default_hell,
+        keep_source_pause,
+        esc_starts_next_game,
         include_esc_next_game,
         include_scene_shortcuts,
         include_party_loot,
@@ -615,6 +623,8 @@ async fn prepare_audio_mod_task(
         include_scene_audio,
         include_room_tools,
         room_tools_default_hell,
+        keep_source_pause,
+        esc_starts_next_game,
         include_esc_next_game,
         include_scene_shortcuts,
         include_party_loot,
@@ -648,6 +658,8 @@ async fn prepare_audio_mod_task(
             _include_scene_audio: include_scene_audio,
             include_room_tools,
             room_tools_default_hell,
+            keep_source_pause,
+            esc_starts_next_game,
             include_esc_next_game,
             include_scene_shortcuts,
             include_party_loot,
@@ -672,6 +684,23 @@ async fn prepare_audio_mod_task(
     result
 }
 
+/// Explicit choices win; otherwise inherit what the source or the installed Mod already uses.
+fn resolve_pause_options(
+    directory: Option<&Path>,
+    keep_source_pause: Option<bool>,
+    esc_starts_next_game: Option<bool>,
+) -> Result<generator::PauseOptions, String> {
+    Ok(generator::PauseOptions {
+        keep_source: match (keep_source_pause, directory) {
+            (Some(keep), _) => keep,
+            (None, Some(directory)) => room_tool_options::keep_source_pause(directory)?,
+            (None, None) => false,
+        },
+        esc_starts_next_game: esc_starts_next_game
+            .unwrap_or_else(|| directory.is_some_and(room_tool_options::esc_starts_next_game)),
+    })
+}
+
 struct PrepareAudioModRequest {
     account_id: String,
     edition: Option<String>,
@@ -682,6 +711,8 @@ struct PrepareAudioModRequest {
     _include_scene_audio: Option<bool>,
     include_room_tools: Option<bool>,
     room_tools_default_hell: Option<bool>,
+    keep_source_pause: Option<bool>,
+    esc_starts_next_game: Option<bool>,
     include_esc_next_game: Option<bool>,
     include_scene_shortcuts: Option<bool>,
     include_party_loot: Option<bool>,
@@ -706,6 +737,8 @@ async fn prepare_audio_mod_impl(
         _include_scene_audio: _,
         include_room_tools,
         room_tools_default_hell,
+        keep_source_pause,
+        esc_starts_next_game,
         include_esc_next_game,
         include_scene_shortcuts,
         include_party_loot,
@@ -769,6 +802,13 @@ async fn prepare_audio_mod_impl(
         include_jcy_inventory,
     )?;
 
+    let pause_options = resolve_pause_options(
+        source_directory.as_deref(),
+        keep_source_pause,
+        esc_starts_next_game,
+    )?
+    .applicable(requested_features);
+
     emit_prepare_progress(
         &app,
         Some(task),
@@ -789,6 +829,7 @@ async fn prepare_audio_mod_impl(
             mod_name: &mod_name,
             source_directory: source_directory.as_deref(),
             requested_features,
+            pause_options,
             progress_ceiling: 100,
             audio_options: Some(&rebuild::AudioOptions {
                 areas: "all".into(),
@@ -805,6 +846,11 @@ async fn prepare_audio_mod_impl(
             .unwrap_or(true),
     );
     room_tool_options::configure(output_directory, &mod_name, default_hell)?;
+    room_tool_options::record_keep_source_pause(
+        output_directory,
+        &mod_name,
+        pause_options.keep_source,
+    )?;
     let mut generated = validate_generator_output(
         output_directory,
         &mod_name,
@@ -880,6 +926,8 @@ pub async fn upgrade_audio_mod(
     include_scene_audio: Option<bool>,
     include_room_tools: Option<bool>,
     room_tools_default_hell: Option<bool>,
+    keep_source_pause: Option<bool>,
+    esc_starts_next_game: Option<bool>,
     include_esc_next_game: Option<bool>,
     include_scene_shortcuts: Option<bool>,
     include_party_loot: Option<bool>,
@@ -901,6 +949,8 @@ pub async fn upgrade_audio_mod(
             include_scene_audio,
             include_room_tools,
             room_tools_default_hell,
+            keep_source_pause,
+            esc_starts_next_game,
             include_esc_next_game,
             include_scene_shortcuts,
             include_party_loot,
@@ -929,6 +979,8 @@ async fn upgrade_audio_mod_task(
         include_scene_audio,
         include_room_tools,
         room_tools_default_hell,
+        keep_source_pause,
+        esc_starts_next_game,
         include_esc_next_game,
         include_scene_shortcuts,
         include_party_loot,
@@ -949,6 +1001,8 @@ async fn upgrade_audio_mod_task(
         include_scene_audio,
         include_room_tools,
         room_tools_default_hell,
+        keep_source_pause,
+        esc_starts_next_game,
         include_esc_next_game,
         include_scene_shortcuts,
         include_party_loot,
@@ -982,6 +1036,8 @@ async fn upgrade_audio_mod_task(
             include_scene_audio,
             include_room_tools,
             room_tools_default_hell,
+            keep_source_pause,
+            esc_starts_next_game,
             include_esc_next_game,
             include_scene_shortcuts,
             include_party_loot,
@@ -1022,6 +1078,8 @@ pub(crate) enum AudioModTaskRetryPayload {
         include_scene_audio: Option<bool>,
         include_room_tools: Option<bool>,
         room_tools_default_hell: Option<bool>,
+        keep_source_pause: Option<bool>,
+        esc_starts_next_game: Option<bool>,
         include_esc_next_game: Option<bool>,
         include_scene_shortcuts: Option<bool>,
         include_party_loot: Option<bool>,
@@ -1039,6 +1097,8 @@ pub(crate) enum AudioModTaskRetryPayload {
         include_scene_audio: Option<bool>,
         include_room_tools: Option<bool>,
         room_tools_default_hell: Option<bool>,
+        keep_source_pause: Option<bool>,
+        esc_starts_next_game: Option<bool>,
         include_esc_next_game: Option<bool>,
         include_scene_shortcuts: Option<bool>,
         include_party_loot: Option<bool>,
@@ -1079,6 +1139,8 @@ struct UpgradeAudioModRequest {
     include_scene_audio: Option<bool>,
     include_room_tools: Option<bool>,
     room_tools_default_hell: Option<bool>,
+    keep_source_pause: Option<bool>,
+    esc_starts_next_game: Option<bool>,
     include_esc_next_game: Option<bool>,
     include_scene_shortcuts: Option<bool>,
     include_party_loot: Option<bool>,
@@ -1103,6 +1165,8 @@ async fn upgrade_audio_mod_impl(
         include_scene_audio,
         include_room_tools,
         room_tools_default_hell,
+        keep_source_pause,
+        esc_starts_next_game,
         include_esc_next_game,
         include_scene_shortcuts,
         include_party_loot,
@@ -1142,11 +1206,27 @@ async fn upgrade_audio_mod_impl(
         include_jcy_inventory,
     )?;
     let current_validated = validate_audio_mod(&mods_directory, mod_name).ok();
+    let old_directory = mods_directory.join(mod_name);
+    let old_pause_options = resolve_pause_options(Some(&old_directory), None, None)?;
+    let requested_pause_options = resolve_pause_options(
+        Some(&old_directory),
+        keep_source_pause,
+        esc_starts_next_game,
+    )?;
+    // Processing already replaced the pause menu, so keeping the original one needs the source Mod.
+    let restore_source_pause = requested_pause_options.keep_source
+        && !old_pause_options.keep_source
+        && current_validated.as_ref().is_some_and(|current| {
+            current
+                .feature_groups
+                .iter()
+                .any(|group| matches!(group.id.as_str(), "in_game_room_tools" | "esc_next_game"))
+        });
     let rebuilding = include_scene_audio.is_some()
         || force_rebuild
+        || restore_source_pause
         || current.update_required
         || current_validated.is_none();
-    let old_directory = mods_directory.join(mod_name);
     validation::validate_recoverable_audio_mod_directory(
         &mods_directory,
         mod_name,
@@ -1185,8 +1265,10 @@ async fn upgrade_audio_mod_impl(
     };
     let default_hell =
         room_tools_default_hell.unwrap_or(room_tool_options::default_hell(&old_directory)?);
-    let room_options_changed = requested_features.room_tools
-        && default_hell != room_tool_options::default_hell(&old_directory)?;
+    let pause_options = requested_pause_options.applicable(requested_features);
+    let room_options_changed = (requested_features.room_tools
+        && default_hell != room_tool_options::default_hell(&old_directory)?)
+        || pause_options != old_pause_options.applicable(requested_features);
     if !rebuilding
         && !room_options_changed
         && current_validated
@@ -1236,12 +1318,18 @@ async fn upgrade_audio_mod_impl(
             mod_name,
             source_directory: source_directory.as_deref(),
             requested_features,
+            pause_options,
             progress_ceiling: 85,
             audio_options: Some(&audio_options),
         },
     )
     .await?;
     room_tool_options::configure(temporary_output.path(), mod_name, default_hell)?;
+    room_tool_options::record_keep_source_pause(
+        temporary_output.path(),
+        mod_name,
+        pause_options.keep_source,
+    )?;
     let generated = validate_generator_output(
         temporary_output.path(),
         mod_name,
@@ -1412,7 +1500,9 @@ pub(crate) async fn upgrade_activity_if_needed(
         Some(true),
         Some(true),
         None,
-        None,
+        None, // room_tools_default_hell
+        None, // keep_source_pause
+        None, // esc_starts_next_game
         None,
         None,
         None,
@@ -1450,7 +1540,16 @@ pub(crate) fn validate_runtime_feature_directory(
             .iter()
             .any(|g| g.id == "esc_next_game")
     {
-        return Err("敌对自动重开需要双击 Esc 下一局".into());
+        return Err("敌对自动退房需要双击 Esc 返回大厅".into());
+    }
+    // These features are driven by hostile auto-exit, which must not start another game.
+    if matches!(feature, "hostile_auto_restart" | "esc_next_game")
+        && crate::domain::mod_processing::esc_starts_next_game(&validated.feature_groups)
+    {
+        return Err(
+            "目标 Mod 的双击 Esc 设为直接开新房，不能用于敌对自动退房；请改为返回大厅后重新加工"
+                .into(),
+        );
     }
     Ok(validated.directory)
 }

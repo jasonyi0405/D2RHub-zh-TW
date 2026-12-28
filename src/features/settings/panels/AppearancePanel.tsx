@@ -1,5 +1,7 @@
 import { surfaceOpacityVars } from "../../../styles/surfaceOpacity";
 import { ThemeSample } from "../ThemeSample";
+import { useChineseUiCopy } from "../../../localization/useUiCopy";
+import { taiwanCopy } from "../../../localization/locale";
 import { ArrowRight, Check } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../../components/ui/Button";
@@ -45,8 +47,9 @@ export function AppearancePanel({
   onOpenOverlaySettings,
   navigationSaving,
 }: AppearancePanelProps) {
+  const tw = useChineseUiCopy(draft.app_language);
   const en = draft.app_language === "en-US";
-  const copy = en ? {
+  const sourceCopy = en ? {
     pending: "Appearance changes not saved yet", applied: "Appearance saved and applied",
     pendingDescription: "Apply saves your changes and updates the appearance now. Leaving this page or closing Settings does the same.",
     appliedDescription: "The theme, opacity, and text size use your saved settings.", apply: "Apply appearance",
@@ -64,6 +67,7 @@ export function AppearancePanel({
     font: "字体大小", fontDescription: "导航、表单和状态文字会按同一比例调整。",
     overlays: "悬浮窗外观与显示", overlayDescription: "独立设置悬浮窗主题、背景不透明度、显示开关和窗口位置。", overlaySettings: "悬浮窗设置",
   };
+  const copy = draft.app_language === "zh-TW" ? taiwanCopy(sourceCopy) : sourceCopy;
   const themeEnglish: Record<ThemeKey, { label: string; desc: string }> = {
     onyx: { label: "Dark", desc: "Black surfaces, high contrast" }, light: { label: "Light", desc: "Bright, clear, and quiet" },
     midnight: { label: "Midnight blue", desc: "Blue-gray with soft blue accents" }, forest: { label: "Forest green", desc: "Muted green with sage accents" },
@@ -80,7 +84,7 @@ export function AppearancePanel({
     <div className="settings-content-grid appearance-settings-grid" data-i18n-skip>
       <div className="appearance-apply-strip" data-dirty={dirty ? "true" : undefined}>
         <div>
-          <strong role="status">{applying ? (en ? "Saving and applying…" : "正在保存并应用…") : dirty ? copy.pending : copy.applied}</strong>
+          <strong role="status">{applying ? (en ? "Saving and applying…" : tw("正在保存并应用…")) : dirty ? copy.pending : copy.applied}</strong>
           <p>{dirty ? copy.pendingDescription : copy.appliedDescription}</p>
         </div>
         <Button
@@ -106,17 +110,18 @@ export function AppearancePanel({
           onChange={(event) => onChange({ app_language: event.target.value })}
           className="settings-input appearance-compact-control"
         >
-          <option value="zh-CN">中文</option>
-          <option value="en-US">English</option>
+          <option value="zh-CN" data-i18n-skip>简体中文</option>
+          <option value="zh-TW" data-i18n-skip>繁體中文</option>
+          <option value="en-US" data-i18n-skip>English</option>
         </select>
       </section>
 
       <section className="spatial-panel appearance-section appearance-language-section">
         <div className="appearance-section-heading">
-          <h3>{en ? "Interface motion" : "界面动效"}</h3>
+          <h3>{en ? "Interface motion" : tw("界面动效")}</h3>
         </div>
         <Toggle checked={draft.ui_motion !== "reduced"}
-          ariaLabel={en ? "Interface motion" : "界面动效"}
+          ariaLabel={en ? "Interface motion" : tw("界面动效")}
           onChange={enabled => onChange({ ui_motion: enabled ? "full" : "reduced" })} />
       </section>
 
@@ -125,11 +130,11 @@ export function AppearancePanel({
           <h3>{copy.theme}</h3>
           <p>{copy.themeDescription}</p>
         </div>
-        <figure className="theme-live-preview" aria-label={en ? "Appearance preview" : "窗口外观预览"}>
+        <figure className="theme-live-preview" aria-label={en ? "Appearance preview" : tw("窗口外观预览")}>
           <div className="theme-live-window" data-theme={draft.theme} data-font-scale={draft.font_scale}
             style={surfaceOpacityVars(draft.main_opacity, draft.theme)}>
             <div className="theme-live-title"><img src="/logo.png" alt="" /><strong>D2RHub</strong></div>
-            <div className="theme-live-readout"><span>{en ? "Background opacity" : "背景不透明度"}</span><b>{draft.main_opacity}%</b></div>
+            <div className="theme-live-readout"><span>{en ? "Background opacity" : tw("背景不透明度")}</span><b>{draft.main_opacity}%</b></div>
           </div>
         </figure>
         <div className="appearance-theme-options">
@@ -145,7 +150,7 @@ export function AppearancePanel({
                 onClick={() => onChange({ theme: option.id })}
               >
                 <ThemeSample theme={option.id} overlay={false} />
-                <span><strong>{en ? themeEnglish[option.id].label : option.label}</strong><small>{en ? themeEnglish[option.id].desc : option.desc}</small></span>
+                <span><strong>{en ? themeEnglish[option.id].label : tw(option.label)}</strong><small>{en ? themeEnglish[option.id].desc : tw(option.desc)}</small></span>
                 {active && <Check size={14} aria-hidden="true" />}
               </button>
             );
@@ -202,9 +207,9 @@ export function AppearancePanel({
         </div>
         <div className="appearance-font-options">
           {([
-            { id: "small", label: en ? "Small" : "较小", sample: "Aa" },
-            { id: "default", label: en ? "Default" : "默认", sample: "Aa" },
-            { id: "large", label: en ? "Large" : "较大", sample: "Aa" },
+            { id: "small", label: en ? "Small" : tw("较小"), sample: "Aa" },
+            { id: "default", label: en ? "Default" : tw("默认"), sample: "Aa" },
+            { id: "large", label: en ? "Large" : tw("较大"), sample: "Aa" },
           ] as const).map((option) => (
             <button
               key={option.id}

@@ -284,6 +284,23 @@ describe("account creation wizard", () => {
     expect(view.onDone).not.toHaveBeenCalled();
   });
 
+  it("updates Battle.net progress labels in all three languages during an active connection", async () => {
+    const initialization = deferred<void>();
+    mocks.initializeBnetAccount.mockReturnValue(initialization.promise);
+    const view = mount();
+    enterBnetWithEvents();
+    await act(async () => {});
+    expect(screen.getByText("保存认证快照")).toBeTruthy();
+    mocks.config = { ...mocks.config, app_language: "zh-TW" };
+    view.update({});
+    expect(screen.getByText("儲存認證快照")).toBeTruthy();
+    mocks.config = { ...mocks.config, app_language: "en-US" };
+    view.update({});
+    expect(screen.getByText("Save snapshot")).toBeTruthy();
+    expect(mocks.initializeBnetAccount).toHaveBeenCalledExactlyOnceWith("pending");
+    await act(async () => initialization.resolve());
+  });
+
   it.each(["button", "external-close"] as const)("does not repeat Battle.net completion after %s", async action => {
     vi.useFakeTimers();
     const view = mount();

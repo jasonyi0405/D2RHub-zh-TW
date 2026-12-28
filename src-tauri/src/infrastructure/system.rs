@@ -1237,35 +1237,63 @@ fn find_bnet_window() -> Option<isize> {
     }
 }
 
-/// 纯 Rust 发送按键：空格 + 回车（静默后台投递，无 PowerShell，不抢占键盘焦点）
-pub fn send_keys_to_window(pid: u32) -> Result<(), AppError> {
+/// 一次登录按键（空格 + 回车）的实际投递结果。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LoginKeyDelivery {
+    /// 四条按键消息都已进入游戏窗口的消息队列。
+    Posted,
+    /// 目标进程还没有可见窗口，本次没有投递任何按键。
+    WindowNotFound,
+    /// 找到了窗口，但至少一条按键消息被系统拒收。
+    PostRejected,
+}
+
+/// 纯 Rust 发送按键：空格 + 回车（静默后台投递，无 PowerShell，不抢占键盘焦点），
+/// 并如实回报是否送达，供启动日志区分“按键已送达”和“窗口尚未出现”。
+pub fn post_login_keys(pid: u32) -> LoginKeyDelivery {
     #[cfg(target_os = "windows")]
     {
         // 该函数在启动阶段每 500ms 调用一次。窗口存在本身就足以证明目标
         // 进程仍可接收消息，无需每次都刷新完整系统进程表。
-        if let Some(hwnd) = find_game_hwnd(pid) {
-            extern "system" {
-                fn PostMessageW(hWnd: isize, Msg: u32, wParam: usize, lParam: isize) -> i32;
-            }
-            const WM_KEYDOWN: u32 = 0x0100;
-            const WM_KEYUP: u32 = 0x0101;
+        let Some(hwnd) = find_game_hwnd(pid) else {
+            return LoginKeyDelivery::WindowNotFound;
+        };
+        extern "system" {
+            fn PostMessageW(hWnd: isize, Msg: u32, wParam: usize, lParam: isize) -> i32;
+        }
+        const WM_KEYDOWN: u32 = 0x0100;
+        const WM_KEYUP: u32 = 0x0101;
 
-            unsafe {
-                // Post Space Key
-                PostMessageW(hwnd, WM_KEYDOWN, VK_SPACE, 0);
-                std::thread::sleep(std::time::Duration::from_millis(30));
-                PostMessageW(hwnd, WM_KEYUP, VK_SPACE, 0xC0000001);
+        let mut all_posted = true;
+        unsafe {
+            // Post Space Key
+            all_posted &= PostMessageW(hwnd, WM_KEYDOWN, VK_SPACE, 0) != 0;
+            std::thread::sleep(std::time::Duration::from_millis(30));
+            all_posted &= PostMessageW(hwnd, WM_KEYUP, VK_SPACE, 0xC0000001) != 0;
 
-                std::thread::sleep(std::time::Duration::from_millis(100));
+            std::thread::sleep(std::time::Duration::from_millis(100));
 
-                // Post Enter Key
-                PostMessageW(hwnd, WM_KEYDOWN, VK_RETURN, 0);
-                std::thread::sleep(std::time::Duration::from_millis(30));
-                PostMessageW(hwnd, WM_KEYUP, VK_RETURN, 0xC0000001);
-            }
+            // Post Enter Key
+            all_posted &= PostMessageW(hwnd, WM_KEYDOWN, VK_RETURN, 0) != 0;
+            std::thread::sleep(std::time::Duration::from_millis(30));
+            all_posted &= PostMessageW(hwnd, WM_KEYUP, VK_RETURN, 0xC0000001) != 0;
+        }
+        if all_posted {
+            LoginKeyDelivery::Posted
+        } else {
+            LoginKeyDelivery::PostRejected
         }
     }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = pid;
+        LoginKeyDelivery::WindowNotFound
+    }
+}
 
+/// 纯 Rust 发送按键：空格 + 回车（静默后台投递，无 PowerShell，不抢占键盘焦点）
+pub fn send_keys_to_window(pid: u32) -> Result<(), AppError> {
+    let _ = post_login_keys(pid);
     Ok(())
 }
 
@@ -1388,13 +1416,22 @@ pub fn open_user_guide(app: tauri::AppHandle) -> Result<(), crate::error::AppErr
         )));
     }
 
-    #[cfg(target_os = "windows")]
-    {
-        silent_cmd("cmd")
-            .args(["/C", "start", "", &guide_path.to_string_lossy()])
-            .spawn()
-            .map_err(|e| crate::error::AppError::FileError(format!("打开帮助文档失败: {}", e)))?;
-    }
+    let config = app
+        .state::<crate::state::SharedState>()
+        .configuration()
+        .snapshot();
+    let language = config
+        .as_ref()
+        .map_or("zh-CN", |config| match config.app_language.as_str() {
+            "zh-TW" => "zh-TW",
+            "en-US" | "en" => "en-US",
+            _ => "zh-CN",
+        });
+    let mut url = tauri::Url::from_file_path(&guide_path)
+        .map_err(|_| crate::error::AppError::FileError("帮助文档路径无效".into()))?;
+    url.query_pairs_mut().append_pair("lang", language);
+    open::that(url.as_str())
+        .map_err(|error| crate::error::AppError::FileError(format!("打开帮助文档失败: {error}")))?;
 
     Ok(())
 }

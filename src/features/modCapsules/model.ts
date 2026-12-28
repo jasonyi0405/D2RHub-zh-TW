@@ -3,6 +3,7 @@ import type {
   ModCapsuleAccountSelection,
   ModCapsulePool,
 } from "../../store/types";
+import { uiCopy } from "../../localization/locale";
 
 export const AUDIO_TELEMETRY_CAPSULE_FEATURE = "audio_telemetry";
 export const ROOM_TOOLS_CAPSULE_FEATURE = "in_game_room_tools";
@@ -18,11 +19,11 @@ export const HOSTILE_RESTART_CAPSULE_FEATURE = "hostile_auto_restart";
 const FEATURE_LABELS: Record<string, readonly [string, string]> = {
   [AUDIO_TELEMETRY_CAPSULE_FEATURE]: ["声纹识别", "Audio recognition"],
   [ROOM_TOOLS_CAPSULE_FEATURE]: ["局内房间工具", "In-game room tools"],
-  [HOSTILE_RESTART_CAPSULE_FEATURE]: ["敌对自动重开", "Hostile auto-restart"],
+  [HOSTILE_RESTART_CAPSULE_FEATURE]: ["敌对自动退房", "Hostile auto-exit"],
   [PARTY_LOOT_CAPSULE_FEATURE]: ["左侧玩家尸体拾取按钮", "Player loot buttons"],
   [JCY_INVENTORY_CAPSULE_FEATURE]: ["背包与仓库", "Inventory and stash"],
   [SCENE_SHORTCUTS_CAPSULE_FEATURE]: ["场景重开", "Scene restart"],
-  [ESC_NEXT_GAME_CAPSULE_FEATURE]: ["双击 Esc 下一局地狱", "Double Esc: next Hell game"],
+  [ESC_NEXT_GAME_CAPSULE_FEATURE]: ["双击 Esc 退房", "Double Esc: leave game"],
   [AUTO_EXIT_ON_DEATH_CAPSULE_FEATURE]: ["死亡自动退房", "Auto-exit on death"],
 };
 
@@ -30,6 +31,7 @@ export function capsuleFeatureLabels(
   capsule: ModCapsule,
   isEnglish = false,
   minimalMode = false,
+  language?: string | null,
 ): string[] {
   const visibleFeatures = minimalMode
     ? capsule.feature_groups.filter((feature) => feature === AUTO_EXIT_ON_DEATH_CAPSULE_FEATURE || feature === ESC_NEXT_GAME_CAPSULE_FEATURE || feature === SCENE_SHORTCUTS_CAPSULE_FEATURE || feature === PARTY_LOOT_CAPSULE_FEATURE || feature === HOSTILE_RESTART_CAPSULE_FEATURE || feature === JCY_INVENTORY_CAPSULE_FEATURE)
@@ -37,17 +39,18 @@ export function capsuleFeatureLabels(
   return visibleFeatures.map((feature) => {
     if (feature === AUTO_EXIT_ON_DEATH_CAPSULE_FEATURE
       && capsule.auto_exit_on_death_enabled === false) {
-      return isEnglish ? "Auto-exit on death (off)" : "死亡自动退房（已停用）";
+      return uiCopy("死亡自动退房（已停用）", "Auto-exit on death (off)", isEnglish ? "en-US" : language);
     }
-    return FEATURE_LABELS[feature]?.[isEnglish ? 1 : 0] ?? feature;
+    const copy = FEATURE_LABELS[feature];
+    return copy ? uiCopy(copy[0], copy[1], isEnglish ? "en-US" : language) : feature;
   });
 }
 
-export function capsuleBaseModLabel(capsule: ModCapsule, isEnglish = false): string {
+export function capsuleBaseModLabel(capsule: ModCapsule, isEnglish = false, language?: string | null): string {
   const sourceName = capsule.source_mod_name?.trim();
-  if (!sourceName) return isEnglish ? "Original game" : "原版";
+  if (!sourceName) return uiCopy("原版", "Original game", isEnglish ? "en-US" : language);
   if (sourceName.toLocaleLowerCase() === capsule.name.trim().toLocaleLowerCase()) {
-    return isEnglish ? "Source unverified" : "来源待确认";
+    return uiCopy("来源待确认", "Source unverified", isEnglish ? "en-US" : language);
   }
   return sourceName;
 }

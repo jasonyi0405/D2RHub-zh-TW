@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { invokeCommand } from "../../platform/tauri";
+import { uiCopy } from "../../localization/locale";
+import { formatKnownAccountConfigError } from "../../localization/accountConfigMessages";
 import {
   AlertTriangle,
   ChevronDown,
@@ -433,10 +435,12 @@ export function AccountGridItem({
           <div className="drawer-body">
             <div className="drawer-grid">
               {drawerLoadError && (
-                <div className="scheme-settings-error hig-badge hig-badge-red" title={drawerLoadError}>
+                <div className="scheme-settings-error hig-badge hig-badge-red" data-i18n-skip
+                  title={formatKnownAccountConfigError(drawerLoadError, config?.app_language) ?? drawerLoadError}>
                   {drawerLoadError.includes("正在执行另一项操作")
-                    ? "账号配置正忙，请稍后重试"
-                    : `画质配置${drawerLoaded ? "保存" : "读取"}失败`}
+                    ? uiCopy("账号配置正忙，请稍后重试", "Account settings are busy. Try again shortly.", config?.app_language)
+                    : uiCopy(drawerLoaded ? "画质配置保存失败" : "画质配置读取失败",
+                      drawerLoaded ? "Could not save game settings" : "Could not read game settings", config?.app_language)}
                 </div>
               )}
               <div className="drawer-resolution-fps-row">
@@ -453,7 +457,7 @@ export function AccountGridItem({
                 </div>
 
                 <div className="drawer-field">
-                  <label className="micro-meta mb-1.5 block">FPS</label>
+                  <label className="micro-meta mb-1.5 block">{uiCopy("FPS 上限", "FPS cap", config?.app_language)}</label>
                   <div className="combo-input">
                     <input
                       type="number"
@@ -468,7 +472,7 @@ export function AccountGridItem({
                       disabled={drawerLoading}
                     />
                     <datalist id={`fps-options-${account.id}`}>
-                      {fpsOptions.map(f => <option key={f} value={f}>{f === 0 ? "无限制" : `${f} FPS`}</option>)}
+                      {fpsOptions.map(f => <option key={f} value={f}>{f === 0 ? uiCopy("无限制", "Unlimited", config?.app_language) : `${f} FPS`}</option>)}
                     </datalist>
                   </div>
                 </div>
@@ -500,14 +504,14 @@ export function AccountGridItem({
                         className="group/position relative flex items-center"
                         onMouseLeave={() => setPositionDelConfirmId(null)}
                       >
-                        <button
+                        <button data-i18n-skip-attrs
                           type="button"
                           aria-pressed={active}
                           className={`hig-badge mod-chip position-chip active:scale-[0.97] ${active ? "mod-chip-active" : ""}`}
                           onClick={event => { event.stopPropagation(); selectPosition(position.id); }}
                           title={`${position.name}（${position.x}, ${position.y}）`}
                         >
-                          <span>{position.name}</span>
+                          <span data-i18n-skip>{position.name}</span>
                           <span className="position-chip-coordinates">{position.x},{position.y}</span>
                         </button>
                         <button
@@ -548,7 +552,7 @@ export function AccountGridItem({
                         await invokeCommand("move_game_window", { accountId: account.id });
                         showToast("success", "已尝试复位游戏窗口");
                       } catch (err: any) {
-                        showToast("error", "复位窗口失败: " + err);
+                        showToast("error", `复位窗口失败: ${err}`);
                       }
                     }}
                     className="control-btn position-locate-button shrink-0"
@@ -692,9 +696,10 @@ export function AccountGridItem({
           </div>
           <AccountStatusLight
             name={display} running={account.is_running}
-            issue={!account.initialized ? "账号尚未初始化" : tokenMigrationRequired ? "请先迁移为 Token 直启" : null}
+            issue={!account.initialized ? uiCopy("账号尚未初始化", "Account is not initialized", config?.app_language)
+              : tokenMigrationRequired ? uiCopy("请先迁移为 Token 直启", "Switch to direct Token launch first", config?.app_language) : null}
             {...runtimeStatus}
-            english={english}
+            language={config?.app_language}
             activity={runtimeStatus?.activity || (progress?.status === "running" ? "启动中" : undefined)}
             disabled={isSelectionMode || runtimeStatus?.disabled}
             onRepair={() => {
@@ -768,7 +773,9 @@ export function AccountGridItem({
                   type="button"
                   ref={quickAnchor}
                   className="account-quick-toggle"
-                  aria-label={english ? `${display}: ${drawerExpanded ? "Close" : "Open"} quick settings` : `${display}：${drawerExpanded ? "收起" : "展开"}快捷配置`}
+                  aria-label={drawerExpanded
+                    ? uiCopy("{name}：收起快捷配置", "{name}: Close quick settings", config?.app_language, { name: display })
+                    : uiCopy("{name}：展开快捷配置", "{name}: Open quick settings", config?.app_language, { name: display })}
                   aria-expanded={drawerExpanded}
                   aria-haspopup="dialog"
                   onClick={e => { stop(e); if (expanded) void closeQuick(); else { setMoreOpen(false); handleCardClick(); } }}
@@ -824,7 +831,7 @@ export function AccountGridItem({
         <Button ref={deleteCancel} variant="ghost" onClick={() => setConfirmDel(false)}>{english ? 'Cancel' : '取消'}</Button>
         <Button variant="danger" onClick={() => { setConfirmDel(false); onDelete(account.id); }}>{english ? 'Delete account' : '删除账号'}</Button>
       </>}>
-        <p className="text-sm text-text-secondary">{english ? 'Delete the local profile for “' + display + '”? This cannot be undone here.' : '确定删除“' + display + '”的本地账号配置吗？删除后无法在这里撤销。'}</p>
+        <p data-i18n-skip className="text-sm text-text-secondary">{uiCopy("确定删除“{name}”的本地账号配置吗？删除后无法在这里撤销。", "Delete the local profile for “{name}”? This cannot be undone here.", config?.app_language, { name: display })}</p>
       </Modal>
     </div>
   );

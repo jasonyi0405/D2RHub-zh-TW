@@ -1,6 +1,7 @@
-import type { SettingsLanguage } from "../settings/settingsRegistry";
+import { uiCopy } from "../../localization/locale";
+import { withTaiwanLocale } from "../../localization/locale";
 
-export const ROOM_AUTOMATION_COPY = {
+export const ROOM_AUTOMATION_COPY = withTaiwanLocale({
   "zh-CN": {
     enableLabel: "启用",
     saveLaunchScheme: "创建启动方案…",
@@ -227,4 +228,9 @@ export const ROOM_AUTOMATION_COPY = {
     savedButRuntimeFailed: "Settings were saved, but the module could not apply them immediately",
     actionFailed: "Room automation action failed",
   },
-} as const satisfies Record<SettingsLanguage, object>;
+}, /* zh-TW formatters */ {
+  followersSelected: (count: number) => uiCopy("已选 {0} 个", "", "zh-TW", { "0": count }),
+  capsuleRequired: (account: string) => uiCopy("账号“{0}”需要先选用包含局内房间工具的加工 Mod。", "", "zh-TW", { "0": account }),
+  moveFollowerUp: (account: string) => uiCopy("将“{0}”提前一位", "", "zh-TW", { "0": account }),
+  moveFollowerDown: (account: string) => uiCopy("将“{0}”后移一位", "", "zh-TW", { "0": account })
+});
