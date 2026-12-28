@@ -169,7 +169,7 @@ fn rows(bitmap: &Bitmap, color: [u8; 3]) -> (i32, i32) {
     let mut found =
         (0..bitmap.height - 27).filter(|y| (0..bitmap.width).any(|x| near(bitmap.rgba(x, *y))));
     let first = found.next().unwrap();
-    (first, found.last().unwrap())
+    (first, found.next_back().unwrap())
 }
 
 #[test]

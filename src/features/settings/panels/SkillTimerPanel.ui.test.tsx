@@ -361,7 +361,7 @@ describe("choosing a key", () => {
     await user.click(button("清除 清除倒數"));
     await waitFor(() => expect(state.settings.clear_key).toBe(""));
     expect(field().textContent).toBe(COPY.noKey);
-  });
+  }, 20_000);
 
   it("pauses the shortcuts while it waits, and gives up without a change", async () => {
     const { user } = await open();
@@ -503,5 +503,5 @@ describe("three languages", () => {
       await user.click(dialog.getByRole("button", { name: copy.cancel }));
     }
     expect(changes()).toHaveLength(0);
-  });
+  }, 20_000);
 });

@@ -355,7 +355,7 @@ fn moving_in_the_game_ends_by_itself() {
     assert_eq!(stage.hits(stage.main), THROUGH);
 
     stage.enter();
-    stage.world.front.set(HWND(1 as *mut _));
+    stage.world.front.set(HWND(std::ptr::dangling_mut()));
     let probe = stage.step();
     assert!(probe.shown.is_none() && !probe.moving);
     assert!(!unsafe { IsWindowVisible(probe.bar) }.as_bool());
@@ -374,7 +374,7 @@ fn unlocking_in_the_settings_lasts_until_it_is_locked() {
     // D2RHub itself may be in front; another program hides the bar.
     stage.world.front.set(stage.world.hub);
     assert!(stage.step().shown.is_some());
-    stage.world.front.set(HWND(1 as *mut _));
+    stage.world.front.set(HWND(std::ptr::dangling_mut()));
     assert!(stage.step().shown.is_none());
     stage.world.front.set(stage.main);
     assert!(stage.step().unlocked);
@@ -543,7 +543,7 @@ fn a_reminder_blinks_for_ten_seconds_and_speaks_only_when_asked_to() {
 
     // The next favourite is queued while another program is in front.
     stage.change(json!({ "speak_favorites": true, "favorites": ["blood_moor"] }));
-    stage.world.front.set(HWND(1 as *mut _));
+    stage.world.front.set(HWND(std::ptr::dangling_mut()));
     WALL.set(1500);
     stage.step();
     assert_eq!(

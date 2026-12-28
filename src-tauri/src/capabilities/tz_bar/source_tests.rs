@@ -228,9 +228,11 @@ fn a_public_copy_that_is_no_longer_updated_asks_for_a_token() {
     assert_eq!(fetcher.feed().notice(100 * ROUND), None);
 }
 
+type Fails = fn(&Asked) -> Result<Reply, FetchError>;
+
 #[test]
 fn failures_keep_the_zones_and_are_retried_every_minute() {
-    let failures: [(fn(&Asked) -> Result<Reply, FetchError>, FetchError); 5] = [
+    let failures: [(Fails, FetchError); 5] = [
         (|_| Err(FetchError::Network), FetchError::Network),
         (|_| reply(500, "oops"), FetchError::Status(500)),
         (|_| reply(200, "<html>"), FetchError::Format),

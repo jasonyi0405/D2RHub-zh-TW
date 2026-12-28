@@ -31,15 +31,15 @@ impl Board {
     ) {
         let at = (((top + y) * self.width + left + x) * 3) as usize;
         let alpha = u32::from(pixel[3]);
-        for channel in 0..3 {
-            let below = u32::from(self.pixels[at + channel]) * (255 - alpha) / 255;
-            let ink = u32::from(pixel[channel]);
+        for (below, ink) in self.pixels[at..at + 3].iter_mut().zip(pixel) {
+            let behind = u32::from(*below) * (255 - alpha) / 255;
+            let ink = u32::from(ink);
             let ink = if premultiplied {
                 ink
             } else {
                 ink * alpha / 255
             };
-            self.pixels[at + channel] = (below + ink).min(255) as u8;
+            *below = (behind + ink).min(255) as u8;
         }
     }
 

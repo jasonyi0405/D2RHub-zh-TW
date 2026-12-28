@@ -25,6 +25,7 @@ pub(crate) fn stats_template_candidates(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn render_stats_template(
     template: &str,
     stats_json: &str,

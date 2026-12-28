@@ -465,7 +465,7 @@ fn moving_ends_by_itself_and_keys_still_count_meanwhile() {
     assert_eq!(stage.hits(stage.main), THROUGH);
 
     stage.enter();
-    let probe = stage.in_front(HWND(1 as *mut _));
+    let probe = stage.in_front(HWND(std::ptr::dangling_mut()));
     assert_eq!((probe.shown, probe.moving), (None, false));
     stage.in_front(stage.main);
     assert_eq!(stage.hits(stage.main), THROUGH);
@@ -478,7 +478,7 @@ fn unlocking_in_the_settings_lasts_until_it_is_locked() {
     stage.step();
     assert_eq!(stage.hits(stage.main), SOLID);
     assert!(stage.after(600_000).unlocked);
-    stage.in_front(HWND(1 as *mut _));
+    stage.in_front(HWND(std::ptr::dangling_mut()));
     assert!(stage.in_front(stage.main).unlocked);
     assert_eq!(stage.hits(stage.main), SOLID);
     let told = stage.host.changed.load(Ordering::Relaxed);
@@ -630,7 +630,7 @@ fn positions_can_be_kept_for_every_account_or_profile() {
 fn keys_only_count_while_a_game_is_in_front_but_timers_go_on() {
     let stage = Stage::new();
     stage.key(F9);
-    let other = HWND(1 as *mut _);
+    let other = HWND(std::ptr::dangling_mut());
     assert_eq!(stage.in_front(other).shown, None);
     stage.key(F10);
     stage.after(5_000);
