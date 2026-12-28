@@ -1,4 +1,5 @@
 import { useChineseUiCopy } from "../../localization/useUiCopy";
+import { translateDiagnostic } from "../../localization/legacy";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { showToast } from "../ui/Toast";
 import { AlertCircle, ChevronDown, Copy, Trash2, X } from "lucide-react";
@@ -57,6 +58,7 @@ export function LaunchActivity({ eligible, retryDisabled, onRetry, ...props }: A
 export function LaunchProgressView({ accounts, logs, onClear, revealRevision = 0, language }: Props) {
   const tw = useChineseUiCopy(language);
   const english = language === "en-US";
+  const messageOf = (message: string) => language === "zh-TW" ? translateDiagnostic(message) : message;
   const [expanded, setExpanded] = useState(false);
   const [issuesOnly, setIssuesOnly] = useState(false);
   const [account, setAccount] = useState("");
@@ -209,7 +211,7 @@ export function LaunchProgressView({ accounts, logs, onClear, revealRevision = 0
                 <span className="launch-activity-account" title={getAccountName(log.account_id)}>
                   {getAccountName(log.account_id)}
                 </span>
-                <span className="launch-activity-message" style={log.status === "error" ? { color: "var(--error)" } : undefined}>{log.message}</span>
+                <span className="launch-activity-message" style={log.status === "error" ? { color: "var(--error)" } : undefined}>{messageOf(log.message)}</span>
               </div>
             ))}
           </div>

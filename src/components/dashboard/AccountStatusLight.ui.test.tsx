@@ -65,6 +65,9 @@ describe("account status light", () => {
   it("explains why an account needs setup in Taiwan copy", () => {
     render(<AccountStatusLight name="A" running={false} issue="请先迁移为 Token 直启" language="zh-TW" />);
     expect(screen.getByRole("button").title).toBe("配置異常：請先遷移為 Token 直啟，點選配置");
+    cleanup();
+    render(<AccountStatusLight name="A" running={false} issue="请先迁移为 Token 直启" english />);
+    expect(screen.getByRole("button").title).toBe("Needs setup: Switch to direct Token launch first. Click to configure.");
   });
   it("blocks opposite intent and unknown state, but lets an existing selection be cancelled", () => {
     const toggle = vi.fn();

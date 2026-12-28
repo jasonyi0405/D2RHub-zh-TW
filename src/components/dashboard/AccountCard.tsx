@@ -83,17 +83,17 @@ export interface GridItemProps {
   config?: GlobalConfig | null;
 }
 
-function fmtRelative(iso: string): string {
+function fmtRelative(iso: string, language?: string | null): string {
   try {
     const d = new Date(iso), n = new Date();
     const mins = Math.floor((n.getTime() - d.getTime()) / 60000);
-    if (mins < 1) return "刚刚";
-    if (mins < 60) return `${mins} 分钟前`;
+    if (mins < 1) return uiCopy("刚刚", "just now", language);
+    if (mins < 60) return uiCopy("{count} 分钟前", "{count} min ago", language, { count: mins });
     const hrs = Math.floor(mins / 60);
-    if (hrs < 24) return `${hrs} 小时前`;
+    if (hrs < 24) return uiCopy("{count} 小时前", "{count} h ago", language, { count: hrs });
     const days = Math.floor(hrs / 24);
-    if (days < 7) return `${days} 天前`;
-    return d.toLocaleDateString("zh-CN");
+    if (days < 7) return uiCopy("{count} 天前", "{count} d ago", language, { count: days });
+    return d.toLocaleDateString(language || "zh-CN");
   } catch { return ""; }
 }
 
@@ -403,7 +403,7 @@ export function AccountGridItem({
     }
   };
 
-  const lastLaunchText = account.last_launched_at ? fmtRelative(account.last_launched_at) : null;
+  const lastLaunchText = account.last_launched_at ? fmtRelative(account.last_launched_at, config?.app_language) : null;
   const regionLabel = accountRegionLabel(account.region, english);
   const tokenMigrationRequired = requiresTokenMigration(account.auth_mode, account.region, config);
   const canSwitchInternationalRegion = (account.auth_mode === "token" || account.auth_mode === "steam")
@@ -670,7 +670,7 @@ export function AccountGridItem({
                   />
                 ) : (
                   <button
-                    title={`${display}${lastLaunchText ? `\n最近启动：${lastLaunchText}` : ""}`}
+                    title={`${display}${lastLaunchText ? `\n${uiCopy("最近启动：{time}", "Last launched: {time}", config?.app_language, { time: lastLaunchText })}` : ""}`}
                     className="tile-name name min-w-0 max-w-full text-left transition-colors duration-200 hover:text-text-secondary"
                     onClick={e => {
                       if (isSelectionMode) return;

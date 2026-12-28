@@ -215,7 +215,7 @@ pub async fn download_software_update(
     }
 }
 fn preserve_local_build() -> Result<(), String> {
-    Err("此版本包含繁體中文與雙擊 Esc 返回大廳修訂。請重新執行本機繁中整合建置流程；不會安裝官方套件覆蓋此版本。".into())
+    Err("此版本是个人修改版，不会安装官方安装包覆盖它".into())
 }
 
 #[tauri::command]
@@ -257,7 +257,7 @@ mod tests {
     fn official_installer_cannot_overwrite_local_customizations() {
         assert!(preserve_local_build()
             .unwrap_err()
-            .contains("不會安裝官方套件"));
+            .contains("不会安装官方安装包"));
     }
     #[test]
     #[ignore = "Set D2RHUB_TEST_INSTALLER and D2RHUB_TEST_INSTALLER_VERSION to a real NSIS build"]

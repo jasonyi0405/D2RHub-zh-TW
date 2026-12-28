@@ -20,6 +20,7 @@ import "./styles/globals.css";
 import "./styles/workspace.css";
 import { syncMotionPreference } from "./store/motionPreference";
 import "./styles/visualAudit.css";
+import { I18nRuntime } from "./i18n";
 
 type Surface =
   | "mod-resources"
@@ -40,7 +41,7 @@ syncMotionPreference();
 
 const params = new URLSearchParams(window.location.search);
 // Isolated browser-only fixture: start at the dashboard when reviewing batch controls.
-let acceptedDisclosureRevision: number | null = params.get("batch") === "1"
+let acceptedDisclosureRevision: number | null = params.get("batch") === "1" || params.get("accepted") === "1"
   ? APPLICATION_DISCLOSURE_REVISION : null;
 // `runewords=empty` previews D2RHub without accounts.
 const runewordPreview = { revision: 1, always_on_top: false, accounts: params.get("runewords") === "empty" ? [] : [
@@ -799,7 +800,7 @@ function installIpcMock() {
       case "get_audio_mod_setup_state":
         if (updateSample) return auditModUpdate(cmd, payload as { accountId: string });
         if ((payload as { edition?: string })?.edition) return {
-          account_id: "", account_name: "本机游戏 · 国际服", current_mod_name: "jcy-tz", launch_arguments: "-mod jcy-tz -txt", has_txt: true, ready: true, update_required: false, recipe_version: 33, required_recipe_version: 33, build_mode: "augment", source_mod_name: "jcy", feature_groups: ["audio_telemetry"], auto_exit_on_death_enabled: false, reason_code: "ready", message: "准备完成", installed_mods: [{ name: "jcy", audio_ready: false, update_required: false, source_eligible: true, feature_groups: [], audio_reusable: false }], running_pid: null, session_verified: false, active_session_ready: null, active_session_update_required: null, restart_required: false,
+          account_id: "", account_name: "本机游戏 · 国际服", current_mod_name: "jcy-tz", launch_arguments: "-mod jcy-tz -txt", has_txt: true, ready: true, update_required: false, recipe_version: 33, required_recipe_version: 33, build_mode: "augment", source_mod_name: "jcy", feature_groups: ["audio_telemetry"], auto_exit_on_death_enabled: false, reason_code: "ready", message: "准备完成", installed_mods: [{ name: "jcy", audio_ready: false, update_required: false, source_eligible: true, feature_groups: [], audio_reusable: false }, { name: "ReMoDDeD", audio_ready: false, update_required: false, source_eligible: true, feature_groups: [], audio_reusable: false, own_shaders: true }], running_pid: null, session_verified: false, active_session_ready: null, active_session_update_required: null, restart_required: false,
         };
         if (audioModState === "legacy") {
           return {
@@ -1069,7 +1070,7 @@ function AuditRuntime() {
         const statsStore = await primeStores();
         if (surface === "software-update") {
           const { default: UpdateConfirmModal } = await import("./components/ui/UpdateConfirmModal");
-          if (!cancelled) setContent(<UpdateConfirmModal open onClose={() => {}} version={appVersion} />);
+          if (!cancelled) setContent(<><I18nRuntime /><UpdateConfirmModal open onClose={() => {}} version={appVersion} /></>);
           return;
         }
         if (surface === "mod-resources") {
@@ -1082,7 +1083,7 @@ function AuditRuntime() {
         if (surface === "overlay" || surface === "stats-overlay") {
           const { Overlay } = await import("./pages/Overlay");
           if (!cancelled) {
-            setContent(<Overlay />);
+            setContent(<><I18nRuntime /><Overlay /></>);
             if (surface === "stats-overlay" && seedSampleDrops) {
               const sampleDrops = statsStore.getState().currentDrops;
               window.requestAnimationFrame(() => {
@@ -1096,7 +1097,7 @@ function AuditRuntime() {
 
         if (surface === "bongo") {
           const { BongoCatWindow } = await import("./pages/BongoCatWindow");
-          if (!cancelled) setContent(<BongoCatWindow />);
+          if (!cancelled) setContent(<><I18nRuntime /><BongoCatWindow /></>);
           return;
         }
 

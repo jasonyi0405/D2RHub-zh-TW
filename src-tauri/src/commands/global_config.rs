@@ -2087,6 +2087,56 @@ mod validation_tests {
         let _ = std::fs::remove_dir_all(root);
     }
 
+    /// Same shape as an r17 file: config version 13 without the fields added in 1.0,
+    /// plus two blocks left behind by another build.
+    #[test]
+    fn r17_config_with_foreign_blocks_loads_and_keeps_every_setting() {
+        let root = temp_dir("r17_config");
+        let config_path = root.join("global_config.json");
+        let display = serde_json::json!({ "enabled": true, "x": 12, "language": "zh-TW" });
+        let timers =
+            serde_json::json!({ "enabled": false, "items": [{ "key": "F1", "seconds": 60 }] });
+        let mut r17: serde_json::Value =
+            serde_json::from_slice(&serde_json::to_vec(&GlobalConfig::default()).unwrap()).unwrap();
+        for (key, value) in [
+            ("version", serde_json::json!(13)),
+            ("accounts_dir", serde_json::json!(root.join("accounts"))),
+            ("theme", serde_json::json!("onyx")),
+            ("app_language", serde_json::json!("zh-TW")),
+            ("overlay_opacity", serde_json::json!(88)),
+            ("rune_audio_min_rune_number", serde_json::json!(20)),
+            ("terror_zone_display", display.clone()),
+            ("skill_timers", timers.clone()),
+        ] {
+            r17[key] = value;
+        }
+        std::fs::write(&config_path, serde_json::to_vec_pretty(&r17).unwrap()).unwrap();
+
+        let loaded = GlobalConfig::load(root.to_str().unwrap()).unwrap();
+        assert_eq!(loaded.version, CURRENT_CONFIG_VERSION);
+        assert_eq!(
+            loaded.preserved_unknown_fields["terror_zone_display"],
+            display
+        );
+        assert_eq!(loaded.preserved_unknown_fields["skill_timers"], timers);
+
+        let saved = loaded
+            .apply_user_patch(serde_json::json!({ "main_opacity": 91 }))
+            .unwrap();
+        prepare_global_config(root.to_str().unwrap(), Some(&loaded), saved)
+            .unwrap()
+            .save(root.to_str().unwrap())
+            .unwrap();
+        let mut written: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&config_path).unwrap()).unwrap();
+        assert_eq!(written["main_opacity"], 91);
+        written["main_opacity"] = r17["main_opacity"].clone();
+        for (key, value) in r17.as_object().unwrap() {
+            assert_eq!(&written[key], value, "{key}");
+        }
+        let _ = std::fs::remove_dir_all(root);
+    }
+
     #[test]
     fn same_version_branch_extensions_survive_unrelated_patch_and_full_save() {
         let root = temp_dir("same_version_branch_extensions");

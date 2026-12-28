@@ -1626,6 +1626,100 @@ fn room_tools_processing_can_disable_and_restore_default_hell() {
     assert!(validate_audio_mod(root.path(), name).is_err());
 }
 
+/// Double Esc leaving to the lobby, next to the room tool layouts.
+fn add_test_esc_lobby_layouts(mods_directory: &std::path::Path, mod_name: &str) {
+    let directory = mods_directory
+        .join(mod_name)
+        .join(format!("{mod_name}.mpq/data/global/ui/layouts"));
+    let read = |file: &str| -> serde_json::Value {
+        serde_json::from_slice(&std::fs::read(directory.join(file)).unwrap()).unwrap()
+    };
+    let write = |file: &str, value: &serde_json::Value| {
+        std::fs::write(directory.join(file), serde_json::to_vec(value).unwrap()).unwrap();
+    };
+    for file in ["pauselayouthd.json", "pauselayoutgardenhd.json"] {
+        let mut pause = read(file);
+        pause["children"].as_array_mut().unwrap().extend([
+            serde_json::json!({"fields":{"time":0.01,"message":"PanelManager:OpenPanel:D2RHubQuickRecreateEscArm"}}),
+            serde_json::json!({"fields":{"time":0.5,"message":"PanelManager:ClosePanel:D2RHubQuickRecreateEscArm"}}),
+        ]);
+        write(file, &pause);
+    }
+    let arm = serde_json::to_string(&read("D2RHubQuickRecreateEscArmhd.json")).unwrap();
+    let arm = arm.replace(
+        "PanelManager:OpenPanel:D2RHubQuickRecreate\"",
+        "PanelManager:OpenPanel:D2RHubEscExitToLobby\"",
+    );
+    write(
+        "D2RHubQuickRecreateEscArmhd.json",
+        &serde_json::from_str(&arm).unwrap(),
+    );
+    write(
+        "D2RHubEscExitToLobbyhd.json",
+        &serde_json::json!({"type":"MainMenuHDPanel","name":"D2RHubEscExitToLobby","fields":{"rect":{"x":-9999,"y":-9999,"scale":0.01}},"children":[
+            {"type":"TimerWidget","name":"D2RHubCloseEscArm","fields":{"time":0.001,"message":"PanelManager:ClosePanel:D2RHubQuickRecreateEscArm"}},
+            {"type":"TimerWidget","name":"D2RHubEscExitOpenPause","fields":{"time":0.01,"message":"PanelManager:OpenPanel:PauseLayoutGarden"}},
+            {"type":"TimerWidget","name":"D2RHubEscExitDisarmBeforeExit","fields":{"time":0.05,"message":"PanelManager:ClosePanel:D2RHubQuickRecreateEscArm"}},
+            {"type":"TimerWidget","name":"D2RHubEscExitCommit","fields":{"time":0.05,"message":"PausePanelMessage:ExitGame"}},
+            {"type":"TimerWidget","name":"D2RHubEscExitClose","fields":{"time":0.05,"message":"PanelManager:ClosePanel:D2RHubEscExitToLobby"}}
+        ]}),
+    );
+}
+
+#[test]
+fn a_mod_processed_by_r17_launches_without_reprocessing_and_keeps_its_source() {
+    let root = test_mods_directory("r17_output");
+    std::fs::create_dir_all(root.join("mini/mini.mpq/data")).unwrap();
+    let name = "MyMini";
+    let mut manifest = current_audio_manifest(name);
+    manifest["recipe_version"] = serde_json::json!(27);
+    manifest["build_mode"] = serde_json::json!("augment");
+    manifest["source_mod_copied"] = serde_json::json!(true);
+    manifest["source_mod_name"] = serde_json::json!("mini");
+    manifest["feature_groups"][0]["fingerprint"] =
+        serde_json::json!(test_audio_fingerprint().replace("gain_mdb=0", "gain_mdb=-24000"));
+    manifest["feature_groups"]
+        .as_array_mut()
+        .unwrap()
+        .extend([
+            serde_json::json!({"id": "in_game_room_tools", "recipe_version": 33, "fingerprint": "room-tools-v33"}),
+            serde_json::json!({"id": "esc_next_game", "recipe_version": 5, "fingerprint": "esc-exit-lobby-v5;window_ms=500;pause_timeout=1;hud_cleanup=0"}),
+        ]);
+    write_test_audio_mod(&root, name, manifest.clone());
+    write_test_room_tool_layouts(&root, name);
+    add_test_esc_lobby_layouts(&root, name);
+
+    let result = compatibility(&root, "-mod MyMini -txt -ns");
+    assert!(result.ready, "{}", result.message);
+    assert!(!result.update_required);
+    assert_eq!(result.recipe_version, Some(27));
+    assert_eq!(result.source_mod_name.as_deref(), Some("mini"));
+    let listed = installed_mods(&root);
+    let mine = listed.iter().find(|entry| entry.name == name).unwrap();
+    assert!(mine.audio_ready && !mine.update_required && mine.source_eligible);
+    assert_eq!(mine.source_mod_name.as_deref(), Some("mini"));
+
+    // Rebuilding starts from the original Mod and keeps every module.
+    let (source, directory) =
+        resolve_source_directory(&root, name, mine.source_mod_name.clone()).unwrap();
+    assert_eq!(source.as_deref(), Some("mini"));
+    assert_eq!(directory, Some(root.join("mini")));
+    let requested = RequestedFeatureGroups {
+        audio_telemetry: true,
+        room_tools: false,
+        esc_next_game: false,
+        scene_shortcuts: false,
+        party_loot: false,
+        nav_mode: None,
+        jcy_inventory: false,
+        hostile_auto_restart: false,
+        auto_exit_on_death: false,
+    };
+    let (features, _) = super::rebuild::recipe(&manifest, requested).unwrap();
+    assert!(features.audio_telemetry && features.room_tools && features.esc_next_game);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
 #[test]
 fn pause_menu_choices_are_recorded_and_inherited() {
     let root = TemporaryDirectory::create(test_mods_directory("pause_options")).unwrap();

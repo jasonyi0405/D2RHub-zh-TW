@@ -2,6 +2,7 @@ import type { BatchMode } from "../../hooks/useAccountBatch";
 import { uiCopy } from "../../localization/locale";
 import { formatKnownAccountConfigError } from "../../localization/accountConfigMessages";
 import { translateLegacyCopy } from "../../localization/legacy";
+import { translateUiText } from "../../i18n";
 import { Check, Wrench } from "lucide-react";
 import "../../styles/accountStatusLight.css";
 
@@ -32,7 +33,7 @@ export function AccountStatusLight({ name, running, issue, needsSetup, selected,
   const status = running ? copy("运行中", "Running") : copy("未运行", "Stopped");
   const pending = needsSetup && !running;
   const issueLabel = copy("配置异常", "Needs setup");
-  const displayIssue = issue ? formatKnownAccountConfigError(issue, shown) ?? translateLegacyCopy(issue, shown) : "";
+  const displayIssue = issue ? formatKnownAccountConfigError(issue, shown) ?? translateLegacyCopy(issue, shown, text => translateUiText(text, shown)) : "";
   const label = activityLabel || (selected ? copy("待{action}", "To {action}", { action })
     : pending ? copy("待初始化", "Needs setup")
     : issue ? (running ? `${status} · ${issueLabel}` : issueLabel)

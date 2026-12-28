@@ -128,7 +128,7 @@ export function FavoriteLaunchGroups({
     <div className="favorite-launch-groups" role="group" aria-label={t("launch.favorite.groupLabel")}>
       {favorites.map(group => {
         const availability = inspectLaunchGroup(group, accounts, config, modCapsulePool);
-        const unavailableReason = launchGroupIssueDetails(availability.issues)
+        const unavailableReason = launchGroupIssueDetails(availability.issues, config?.app_language)
           || t("launch.favorite.emptyReason");
         return (
           <button

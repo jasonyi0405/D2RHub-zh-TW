@@ -415,6 +415,29 @@ mod tests {
     }
 
     #[test]
+    fn r17_numpad_shortcuts_are_kept() {
+        let root = TestDirectory::new("r17_shortcuts");
+        let controller = controller(&root);
+        let r17 = json!({
+            "enabled": true,
+            "primary_account_id": "main",
+            "follower_account_ids": ["follower-a", "follower-b"],
+            "shortcut": "Num+",
+            "join_shortcut": "Num-",
+            "strategy_version": CURRENT_STRATEGY_VERSION
+        });
+        controller.store.save_if_generation(0, r17.clone()).unwrap();
+        let loaded = controller.load_or_initialize(None, &[]).unwrap();
+        assert!(loaded.config.runtime_enabled());
+        assert_eq!(loaded.config.shortcut, "Num+");
+        assert_eq!(loaded.config.join_shortcut, "Num-");
+        let saved = serde_json::to_value(&loaded.config).unwrap();
+        for (key, value) in r17.as_object().unwrap() {
+            assert_eq!(&saved[key], value, "{key}");
+        }
+    }
+
+    #[test]
     fn imports_the_global_value_once_without_sensitive_metadata() {
         let root = TestDirectory::new("one_shot_import");
         let controller = controller(&root);

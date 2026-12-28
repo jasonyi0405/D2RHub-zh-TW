@@ -13,6 +13,7 @@ import {
   compatibleCapsulesForAccount,
 } from "../../features/modCapsules/model";
 import { useI18n } from "../../i18n";
+import { uiCopy } from "../../localization/locale";
 import { useGlobalConfig } from "../../store/globalConfig";
 import { isMinimalMode } from "../../features/profile/featureProfile";
 
@@ -63,8 +64,8 @@ export function AccountModEditor({
   const selected = capsules.find((capsule) => capsule.launch_arguments.trim() === activeArguments.trim()) ?? null;
   const activeLabel = activeArguments.trim()
     ? selected ? pickerLabels.get(selected.id) ?? selected.name
-      : launchModLabel(activeArguments, isEnglish ? "Custom arguments" : "自定义参数")
-    : isEnglish ? "Original" : "原版";
+      : launchModLabel(activeArguments, uiCopy("自定义参数", "Custom arguments", language))
+    : uiCopy("原版", "Original", language);
 
   const updatePosition = useCallback(() => {
     const trigger = triggerRef.current;

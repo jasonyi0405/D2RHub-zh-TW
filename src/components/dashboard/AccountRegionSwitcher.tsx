@@ -12,6 +12,7 @@ import {
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, Loader2 } from "lucide-react";
 
+import { useChineseUiCopy } from "../../localization/useUiCopy";
 import { useAccounts } from "../../store/accounts";
 import {
   ACCOUNT_REGION_LABELS,
@@ -54,6 +55,7 @@ export function AccountRegionSwitcher({
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const menuId = `account-region-${useId().replaceAll(":", "")}`;
   const currentCanonicalRegion = normalizeInternationalAccountRegion(currentRegion);
+  const tw = useChineseUiCopy();
   const currentLabel = accountRegionLabel(currentRegion, english);
   const menuReady = menuPosition !== null;
 
@@ -201,7 +203,7 @@ export function AccountRegionSwitcher({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
-        aria-label={english ? `${currentLabel}, change server` : `${currentLabel}，切换国际服服务器`}
+        aria-label={english ? `${currentLabel}, change server` : tw(`${currentLabel}，切换国际服服务器`)}
         title={english ? "Change server for the next launch" : "复用现有 Token，切换下次启动服务器"}
         onPointerDown={stopPointerPropagation}
         onClick={handleTriggerClick}

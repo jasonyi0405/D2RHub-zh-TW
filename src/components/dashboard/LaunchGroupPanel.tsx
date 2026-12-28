@@ -91,7 +91,7 @@ export function LaunchGroupPanel({
             : availability.issues.length > 0
               ? t("launch.scheme.status.unavailable", { count: availability.issues.length })
               : t("launch.scheme.status.ready", { count: memberCount });
-          const issueTitle = launchGroupIssueDetails(availability.issues);
+          const issueTitle = launchGroupIssueDetails(availability.issues, config?.app_language);
           const layoutId = group.environment?.layout_id;
           const layoutName = layoutId ? config?.window_layouts?.find(layout => layout.id === layoutId)?.name : null;
           return (

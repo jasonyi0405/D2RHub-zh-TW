@@ -484,6 +484,10 @@ export function Overlay() {
   const { accounts, loadAccounts } = useAccounts();
   const stats = useStats();
   const useEnglish = isEnglishLanguage(config?.app_language);
+  const dropLabel = (drop: Parameters<typeof getOverlayDropLabel>[0]) => {
+    const label = getOverlayDropLabel(drop, useEnglish);
+    return useEnglish ? label : tw(label);
+  };
   const language = normalizeUiLanguage(config?.app_language);
   const windowTitle = isStatsOverlay
     ? uiCopy("D2RHub 统计悬浮窗", "D2RHub Statistics Overlay", language)
@@ -1678,7 +1682,7 @@ export function Overlay() {
 
     setRecentDropAnnouncement(addedGroups.map(({ key, drop }) => {
       const total = currentGroups.get(key)?.count ?? 1;
-      const label = getOverlayDropLabel(drop, useEnglish);
+      const label = dropLabel(drop);
       return useEnglish ? `${label}, ${total} total` : tw("{0}，共 {1} 个", { "0": label, "1": total });
     }).join(useEnglish ? "; " : "；"));
 
@@ -1964,10 +1968,10 @@ export function Overlay() {
                       {highlightId && (
                         <span key={highlightId} className="overlay-drop-pill-flash" aria-hidden="true" />
                       )}
-                      <span className="relative z-[1]">{getOverlayDropLabel(drop, useEnglish)}{count > 1 ? ` ×${count}` : ""}</span>
+                      <span className="relative z-[1]">{dropLabel(drop)}{count > 1 ? ` ×${count}` : ""}</span>
                       <button
                         className="absolute right-0.5 top-0 bottom-0 z-[1] flex items-center justify-center w-3 text-text-muted hover:text-error opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
-                        aria-label={`${deleteDropTitle}: ${getOverlayDropLabel(drop, useEnglish)}`}
+                        aria-label={`${deleteDropTitle}: ${dropLabel(drop)}`}
                         onClick={(e) => {
                           e.stopPropagation();
                           stats.removeCurrentDrop(latestIndex);

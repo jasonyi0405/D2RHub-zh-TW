@@ -12,6 +12,7 @@ export const BACKEND_MESSAGES: readonly (readonly [string, string])[] = [
   ["导航版本或模式无效", "The navigation version or mode is not valid"],
   ["切换导航模式需要使用原始 Mod 重做", "Rebuild from the original Mod to switch the navigation mode"],
   ["这个 Mod 自带修改过的着色器，加入 D2RNav 会盖掉它，所以不能使用", "This Mod ships its own modified shaders. Adding D2RNav would overwrite them, so it is not available"],
+  ["此版本是个人修改版，不会安装官方安装包覆盖它", "This is a personal modified edition. The official installer will not be run over it."],
   ["小地图模式仍有冲突资源 {file}，请检查加工器", "Minimap mode still contains the conflicting file {file}. Check the processor."],
 ];
 
