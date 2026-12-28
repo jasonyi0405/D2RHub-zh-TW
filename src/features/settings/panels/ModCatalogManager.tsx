@@ -208,7 +208,7 @@ export function ModCatalogManager({ catalog, accounts, autoOpenAdd, initialEditi
             disabled={busy}
             aria-label={copy.customTitle}
             autoFocus
-            placeholder={isEnglish ? "Example: -mod MyMod -txt -assettestmode 1" : tw("例如：-mod MyMod -txt -assettestmode 1")}
+            placeholder={isEnglish ? "Example: -mod MyMod -txt" : tw("例如：-mod MyMod -txt")}
             onChange={(event) => setAddDraft(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Escape") { event.stopPropagation(); if (!busy) setAddOpen(false); }

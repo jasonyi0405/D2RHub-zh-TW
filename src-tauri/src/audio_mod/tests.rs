@@ -648,6 +648,7 @@ fn rewrites_only_mod_and_txt_arguments() {
     let result = arguments_with_audio_mod(
         r#"-w -mod "Old Mod" -assettestmode 1 --label "hello world""#,
         "jcy-D2RHubAudio",
+        Some("CN"),
     )
     .unwrap();
     assert_eq!(
@@ -663,7 +664,7 @@ fn rewrites_only_mod_and_txt_arguments() {
 
 #[test]
 fn adds_audio_arguments_to_an_original_profile() {
-    let result = arguments_with_audio_mod("-w", "D2RHubAudio").unwrap();
+    let result = arguments_with_audio_mod("-w", "D2RHubAudio", Some("CN")).unwrap();
     assert_eq!(result, "-w -mod D2RHubAudio -txt -assettestmode 1");
 }
 
@@ -787,10 +788,45 @@ fn death_auto_exit_is_an_independent_verified_feature_group() {
 
 #[test]
 fn normalizes_existing_asset_test_mode_arguments() {
-    let result =
-        arguments_with_audio_mod("-assettestmode 0 -w -assettestmode=1 -txt", "FreshAudio")
-            .unwrap();
+    let existing = "-assettestmode 0 -w -assettestmode=1 -txt";
+    let result = arguments_with_audio_mod(existing, "FreshAudio", Some("CN")).unwrap();
     assert_eq!(result, "-w -mod FreshAudio -txt -assettestmode 1");
+}
+
+#[test]
+fn only_the_cn_edition_gets_asset_test_mode_automatically() {
+    for (edition, expected) in [
+        (Some("CN"), "-mod MyMini -txt -assettestmode 1"),
+        (Some("Global"), "-mod MyMini -txt"),
+        (Some("Steam"), "-mod MyMini -txt"),
+        (None, "-mod MyMini -txt"),
+    ] {
+        assert_eq!(
+            arguments_with_audio_mod("", "MyMini", edition).unwrap(),
+            expected
+        );
+    }
+    // Unrelated account arguments stay; an earlier automatic flag goes away.
+    assert_eq!(
+        arguments_with_audio_mod("-mod mini -txt -ns", "MyMini", Some("Global")).unwrap(),
+        "-ns -mod MyMini -txt"
+    );
+    for flag in [
+        "-assettestmode 1",
+        "-assettestmode=1",
+        "-ASSETTESTMODE 0",
+        "-assettestmode",
+    ] {
+        assert_eq!(
+            arguments_with_audio_mod(
+                &format!("-w -mod mini -txt {flag} -ns"),
+                "MyMini",
+                Some("Steam")
+            )
+            .unwrap(),
+            "-w -ns -mod MyMini -txt"
+        );
+    }
 }
 
 #[test]

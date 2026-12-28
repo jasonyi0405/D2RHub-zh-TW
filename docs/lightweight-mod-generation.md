@@ -8,6 +8,8 @@ LiteHub、BoHub、NullHub 直接制作、验证并发布成品。用户从“设
 | BoHub | filler | `-mod BoHub -txt -assettestmode 1` |
 | NullHub | min | `-mod NullHub -txt -assettestmode 1` |
 
+以上是成品清单里记录的参数，用来核对成品。Mod 库给出的预设参数只有国服会加 `-assettestmode 1`，国际服和 Steam 是 `-mod 名称 -txt`。
+
 现有成品中的 `generation-manifest.json` 继续用于身份、数据版本和启动参数兼容校验；保留该格式不意味着仍支持现场生成。Mod 列表按清单识别方案，不根据名称猜测。成品可继续加工声纹、房间工具、双击 Esc 下一局和死亡退房功能。
 
 发布时使用 `.\release.ps1 -Target mods` 打包已确认的三个成品目录；加工器独立构建、发布。修改成品不需要更新或维护生成配方。

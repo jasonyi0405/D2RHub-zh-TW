@@ -98,9 +98,12 @@ fn quote_windows_argument(argument: &str) -> String {
     output
 }
 
+/// Launch arguments Hub writes by itself. Only the CN client needs
+/// `-assettestmode 1`; an unknown edition is treated like the global client.
 pub(crate) fn arguments_with_audio_mod(
     existing_arguments: &str,
     mod_name: &str,
+    edition: Option<&str>,
 ) -> Result<String, String> {
     let mod_name = plain_mod_name(mod_name)?;
     let arguments = parse_windows_command_line(existing_arguments)
@@ -144,8 +147,10 @@ pub(crate) fn arguments_with_audio_mod(
     preserved.push("-mod".to_string());
     preserved.push(mod_name.to_string());
     preserved.push("-txt".to_string());
-    preserved.push("-assettestmode".to_string());
-    preserved.push("1".to_string());
+    if edition == Some("CN") {
+        preserved.push("-assettestmode".to_string());
+        preserved.push("1".to_string());
+    }
     Ok(preserved
         .iter()
         .map(|argument| quote_windows_argument(argument))

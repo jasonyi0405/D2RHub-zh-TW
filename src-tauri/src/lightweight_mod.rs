@@ -12,6 +12,8 @@ const PRODUCER: &str = "d2r-native-bundled-generator";
 #[derive(Clone, Debug)]
 pub(crate) struct Metadata {
     pub profile: String,
+    /// What the manifest lists. Presets come from the game edition instead.
+    #[cfg(test)]
     pub arguments: String,
 }
 pub(crate) fn arguments(profile: &str, name: &str) -> Result<String, String> {
@@ -135,6 +137,7 @@ fn metadata(report: &Value, root: &Path, name: &str) -> Result<Metadata, String>
     // Version records are editable compatibility hints, not product identity.
     Ok(Metadata {
         profile: profile.into(),
+        #[cfg(test)]
         arguments: args,
     })
 }

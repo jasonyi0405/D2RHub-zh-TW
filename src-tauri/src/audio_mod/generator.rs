@@ -114,7 +114,8 @@ pub(super) async fn run_audio_mod_generator(
     let options = audio_options.unwrap_or(&default_options);
     let mut generator_features = requested_features;
     if let Some(mode) = requested_features.nav_mode {
-        let needs_package = super::nav_resource::needed(source_directory, mode, replaces_navigation)?;
+        let needs_package =
+            super::nav_resource::needed(source_directory, mode, replaces_navigation)?;
         if !needs_package {
             // An additive build copies the installed navigation resources.
             generator_features.nav_mode = None;

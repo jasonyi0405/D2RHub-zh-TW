@@ -49,7 +49,11 @@ fn dispatch(
             return Err("监听窗口已变化，取消敌对重开".into());
         }
         let game = super::external::installation_directory(&config, &external.edition)?;
-        let args = crate::audio_mod::arguments_with_audio_mod("", &external.mod_name)?;
+        let args = crate::audio_mod::arguments_with_audio_mod(
+            "",
+            &external.mod_name,
+            Some(&external.edition),
+        )?;
         crate::audio_mod::validate_runtime_feature_directory(&game, &args, "hostile_auto_restart")?;
         targets.push((String::new(), pid));
     } else {

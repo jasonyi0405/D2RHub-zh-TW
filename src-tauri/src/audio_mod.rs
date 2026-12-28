@@ -117,8 +117,26 @@ pub(crate) fn active_mod_name(arguments: &str) -> Result<Option<String>, String>
     arguments::active_mod_name(arguments)
 }
 
-pub(crate) fn arguments_with_audio_mod(arguments: &str, mod_name: &str) -> Result<String, String> {
-    arguments::arguments_with_audio_mod(arguments, mod_name)
+pub(crate) fn arguments_with_audio_mod(
+    arguments: &str,
+    mod_name: &str,
+    edition: Option<&str>,
+) -> Result<String, String> {
+    arguments::arguments_with_audio_mod(arguments, mod_name, edition)
+}
+
+/// An account request leaves the edition empty, so read it from the account.
+fn subject_edition(
+    config: &GlobalConfig,
+    account_id: &str,
+    edition: Option<&str>,
+) -> Option<String> {
+    if account_id.is_empty() {
+        return edition.map(str::to_string);
+    }
+    AccountManager::load_meta(&config.accounts_dir, account_id)
+        .ok()
+        .and_then(|account| crate::domain::mod_catalog::account_edition(config, &account))
 }
 
 pub(crate) fn installed_mods(mods_directory: &Path) -> Vec<InstalledMod> {
@@ -254,7 +272,7 @@ fn mod_directory_for_subject(
         .as_ref()
         .filter(|target| target.edition == edition)
         .filter(|target| !target.mod_name.is_empty())
-        .map(|target| arguments_with_audio_mod("", &target.mod_name))
+        .map(|target| arguments_with_audio_mod("", &target.mod_name, Some(edition)))
         .transpose()?
         .unwrap_or_default();
     Ok((config, directory, arguments))
@@ -270,7 +288,7 @@ fn installation_setup_state(
     let mods = directory.join("mods");
     let arguments = mod_name
         .filter(|name| !name.is_empty())
-        .map(|name| arguments_with_audio_mod("", name))
+        .map(|name| arguments_with_audio_mod("", name, Some(edition)))
         .transpose()?
         .unwrap_or(configured_arguments);
     let configured = credential_compatibility(&mods, &arguments);
@@ -801,6 +819,7 @@ async fn prepare_audio_mod_impl(
     let _lease = shared_state.mod_mutations().try_acquire()?;
     let (config, game_directory, _) =
         mod_directory_for_subject(&shared_state, &account_id, edition.as_deref())?;
+    let launch_edition = subject_edition(&config, &account_id, edition.as_deref());
     let progress_id = mod_task_subject(&account_id, edition.as_deref());
     let mods_directory = game_directory.join("mods");
     let processor = crate::bundled_processor::resolve_processor(&app).await?;
@@ -962,7 +981,7 @@ async fn prepare_audio_mod_impl(
         account_id,
         mod_name: report.mod_name,
         mod_directory: generated.directory.to_string_lossy().into_owned(),
-        launch_arguments: arguments_with_audio_mod("", &mod_name)?,
+        launch_arguments: arguments_with_audio_mod("", &mod_name, launch_edition.as_deref())?,
         source_mod_name,
         feature_groups: generated.feature_groups,
     })
@@ -1250,8 +1269,10 @@ async fn upgrade_audio_mod_impl(
     let mods_directory = game_directory.join("mods");
     let processor = crate::bundled_processor::resolve_processor(&app).await?;
     recover_idle_replacements(&shared_state, &config, &game_directory)?;
+    let launch_edition = subject_edition(&config, &account_id, edition.as_deref());
     let current = if let Some(requested_mod_name) = requested_mod_name.as_deref() {
-        let requested_arguments = arguments_with_audio_mod("", requested_mod_name)?;
+        let requested_arguments =
+            arguments_with_audio_mod("", requested_mod_name, launch_edition.as_deref())?;
         compatibility(&mods_directory, &requested_arguments)
     } else {
         compatibility(&mods_directory, &configured_arguments)
@@ -1524,7 +1545,9 @@ pub fn apply_audio_mod_to_account(
     let mods_directory = context.installation.game_directory.join("mods");
     recover_idle_replacements(state.inner(), &config, &context.installation.game_directory)?;
     validate_audio_mod(&mods_directory, &mod_name)?;
-    let next_arguments = arguments_with_audio_mod(&account.mod_args, &mod_name)?;
+    let edition = crate::domain::mod_catalog::account_edition(&config, &account);
+    let next_arguments =
+        arguments_with_audio_mod(&account.mod_args, &mod_name, edition.as_deref())?;
     let mut mod_list = account.mod_list.clone();
     if !mod_list.iter().any(|entry| entry == &next_arguments) {
         mod_list.push(next_arguments.clone());

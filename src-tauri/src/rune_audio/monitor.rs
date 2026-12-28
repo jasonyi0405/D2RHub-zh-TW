@@ -357,7 +357,11 @@ fn resolve_monitor_config(app: &tauri::AppHandle) -> Result<MonitorConfig, Strin
         if let Some(target) = config.rune_audio_external_target.as_ref() {
             super::external::validate_target(&config, target)?;
             let directory = super::external::installation_directory(&config, &target.edition)?;
-            let arguments = crate::audio_mod::arguments_with_audio_mod("", &target.mod_name)?;
+            let arguments = crate::audio_mod::arguments_with_audio_mod(
+                "",
+                &target.mod_name,
+                Some(&target.edition),
+            )?;
             if config.hostile_auto_restart_enabled {
                 hostile_error = crate::audio_mod::validate_runtime_feature_directory(
                     &directory,

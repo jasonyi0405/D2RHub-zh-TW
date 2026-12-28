@@ -167,40 +167,34 @@ fn scan_installations(config: &GlobalConfig) -> Vec<ScannedMod> {
             if installed.source_only {
                 continue;
             }
+            // The product manifests always list `-assettestmode 1`, so `inspect` still
+            // checks for it; only the preset handed out here depends on the edition.
+            let Ok(preset) = arguments_with_audio_mod("", &installed.name, Some(edition)) else {
+                continue;
+            };
             let light = if !installed.requires_unpack
                 && installed.feature_groups.is_empty()
                 && !installed.update_required
             {
                 crate::lightweight_mod::inspect(&mods.join(&installed.name), &installed.name)
+                    .map(|metadata| metadata.map(|metadata| metadata.profile))
             } else if !installed.requires_unpack {
                 Ok(crate::hub_mod_settings::identity(&mods, &installed.name)
                     .ok()
                     .flatten()
-                    .and_then(|origin| {
-                        arguments_with_audio_mod("", &installed.name)
-                            .ok()
-                            .map(|arguments| crate::lightweight_mod::Metadata {
-                                profile: origin.profile,
-                                arguments,
-                            })
-                    }))
+                    .map(|origin| origin.profile))
             } else {
                 Ok(None)
             };
-            let (lightweight_profile, issue, default_arguments) = match light {
-                Ok(Some(info)) => (Some(info.profile), None, info.arguments),
-                other => {
-                    let Ok(args) = arguments_with_audio_mod("", &installed.name) else {
-                        continue;
-                    };
-                    (None, other.err(), args)
-                }
+            let (lightweight_profile, issue) = match light {
+                Ok(profile) => (profile, None),
+                Err(issue) => (None, Some(issue)),
             };
             scanned.push(ScannedMod {
                 id: scanned_capsule_id(edition, &installed.name),
                 edition: edition.to_string(),
                 installed,
-                default_arguments,
+                default_arguments: preset,
                 lightweight_profile,
                 issue,
             });
@@ -1456,6 +1450,88 @@ mod tests {
             capsule.edition == "Global" && capsule.name == name && capsule.ready
         }));
         assert!(pool.accounts[0].selected_capsule_id.is_none());
+    }
+
+    #[test]
+    fn scanned_defaults_follow_the_game_edition() {
+        let mut fixture = CatalogFixture::new();
+        let root = PathBuf::from(&fixture.config.accounts_dir)
+            .parent()
+            .unwrap()
+            .join("editions");
+        for edition in ["CN", "Global", "Steam"] {
+            let mods = root.join(edition).join("mods");
+            std::fs::create_dir_all(mods.join("Plain/Plain.mpq")).unwrap();
+            // A product manifest always names `-assettestmode 1` and must stay valid.
+            let null = mods.join("NullHub");
+            std::fs::create_dir_all(null.join("NullHub.mpq")).unwrap();
+            std::fs::write(
+                null.join("NullHub.mpq/modinfo.json"),
+                br#"{"name":"NullHub","savepath":"../"}"#,
+            )
+            .unwrap();
+            std::fs::write(
+                null.join("enhancement-manifest.json"),
+                serde_json::json!({"producer":"d2rhub-local-mod-builder","mod_name":"NullHub","profile":"min","launch_arguments":"-mod NullHub -txt -assettestmode 1","verified_output_integrity":true}).to_string(),
+            )
+            .unwrap();
+        }
+        let path = |edition: &str| root.join(edition).to_string_lossy().into_owned();
+        fixture.config.cn_game_path = path("CN");
+        fixture.config.global_game_path = path("Global");
+        // Steam installs are found through the client's own library files.
+        let steam = root.join("SteamClient");
+        let library = root.join("Library");
+        let common = library.join("steamapps/common");
+        std::fs::create_dir_all(steam.join("steamapps")).unwrap();
+        std::fs::create_dir_all(&common).unwrap();
+        std::fs::rename(root.join("Steam"), common.join("D2R")).unwrap();
+        std::fs::write(common.join("D2R/D2R.exe"), []).unwrap();
+        std::fs::write(steam.join("steam.exe"), []).unwrap();
+        std::fs::write(
+            steam.join("steamapps/libraryfolders.vdf"),
+            format!(
+                r#""libraryfolders" {{ "0" {{ "path" "{}" }} }}"#,
+                library.display().to_string().replace('\\', "/")
+            ),
+        )
+        .unwrap();
+        std::fs::write(
+            library.join("steamapps/appmanifest_2536520.acf"),
+            r#""AppState" { "appid" "2536520" "installdir" "D2R" }"#,
+        )
+        .unwrap();
+        fixture.config.steam_path = steam.to_string_lossy().into_owned();
+        let scanned = scan_installations(&fixture.config);
+        assert_eq!(scanned.len(), 6);
+        for entry in &scanned {
+            let flag = if entry.edition == "CN" {
+                " -assettestmode 1"
+            } else {
+                ""
+            };
+            assert_eq!(
+                entry.default_arguments,
+                format!("-mod {} -txt{flag}", entry.installed.name)
+            );
+            assert_eq!(entry.issue, None);
+            let profile = (entry.installed.name == "NullHub").then_some("min");
+            assert_eq!(entry.lightweight_profile.as_deref(), profile);
+        }
+
+        // Arguments typed by the user are kept exactly as saved.
+        let mut payload = ModCatalogPayload::default();
+        let edited = scanned
+            .iter()
+            .find(|entry| entry.edition == "Global" && entry.installed.name == "Plain")
+            .unwrap();
+        for custom in ["-mod Plain -txt", "-mod Plain -txt -assettestmode 1 -ns"] {
+            payload
+                .argument_overrides
+                .insert(edited.id.clone(), custom.into());
+            assert_eq!(effective_scanned_arguments(&payload, edited), custom);
+        }
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

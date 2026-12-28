@@ -53,9 +53,7 @@ pub(super) fn needed(
             }
         }
         if mode != NavMode::Off && !replaces_navigation && ships_shaders(dir) {
-            return Err(
-                "这个 Mod 自带修改过的着色器，加入 D2RNav 会盖掉它，所以不能使用".into(),
-            );
+            return Err("这个 Mod 自带修改过的着色器，加入 D2RNav 会盖掉它，所以不能使用".into());
         }
     }
     Ok(true)
