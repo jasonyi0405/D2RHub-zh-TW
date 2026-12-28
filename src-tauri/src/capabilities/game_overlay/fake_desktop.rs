@@ -11,12 +11,20 @@ use std::rc::Rc;
 use windows::core::{w, HSTRING};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, RegisterClassW, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-    WS_POPUP, WS_VISIBLE,
+    CreateWindowExW, DefWindowProcW, GetForegroundWindow, GetWindowThreadProcessId, RegisterClassW,
+    WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP, WS_VISIBLE,
 };
 
 /// The interface language and the known panels are one for the whole program.
 pub(crate) static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
+/// Nothing any test does may take the focus. Which other window has it is up to
+/// the people who use this computer meanwhile.
+pub(crate) fn assert_focus_is_elsewhere() {
+    let mut owner = 0;
+    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut owner)) };
+    assert_ne!(owner, std::process::id(), "a test window took the focus");
+}
 
 pub(crate) const CTRL_ALT: Keys = Keys {
     ctrl: true,

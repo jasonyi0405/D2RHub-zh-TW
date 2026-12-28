@@ -11,7 +11,7 @@ use super::sound::{Player, Reminder};
 use super::window::{self, with_panel, Network, Probe};
 use super::{Shared, SkillTimerHost};
 use crate::capabilities::game_overlay::fake_desktop::{
-    create_window, FakeDesktop, World, CTRL_ALT, ONE_AT_A_TIME,
+    assert_focus_is_elsewhere, create_window, FakeDesktop, World, CTRL_ALT, ONE_AT_A_TIME,
 };
 use crate::capabilities::game_overlay::geometry::Rect;
 use crate::capabilities::game_overlay::mover::Keys;
@@ -31,11 +31,10 @@ use windows::Win32::UI::HiDpi::{
     SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    DestroyWindow, GetForegroundWindow, GetWindowLongPtrW, SendMessageW, SetWindowPos,
-    WindowFromPoint, GWL_EXSTYLE, HWND_BOTTOM, HWND_TOPMOST, MA_NOACTIVATE, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE,
-    WM_MOUSEMOVE, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_TIMER, WS_EX_LAYERED, WS_EX_NOACTIVATE,
-    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
+    DestroyWindow, GetWindowLongPtrW, SendMessageW, SetWindowPos, WindowFromPoint, GWL_EXSTYLE,
+    HWND_BOTTOM, HWND_TOPMOST, MA_NOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_RBUTTONDOWN, WM_RBUTTONUP,
+    WM_TIMER, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
 };
 
 const F1: u16 = 0x70;
@@ -115,7 +114,6 @@ struct Stage {
     main: HWND,
     small: HWND,
     app_data: PathBuf,
-    foreground: HWND,
     _alone: MutexGuard<'static, ()>,
 }
 
@@ -198,7 +196,6 @@ impl Stage {
             main,
             small,
             app_data,
-            foreground: unsafe { GetForegroundWindow() },
             _alone: alone,
         }
     }
@@ -208,7 +205,9 @@ impl Stage {
     }
 
     fn send(&self, message: u32) -> isize {
-        unsafe { SendMessageW(self.probe().panel, message, None, None).0 }
+        let answer = unsafe { SendMessageW(self.probe().panel, message, None, None).0 };
+        assert_focus_is_elsewhere();
+        answer
     }
 
     fn step(&self) -> Probe {
@@ -335,9 +334,8 @@ impl Drop for Stage {
         }
         let _ = std::fs::remove_dir_all(&self.app_data);
         project_language("zh-CN");
-        // Nothing any test does may take the focus.
         if !std::thread::panicking() {
-            assert_eq!(unsafe { GetForegroundWindow() }, self.foreground);
+            assert_focus_is_elsewhere();
         }
     }
 }

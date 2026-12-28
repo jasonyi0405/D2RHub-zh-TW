@@ -10,7 +10,7 @@ use super::window::{self, with_bar, Probe};
 use super::zones::{Zone, ZoneNames};
 use super::{Shared, TzBarHost};
 use crate::capabilities::game_overlay::fake_desktop::{
-    create_window, FakeDesktop, World, CTRL_ALT, ONE_AT_A_TIME,
+    assert_focus_is_elsewhere, create_window, FakeDesktop, World, CTRL_ALT, ONE_AT_A_TIME,
 };
 use crate::capabilities::game_overlay::geometry::Rect;
 use crate::capabilities::game_overlay::mover::Keys;
@@ -26,11 +26,10 @@ use windows::Win32::UI::HiDpi::{
     SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    DestroyWindow, GetForegroundWindow, GetWindowLongPtrW, IsWindowVisible, SendMessageW,
-    SetWindowPos, WindowFromPoint, GWL_EXSTYLE, MA_NOACTIVATE, SWP_NOACTIVATE, SWP_NOSIZE,
-    SWP_NOZORDER, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_RBUTTONDOWN,
-    WM_RBUTTONUP, WM_TIMER, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-    WS_EX_TRANSPARENT,
+    DestroyWindow, GetWindowLongPtrW, IsWindowVisible, SendMessageW, SetWindowPos, WindowFromPoint,
+    GWL_EXSTYLE, MA_NOACTIVATE, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, WM_LBUTTONDOWN,
+    WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_TIMER,
+    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
 };
 
 thread_local! {
@@ -66,7 +65,6 @@ struct Stage {
     main: HWND,
     small: HWND,
     root: TestDirectory,
-    foreground: HWND,
     _alone: MutexGuard<'static, ()>,
 }
 
@@ -129,7 +127,6 @@ impl Stage {
             main,
             small,
             root,
-            foreground: unsafe { GetForegroundWindow() },
             _alone: alone,
         }
     }
@@ -139,7 +136,9 @@ impl Stage {
     }
 
     fn send(&self, message: u32) -> isize {
-        unsafe { SendMessageW(self.probe().bar, message, None, None).0 }
+        let answer = unsafe { SendMessageW(self.probe().bar, message, None, None).0 };
+        assert_focus_is_elsewhere();
+        answer
     }
 
     fn step(&self) -> Probe {
@@ -267,7 +266,6 @@ fn every_click_passes_through_and_the_control_group_is_stopped() {
     stage.shared.unlocked.store(false, Ordering::Release);
     stage.step();
     assert_eq!(stage.hits(stage.main), THROUGH);
-    assert_eq!(unsafe { GetForegroundWindow() }, stage.foreground);
 }
 
 #[test]
@@ -342,7 +340,6 @@ fn it_is_dragged_and_pinned_in_the_game() {
         reopened.settings().position,
         stage.shared.store.settings().position
     );
-    assert_eq!(unsafe { GetForegroundWindow() }, stage.foreground);
 }
 
 #[test]
