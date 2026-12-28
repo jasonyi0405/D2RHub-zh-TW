@@ -20,8 +20,13 @@ use std::sync::atomic::{AtomicIsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use windows::core::w;
-use windows::Win32::Foundation::{FILETIME, HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
+use windows::Win32::Foundation::{BOOL, HANDLE, HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Graphics::Gdi::{
+    BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits,
+    ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, CAPTUREBLT, DIB_RGB_COLORS, HBITMAP,
+    HDC, SRCCOPY,
+};
+use windows::Win32::System::Threading::{GetCurrentProcess, GetCurrentThread};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     keybd_event, mouse_event, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, MOUSEEVENTF_LEFTDOWN,
     MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_RIGHTDOWN,
@@ -135,7 +140,6 @@ fn is_shown() -> bool {
 
 struct Rig {
     timer: SkillTimer,
-    host: Host,
 }
 
 fn profiles() -> Value {
@@ -155,12 +159,14 @@ fn profiles() -> Value {
 }
 
 impl Rig {
-    fn new(root: &Path) -> Self {
+    fn new(root: &Path, games: Vec<(&'static str, u32)>) -> Self {
         project_language("zh-TW");
         input_listener::initialize();
         let host = Host::default();
-        let timer = SkillTimer::open(root, Box::new(host.clone()));
-        let rig = Self { timer, host };
+        // Known from the first beat on: the panel remembers what it was told.
+        *host.0.lock() = games;
+        let timer = SkillTimer::open(root, Box::new(host));
+        let rig = Self { timer };
         rig.change(json!({"enabled": true, "profiles": profiles()}));
         rig.timer.activate();
         assert!(wait(3_000, || {
@@ -281,14 +287,84 @@ fn noticed(game: &Game) -> [usize; 5] {
     ["left", "right", "middle", "killfocus", "size 1"].map(|name| game.events(name))
 }
 
-/// Processor time this process has used.
-fn cpu() -> Duration {
-    let mut times = [FILETIME::default(); 4];
-    let [created, ended, kernel, user] = &mut times;
-    unsafe { GetProcessTimes(GetCurrentProcess(), created, ended, kernel, user) }.unwrap();
-    let ticks =
-        |time: &FILETIME| u64::from(time.dwHighDateTime) << 32 | u64::from(time.dwLowDateTime);
-    Duration::from_nanos((ticks(&times[2]) + ticks(&times[3])) * 100)
+#[link(name = "kernel32")]
+extern "system" {
+    fn QueryProcessCycleTime(process: HANDLE, cycles: *mut u64) -> BOOL;
+    fn QueryThreadCycleTime(thread: HANDLE, cycles: *mut u64) -> BOOL;
+}
+
+/// The share of one processor core this process uses in ten seconds.
+///
+/// Counted in cycles: the times Windows tells are sampled on its clock and
+/// miss whatever works right after a tick (0.3 % instead of 4 %).
+fn processor_share() -> f64 {
+    let process = || {
+        let mut cycles = 0;
+        unsafe { QueryProcessCycleTime(GetCurrentProcess(), &mut cycles) }
+            .ok()
+            .unwrap();
+        cycles as f64
+    };
+    let thread = || {
+        let mut cycles = 0;
+        unsafe { QueryThreadCycleTime(GetCurrentThread(), &mut cycles) }
+            .ok()
+            .unwrap();
+        cycles as f64
+    };
+    let (before, started) = (thread(), Instant::now());
+    while started.elapsed() < Duration::from_millis(200) {}
+    let whole_core = (thread() - before) / started.elapsed().as_secs_f64();
+    pause(300);
+    let (before, started) = (process(), Instant::now());
+    pause(10_000);
+    (process() - before) / started.elapsed().as_secs_f64() / whole_core * 100.0
+}
+
+const BURST: [u8; 5] = [b'Q', b'W', b'E', F9, F10];
+
+/// Letters and notches in quick succession: what the game should notice.
+fn burst_events() -> Vec<String> {
+    let mut events = Vec::new();
+    for round in 0..60 {
+        let code = BURST[round % BURST.len()];
+        events.push(format!("down {code:02X}"));
+        events.push(format!("up {code:02X}"));
+        if round % 3 == 0 {
+            events.push("wheel".to_string());
+            events.push(format!(
+                "turned {}",
+                if round % 2 == 0 { 120 } else { -120 }
+            ));
+        }
+    }
+    events
+}
+
+/// Sends them a millisecond apart, far faster than hands. Returns what the
+/// game noticed.
+///
+/// Without any gap Windows itself may swap a notch and the next key as soon as
+/// any program listens to the mouse, even with a hook that does nothing
+/// (measured 2026-12-28; from one millisecond on nothing was ever swapped).
+fn burst(game: &Game) -> Vec<String> {
+    let rest = || std::thread::sleep(Duration::from_millis(1));
+    let quiet = game.all_events().len();
+    for round in 0..60 {
+        for up in [false, true] {
+            key(game, BURST[round % BURST.len()], up);
+            rest();
+        }
+        if round % 3 == 0 {
+            let turn = if round % 2 == 0 { 120 } else { -120 };
+            unsafe { mouse_event(MOUSEEVENTF_WHEEL, 0, 0, turn, 0) };
+            rest();
+        }
+    }
+    let wanted = burst_events().len();
+    wait(3_000, || game.all_events().len() >= quiet + wanted);
+    pause(200);
+    game.all_events().split_off(quiet)
 }
 
 #[test]
@@ -299,8 +375,11 @@ fn skill_timer_live_1_real_keys() {
     let small = Game::start_as(&root, "D2R.exe", "small", [0, 0, 1920, 1083], true, -4);
     let large = Game::start_as(&root, "D2R.exe", "large", [-1920, 0, 3840, 2018], true, -4);
     let other = Game::start(&root, "OtherProgram.exe", "other", [100, 700, 300, 200]);
-    let rig = Rig::new(&root);
-    *rig.host.0.lock() = vec![("A", small.pid()), ("B", large.pid())];
+    small.to_front();
+    pause(300);
+    point_at(free_spot(&small));
+    let without_panel = burst(&small);
+    let _rig = Rig::new(&root, vec![("A", small.pid()), ("B", large.pid())]);
 
     small.to_front();
     checks.check("遊戲在前景時顯示", wait(1_500, is_shown));
@@ -409,26 +488,29 @@ fn skill_timer_live_1_real_keys() {
         profile() == "a" && left("A", "f9").is_some_and(|left| left < first && left > 200_000),
     );
 
-    // Letters and notches in quick succession, as fast as they can be sent.
-    let quiet = small.all_events().len();
     let _ = input_listener::take_held_times();
-    let mut wanted = Vec::new();
-    for round in 0..60 {
-        let code = [b'Q', b'W', b'E', F9, F10][round % 5];
-        for up in [false, true] {
-            key(&small, code, up);
-            wanted.push(format!("{} {code:02X}", if up { "up" } else { "down" }));
-        }
-        if round % 3 == 0 {
-            let turn = if round % 2 == 0 { 120 } else { -120 };
-            unsafe { mouse_event(MOUSEEVENTF_WHEEL, 0, 0, turn, 0) };
-            wanted.push("wheel".to_string());
-            wanted.push(format!("turned {turn}"));
+    let heard = burst(&small);
+    for (index, (sent, plain)) in burst_events().iter().zip(&without_panel).enumerate() {
+        if sent != plain {
+            println!("  沒有面板時第 {index} 個：送出 {sent}，收到 {plain}");
         }
     }
+    let changed = (0..heard.len().max(without_panel.len()))
+        .find(|index| heard.get(*index) != without_panel.get(*index));
+    if let Some(index) = changed {
+        let from = index.saturating_sub(3);
+        println!(
+            "  從第 {index} 個起不同\n  沒有面板 {:?}\n  有面板   {:?}",
+            without_panel.iter().skip(from).take(9).collect::<Vec<_>>(),
+            heard.iter().skip(from).take(9).collect::<Vec<_>>()
+        );
+    }
     checks.check(
-        &format!("快速連續 {} 個輸入：次數和順序完全一樣", wanted.len()),
-        wait(3_000, || small.all_events().split_off(quiet) == wanted),
+        &format!(
+            "快速連續 {} 個輸入：遊戲收到的次數和順序，和沒有面板時完全一樣",
+            heard.len()
+        ),
+        changed.is_none() && heard.len() == burst_events().len(),
     );
     let mut held = input_listener::take_held_times();
     held.sort();
@@ -454,8 +536,7 @@ fn skill_timer_live_2_moving_in_the_game() {
     let mut checks = Checks::begin("技能倒數：真的滑鼠穿透、拖動與固定");
     let root = checks.root();
     let game = Game::start_as(&root, "D2R.exe", "main", [0, 0, 1920, 1080], true, -4);
-    let rig = Rig::new(&root);
-    *rig.host.0.lock() = vec![("A", game.pid())];
+    let rig = Rig::new(&root, vec![("A", game.pid())]);
     game.to_front();
     checks.check("遊戲在前景時顯示", wait(1_500, is_shown));
     press(&game, F9);
@@ -549,8 +630,7 @@ fn skill_timer_live_2_moving_in_the_game() {
     );
     drop(rig);
 
-    let rig = Rig::new(&root);
-    *rig.host.0.lock() = vec![("A", game.pid())];
+    let _rig = Rig::new(&root, vec![("A", game.pid())]);
     checks.check(
         "重開後在同一個位置，而且是鎖定的",
         wait(1_500, || is_shown() && place() == moved) && hits(&game) == THROUGH,
@@ -566,7 +646,7 @@ fn skill_timer_live_3_switching_off_leaves_nothing() {
         "d2rhub-skill-timer-switch-{}",
         uuid::Uuid::new_v4().simple()
     ));
-    let rig = Rig::new(&root);
+    let rig = Rig::new(&root, Vec::new());
     for _ in 0..3 {
         rig.change(json!({"enabled": false}));
         assert!(panel().is_none());
@@ -591,17 +671,10 @@ fn skill_timer_live_4_processor_time() {
     let mut checks = Checks::begin("技能倒數：處理器用量");
     let root = checks.root();
     let game = Game::start_as(&root, "D2R.exe", "main", [0, 0, 1920, 1080], true, -4);
-    let rig = Rig::new(&root);
-    *rig.host.0.lock() = vec![("A", game.pid())];
+    let _rig = Rig::new(&root, vec![("A", game.pid())]);
     game.to_front();
     checks.check("遊戲在前景時顯示", wait(1_500, is_shown));
-    let measure = || {
-        pause(500);
-        let (used, started) = (cpu(), Instant::now());
-        pause(10_000);
-        (cpu() - used).as_secs_f64() / started.elapsed().as_secs_f64() * 100.0
-    };
-    let idle = measure();
+    let idle = processor_share();
     checks.check(
         &format!("沒有倒數：單一核心的 {idle:.2}%"),
         idle < 1.0 && game.is_front(),
@@ -620,10 +693,169 @@ fn skill_timer_live_4_processor_time() {
         .iter()
         .filter(|id| left("A", id).is_some())
         .count();
-    let busy = measure();
+    let busy = processor_share();
     checks.check(
         &format!("{running} 個同時倒數：單一核心的 {busy:.2}%"),
         running == 6 && busy <= 3.0 && game.is_front(),
+    );
+    checks.finish();
+}
+
+/// The pixels of the screen, as people see them.
+struct Screen {
+    dc: HDC,
+    bitmap: HBITMAP,
+    place: Rect,
+}
+
+impl Screen {
+    fn new(place: Rect) -> Self {
+        unsafe {
+            let screen = GetDC(None);
+            let dc = CreateCompatibleDC(screen);
+            let bitmap = CreateCompatibleBitmap(screen, place.width, place.height);
+            SelectObject(dc, bitmap);
+            ReleaseDC(None, screen);
+            Self { dc, bitmap, place }
+        }
+    }
+
+    fn grab(&self) -> Vec<u32> {
+        let Rect {
+            left,
+            top,
+            width,
+            height,
+        } = self.place;
+        let mut pixels = vec![0u32; (width * height) as usize];
+        unsafe {
+            let screen = GetDC(None);
+            let how = SRCCOPY | CAPTUREBLT;
+            BitBlt(self.dc, 0, 0, width, height, screen, left, top, how).unwrap();
+            ReleaseDC(None, screen);
+            let mut info = BITMAPINFO {
+                bmiHeader: BITMAPINFOHEADER {
+                    biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                    biWidth: width,
+                    biHeight: -height,
+                    biPlanes: 1,
+                    biBitCount: 32,
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            let into = Some(pixels.as_mut_ptr().cast());
+            let rows = GetDIBits(
+                self.dc,
+                self.bitmap,
+                0,
+                height as u32,
+                into,
+                &mut info,
+                DIB_RGB_COLORS,
+            );
+            assert_eq!(rows, height, "the screen could not be read");
+        }
+        pixels
+    }
+}
+
+impl Drop for Screen {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = DeleteDC(self.dc);
+            let _ = DeleteObject(self.bitmap);
+        }
+    }
+}
+
+/// Watches the panel on the largest window the user plays in, placed so that
+/// the whole panel is on this screen.
+#[test]
+#[ignore = "switches windows and sends keys"]
+fn skill_timer_live_5_smooth_on_the_screen() {
+    let mut checks = Checks::begin("技能倒數：畫面更新");
+    let root = checks.root();
+    let game = Game::start_as(&root, "D2R.exe", "main", [-960, -940, 3840, 2018], true, -4);
+    let rig = Rig::new(&root, vec![("A", game.pid())]);
+    let skills: Vec<Value> = [155, 149, 58, 57, 50, 40]
+        .iter()
+        .map(|skill| json!({"id": skill.to_string(), "skill": skill, "key": "F9", "seconds": 15, "warn": 5}))
+        .collect();
+    rig.change(json!({"profiles": [{"id": "a", "name": "A", "class": "sor", "skills": skills}]}));
+    game.to_front();
+    checks.check("遊戲在前景時顯示", wait(1_500, is_shown));
+    pause(500);
+    let screen = Screen::new(place());
+    let ground = Screen::new(Rect {
+        left: place().left - 8,
+        width: 1,
+        height: 1,
+        ..place()
+    })
+    .grab()[0];
+    let covered = |pixels: &[u32]| pixels.iter().filter(|pixel| **pixel != ground).count();
+    let full = covered(&screen.grab());
+    let whole = (place().width * place().height) as usize;
+    checks.check(
+        &format!("擷取得到面板：{full}／{whole} 個點"),
+        full * 2 > whole,
+    );
+    press(&game, F9);
+    let started = Instant::now();
+    let (mut seen, mut gone, mut back) = (0, 0, 0);
+    let mut changes = Vec::new();
+    let mut frames: [Vec<u32>; 2] = [screen.grab(), Vec::new()];
+    while started.elapsed() < Duration::from_millis(14_500) {
+        let pixels = screen.grab();
+        seen += 1;
+        gone += usize::from(covered(&pixels) * 10 < full * 9);
+        if pixels != frames[0] {
+            let now = started.elapsed();
+            // Until the red phase nothing changes and at once changes back.
+            let quick = changes
+                .last()
+                .is_some_and(|before| now - *before < Duration::from_millis(200));
+            if quick && now < Duration::from_millis(9_500) {
+                let [middle, first] = &frames;
+                back += (0..first.len())
+                    .filter(|at| pixels[*at] == first[*at] && pixels[*at] != middle[*at])
+                    .count();
+            }
+            changes.push(now);
+            frames.swap(0, 1);
+            frames[0] = pixels;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let mut between: Vec<f64> = changes
+        .windows(2)
+        .map(|pair| (pair[1] - pair[0]).as_secs_f64() * 1000.0)
+        .collect();
+    between.sort_by(f64::total_cmp);
+    let at = |share: f64| {
+        let last = between.len().saturating_sub(1) as f64;
+        between
+            .get((last * share) as usize)
+            .copied()
+            .unwrap_or(f64::MAX)
+    };
+    checks.check("畫面有在更新", between.len() > 100);
+    checks.check(
+        &format!("看了 {seen} 次，面板都在（不見 {gone} 次）"),
+        seen > 500 && gone == 0,
+    );
+    checks.check(&format!("變了又馬上變回去的點：{back} 個"), back == 0);
+    checks.check(
+        &format!(
+            "每次更新間隔：中位數 {:.0}、95% 在 {:.0} 以內、最長 {:.0} 毫秒，共 {} 次",
+            at(0.5),
+            at(0.95),
+            at(1.0),
+            changes.len()
+        ),
+        // The screen itself changes every 17 ms: at most one of them late.
+        at(0.5) <= 36.0 && at(0.95) <= 55.0,
     );
     checks.finish();
 }

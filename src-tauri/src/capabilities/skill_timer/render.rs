@@ -95,19 +95,45 @@ impl Canvas {
         &mut self.pixels[start..start + length as usize]
     }
 
-    fn bitmap(&self) -> Bitmap {
-        let pixels = self
-            .pixels
-            .as_flattened()
-            .iter()
-            .map(|value| value.round_ties_even() as u8)
-            .collect();
-        Bitmap {
+    fn bitmap(&self, behind: Option<Behind>) -> Bitmap {
+        let mut bitmap = Bitmap {
             width: self.width,
             height: self.height,
-            pixels,
+            pixels: vec![0; self.pixels.len() * 4],
+        };
+        self.finish((0, 0), (self.width, self.height), behind, &mut bitmap);
+        bitmap
+    }
+
+    /// Brings one part of `bitmap` up to date, with what lies behind it.
+    fn finish(
+        &self,
+        (left, top): (i32, i32),
+        (width, height): (i32, i32),
+        behind: Option<Behind>,
+        bitmap: &mut Bitmap,
+    ) {
+        for y in top..top + height {
+            let start = (y * self.width + left) as usize;
+            let end = start + width as usize;
+            let finished = bitmap.pixels[start * 4..end * 4].as_chunks_mut::<4>().0;
+            for (x, (pixel, bytes)) in (left..).zip(self.pixels[start..end].iter().zip(finished)) {
+                let mut pixel = *pixel;
+                if let Some(behind) = behind.filter(|_| pixel[3] < 255.0) {
+                    behind.show(&mut pixel, (x, y), (self.width, self.height));
+                }
+                *bytes = pixel.map(byte);
+            }
         }
     }
+}
+
+/// Rounds half to even. `round_ties_even` is a slow call on processors the
+/// program has to run on, and this is done for every pixel.
+fn byte(value: f32) -> u8 {
+    // From here on the distance between two numbers is one.
+    const WHOLE: f32 = 12_582_912.0;
+    (value.clamp(0.0, 255.0) + WHOLE).to_bits() as u8
 }
 
 /// A text with the place of its box inside an icon.
@@ -399,6 +425,8 @@ struct Kept {
     fonts: Fonts,
     shown: Vec<Shown>,
     canvas: Canvas,
+    /// The canvas on its background, once it was painted.
+    finished: Option<Bitmap>,
     movable: bool,
 }
 
@@ -491,11 +519,15 @@ impl Painter {
                     fixed,
                     shown: Vec::new(),
                     canvas,
-                    movable: !movable,
+                    finished: None,
+                    movable,
                 }
             }
         };
-        let mut changed = std::mem::replace(&mut kept.movable, movable) != movable;
+        if std::mem::replace(&mut kept.movable, movable) != movable {
+            kept.finished = None;
+        }
+        let mut changed = Vec::new();
         for (index, cell) in cells.iter().enumerate() {
             let shown = Shown::new(cell, &layout.look, flash);
             if kept.shown.get(index) == Some(&shown) {
@@ -515,21 +547,25 @@ impl Painter {
             } else {
                 kept.shown.push(shown);
             }
-            changed = true;
+            changed.push(metrics.cell(index));
         }
-        let bitmap = changed.then(|| {
-            let background = layout.look.background;
-            if background == 0 && !movable {
-                return kept.canvas.bitmap();
-            }
-            let mut canvas = Canvas {
-                width: kept.canvas.width,
-                height: kept.canvas.height,
-                pixels: kept.canvas.pixels.clone(),
-            };
-            backdrop(&mut canvas, f64::from(background) / 100.0, movable);
-            canvas.bitmap()
+        let background = layout.look.background;
+        let behind = (background > 0 || movable).then(|| Behind {
+            opacity: f64::from(background) / 100.0,
+            movable,
         });
+        let bitmap = if let Some(finished) = &mut kept.finished {
+            // Nothing of an icon reaches beyond it.
+            let icon = (metrics.icon, metrics.icon);
+            for place in &changed {
+                kept.canvas.finish(*place, icon, behind, finished);
+            }
+            (!changed.is_empty()).then(|| finished.clone())
+        } else {
+            let finished = kept.canvas.bitmap(behind);
+            kept.finished = Some(finished.clone());
+            Some(finished)
+        };
         self.panel = Some(kept);
         Ok(bitmap)
     }
@@ -560,6 +596,7 @@ impl Painter {
                 fixed,
                 shown: Vec::new(),
                 canvas: Canvas::new(icon, icon),
+                finished: None,
                 movable: false,
             },
         };
@@ -576,7 +613,7 @@ impl Painter {
             )?;
             kept.shown = shown;
         }
-        let bitmap = changed.then(|| kept.canvas.bitmap());
+        let bitmap = changed.then(|| kept.canvas.bitmap(None));
         self.center = Some(kept);
         Ok(bitmap)
     }
@@ -792,54 +829,54 @@ fn bar(canvas: &mut Canvas, (left, top): (i32, i32), side: i32, share: f64, scal
 }
 
 /// Lies under everything already painted.
-fn backdrop(canvas: &mut Canvas, opacity: f64, movable: bool) {
-    let (width, height) = (canvas.width, canvas.height);
-    for y in 0..height {
-        for x in 0..width {
-            let pixel = canvas.at(x, y);
-            if pixel[3] >= 255.0 {
-                continue;
+#[derive(Clone, Copy)]
+struct Behind {
+    opacity: f64,
+    movable: bool,
+}
+
+impl Behind {
+    fn show(self, pixel: &mut Pixel, (x, y): (i32, i32), (width, height): (i32, i32)) {
+        let Self { opacity, movable } = self;
+        let shape = rounded(x, y, width, height, look::RADIUS);
+        let coverage = shape.coverage;
+        if coverage <= 0.0 {
+            return;
+        }
+        let flat = y == 0 || y == height - 1;
+        let edge = flat
+            || x == 0
+            || x == width - 1
+            || shape
+                .corner
+                .is_some_and(|distance| distance > look::RADIUS - 1.0);
+        if !movable {
+            if edge {
+                under(pixel, look::BORDER, look::BORDER_SHARE * opacity * coverage);
             }
-            let shape = rounded(x, y, width, height, look::RADIUS);
-            let coverage = shape.coverage;
-            if coverage <= 0.0 {
-                continue;
-            }
-            let flat = y == 0 || y == height - 1;
-            let edge = flat
-                || x == 0
-                || x == width - 1
-                || shape
-                    .corner
-                    .is_some_and(|distance| distance > look::RADIUS - 1.0);
-            if !movable {
-                if edge {
-                    under(pixel, look::BORDER, look::BORDER_SHARE * opacity * coverage);
-                }
-                under(pixel, look::BACKGROUND, opacity * coverage);
-            } else if edge {
-                let along = if flat { x } else { y };
-                let (color, alpha) = if shape.corner.is_some() || along % 3 == 2 {
-                    (look::FREE_DOT, look::FREE_DOT_ALPHA)
-                } else {
-                    (look::FREE_GAP, look::FREE_GAP_ALPHA)
-                };
-                under(pixel, color, alpha * coverage);
-                if opacity > 0.0 {
-                    under(pixel, look::BACKGROUND, opacity * coverage);
-                }
+            under(pixel, look::BACKGROUND, opacity * coverage);
+        } else if edge {
+            let along = if flat { x } else { y };
+            let (color, alpha) = if shape.corner.is_some() || along % 3 == 2 {
+                (look::FREE_DOT, look::FREE_DOT_ALPHA)
             } else {
-                let color = if opacity > look::FREE_BACKGROUND_ALPHA {
-                    look::BACKGROUND
-                } else {
-                    look::FREE_BACKGROUND
-                };
-                under(
-                    pixel,
-                    color,
-                    opacity.max(look::FREE_BACKGROUND_ALPHA) * coverage,
-                );
+                (look::FREE_GAP, look::FREE_GAP_ALPHA)
+            };
+            under(pixel, color, alpha * coverage);
+            if opacity > 0.0 {
+                under(pixel, look::BACKGROUND, opacity * coverage);
             }
+        } else {
+            let color = if opacity > look::FREE_BACKGROUND_ALPHA {
+                look::BACKGROUND
+            } else {
+                look::FREE_BACKGROUND
+            };
+            under(
+                pixel,
+                color,
+                opacity.max(look::FREE_BACKGROUND_ALPHA) * coverage,
+            );
         }
     }
 }
@@ -928,4 +965,18 @@ fn weights(source: usize, target: usize) -> Vec<Vec<(usize, f32)>> {
                 .collect()
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::byte;
+
+    #[test]
+    fn bytes_are_rounded_like_the_slow_way() {
+        for step in -40..=2_100 {
+            let value = step as f32 / 8.0;
+            assert_eq!(byte(value), value.round_ties_even() as u8, "{value}");
+        }
+        assert_eq!(byte(255.0 + 1.0e-4), 255);
+    }
 }

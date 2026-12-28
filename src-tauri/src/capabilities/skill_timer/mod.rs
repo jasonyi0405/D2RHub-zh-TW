@@ -17,6 +17,8 @@ mod render;
 mod settings;
 #[cfg(target_os = "windows")]
 mod sound;
+#[cfg(target_os = "windows")]
+mod ticker;
 mod timers;
 #[cfg(target_os = "windows")]
 mod window;

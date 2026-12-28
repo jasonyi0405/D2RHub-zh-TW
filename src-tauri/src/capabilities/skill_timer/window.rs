@@ -7,6 +7,7 @@ use super::place::Place;
 use super::render::{Cell, Layout, Painter};
 use super::settings::{Profile, Settings, Skill};
 use super::sound::{Player, Reminder};
+use super::ticker::Ticker;
 use super::timers::{flash_is_on, Event, Timers};
 use super::{catalog, look, Shared, LOG_MODULE};
 use crate::capabilities::game_overlay::finder::{Desktop, Found, GameFinder, Hidden, Target};
@@ -22,6 +23,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::HiDpi::{
@@ -29,17 +31,18 @@ use windows::Win32::UI::HiDpi::{
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::SetCapture;
 use windows::Win32::UI::WindowsAndMessaging::{
-    DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, LoadCursorW, PostQuitMessage,
-    SetCursor, SetTimer, IDC_SIZEALL, MA_NOACTIVATE, MSG, WM_CAPTURECHANGED, WM_DPICHANGED,
-    WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_RBUTTONDOWN,
-    WM_RBUTTONUP, WM_SETCURSOR, WM_TIMER,
+    DefWindowProcW, DestroyWindow, LoadCursorW, PostQuitMessage, SendMessageW, SetCursor,
+    IDC_SIZEALL, MA_NOACTIVATE, WM_CAPTURECHANGED, WM_DPICHANGED, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN,
+    WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETCURSOR,
+    WM_TIMER,
 };
 
 const PANEL_CLASS: PCWSTR = w!("D2RHubSkillTimer");
 const CENTER_CLASS: PCWSTR = w!("D2RHubSkillTimerCenter");
 const TIP_CLASS: PCWSTR = w!("D2RHubSkillTimerTip");
 
-const TICK_MS: u32 = 33;
+/// Thirty times a second.
+const TICK: Duration = Duration::from_micros(33_333);
 /// How long an answer of D2RHub about accounts and processes is good for.
 const ACCOUNTS_TTL_MS: u64 = 500;
 const CONNECTIONS_BUSY_MS: u64 = 500;
@@ -83,17 +86,14 @@ pub(super) fn run(
 ) -> Result<(), String> {
     let hwnd = open(shared, desktop, network, stop)?;
     super::log("INFO", "技能倒计时已启动");
-    let result = if unsafe { SetTimer(hwnd, 1, TICK_MS, None) } == 0 {
-        Err("无法创建计时器".to_string())
-    } else {
+    let result = Ticker::new(TICK).and_then(|ticker| {
         set_key_window(Some(hwnd));
-        let mut message = MSG::default();
-        while unsafe { GetMessageW(&mut message, None, 0, 0) }.0 > 0 {
-            unsafe { DispatchMessageW(&message) };
-        }
+        let result = ticker.run(|| {
+            unsafe { SendMessageW(hwnd, WM_TIMER, WPARAM(1), LPARAM(0)) };
+        });
         set_key_window(None);
-        Ok(())
-    };
+        result
+    });
     close();
     super::log("INFO", "技能倒计时已移除");
     result
