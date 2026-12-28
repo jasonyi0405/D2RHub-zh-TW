@@ -13,7 +13,7 @@ import { ModFeatureChoice as FeatureChoice } from "./ModFeatureChoice";
 import { accountModEdition, capsuleBaseModLabel, capsuleFeatureLabels } from "../../modCapsules/model";
 import { AUDIO_MOD_NAME_MAX_LENGTH } from "../../../utils/audioModName";
 import { validateTrackingTarget } from "../../../utils/trackingTarget";
-import { AUDIO_TELEMETRY_FEATURE_ID, IN_GAME_ROOM_TOOLS_FEATURE_ID, ESC_NEXT_GAME_FEATURE_ID, AUTO_EXIT_ON_DEATH_FEATURE_ID } from "../../mods/featureContract";
+import { AUDIO_TELEMETRY_FEATURE_ID, IN_GAME_ROOM_TOOLS_FEATURE_ID, ESC_NEXT_GAME_FEATURE_ID, AUTO_EXIT_ON_DEATH_FEATURE_ID, navigationModeLabel, navigationSourceLabel } from "../../mods/featureContract";
 import type { ModWorkflowController } from "../../mods/workflow/useModWorkflow";
 
 function navigateChoices(event: KeyboardEvent<HTMLDivElement>) {
@@ -363,7 +363,8 @@ export function ModProcessingPanel({ workflow }: { workflow: ModWorkflowControll
                 onChange={value => actions.changeFeatures({ includePartyLoot: value })}
               />
               <NavigationChoice en={isEnglish} language={workflow.language} available={navigation} blocked={analysis.navBlocked} disabled={preparing}
-                mode={analysis.selection.navMode} onChange={navMode => actions.changeFeatures({ navMode })} />
+                mode={analysis.selection.navMode} source={analysis.nav.source} folder={workflow.navigationFolder} installedVersion={analysis.nav.priorOwn ? analysis.selected?.nav_version : null}
+                onChange={actions.changeFeatures} />
               <FeatureChoice
                 title={isEnglish ? "Inventory and stash" : tw("背包与仓库")}
                 detail={!inventory && !inheritedFeatureGroups.includes("jcy_inventory") ? (isEnglish ? "This processor does not support the JCY preset." : tw("当前加工器不支持 JCY 预设。")) : isEnglish ? "Apply the JCY layout, sprites, and embedded cube. The preset downloads when processing needs it." : tw("应用 JCY 布局、贴图与内嵌方盒。加工需要时下载预设。")}
@@ -473,6 +474,8 @@ export function ModProcessingPanel({ workflow }: { workflow: ModWorkflowControll
                 <div><dt>{isEnglish ? "Applies to" : tw("应用范围")}</dt><dd>{filesOnly
                   ? (isEnglish ? "Mod files only" : tw("仅 Mod 文件"))
                   : draft.installationOnly ? (isEnglish ? "Game directory" : tw("游戏目录")) : accountName}</dd></div>
+                {!!analysis.selection.navMode && analysis.selection.navMode !== "Off" && <div><dt>{isEnglish ? "Navigation" : tw("导航")}</dt>
+                  <dd>{navigationModeLabel(analysis.selection.navMode, isEnglish, workflow.language)} · {navigationSourceLabel(analysis.nav.source !== "official", isEnglish, workflow.language)}</dd></div>}
                 {!!assignedIds?.length && <div><dt>{isEnglish ? "Current users" : tw("当前使用账号")}</dt>
                   <dd>{assignedIds.map(id => workflow.accounts.find(account => account.id === id)?.display_name || id).join(isEnglish ? ", " : "、")}</dd>
                 </div>}

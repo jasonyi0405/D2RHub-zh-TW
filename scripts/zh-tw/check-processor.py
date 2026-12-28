@@ -12,6 +12,7 @@ REQUIRED = {
         "esc-next-game-v5;window_ms=500;pause_timeout=1;hud_cleanup=0",
         "D2RHubEscExitToLobby",
     ),
+    "src/generator/navigation_layer.rs": ("navigation_note_", "scenes_kept_blank", "scenes_not_fully_added"),
     "src/generator/hostile.rs": ("hostile-exit-lobby-v2;control=1;esc=5",),
     "src/main.rs": ("esc_action", "keep_source_pause"),
 }

@@ -166,6 +166,7 @@ const APP_COMMANDS: &[&str] = &[
     "update_mod_capsule",
     "delete_mod_capsule",
     "assign_mod_capsule_to_account",
+    "inspect_navigation_folder",
     "prepare_audio_mod",
     "upgrade_audio_mod",
     "apply_audio_mod_to_account",

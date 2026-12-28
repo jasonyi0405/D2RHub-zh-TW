@@ -7,6 +7,7 @@ mod generator;
 mod inventory_resource;
 pub(crate) mod nav_catalog;
 mod nav_resource;
+pub(crate) mod own_navigation;
 use crate::domain::mod_processing::NavMode;
 mod modification;
 mod rebuild;
@@ -623,6 +624,7 @@ pub async fn prepare_audio_mod(
     include_auto_exit_on_death: Option<bool>,
     include_jcy_inventory: Option<bool>,
     nav_mode: Option<NavMode>,
+    nav_source: Option<String>,
 ) -> Result<AudioModPrepareResult, String> {
     prepare_audio_mod_task(
         app,
@@ -646,6 +648,7 @@ pub async fn prepare_audio_mod(
             include_auto_exit_on_death,
             include_jcy_inventory,
             nav_mode,
+            nav_source,
         },
         None,
     )
@@ -677,6 +680,7 @@ async fn prepare_audio_mod_task(
         include_auto_exit_on_death,
         include_jcy_inventory,
         nav_mode,
+        nav_source,
     } = payload
     else {
         return Err("任务重试数据与 Mod 准备操作不匹配".to_string());
@@ -700,6 +704,7 @@ async fn prepare_audio_mod_task(
         include_auto_exit_on_death,
         include_jcy_inventory,
         nav_mode,
+        nav_source: nav_source.clone(),
     })
     .map_err(|error| format!("创建任务重试数据失败: {error}"))?;
     let mut request = TaskRequest::new("audio-mod-prepare")
@@ -736,6 +741,7 @@ async fn prepare_audio_mod_task(
             include_auto_exit_on_death,
             include_jcy_inventory,
             nav_mode,
+            nav_source,
         },
         &task,
     )
@@ -771,6 +777,48 @@ fn resolve_pause_options(
     })
 }
 
+/// The user's own folder needs nothing from the network.
+async fn refresh_navigation(source: &own_navigation::Source) {
+    if !matches!(source, own_navigation::Source::Folder(_)) {
+        nav_catalog::refresh().await;
+    }
+}
+
+async fn choose_navigation(
+    source: own_navigation::Source,
+    mode: Option<NavMode>,
+) -> Result<own_navigation::Package, String> {
+    use own_navigation::{Package, Source};
+    match (source, mode) {
+        (Source::Official, Some(_)) => Ok(Package::Official),
+        (Source::Folder(folder), Some(mode)) => {
+            let staged = tokio::task::spawn_blocking(move || own_navigation::stage(&folder))
+                .await
+                .map_err(|error| error.to_string())??;
+            staged.fits(mode)?;
+            Ok(Package::Own(staged))
+        }
+        _ => Ok(Package::Keep),
+    }
+}
+
+/// Copies the folder again that a processed Mod was made from.
+async fn stage_again(
+    state: &SharedState,
+    version: String,
+) -> Result<(own_navigation::Staged, bool), String> {
+    let app_data = PathBuf::from(&state.app_data_dir);
+    tokio::task::spawn_blocking(move || own_navigation::stage_again(&app_data, &version))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+fn remember_navigation(state: &SharedState, used: Option<(String, PathBuf)>) {
+    if let Some((version, folder)) = used {
+        own_navigation::remember(Path::new(&state.app_data_dir), &folder, Some(&version));
+    }
+}
+
 struct PrepareAudioModRequest {
     account_id: String,
     edition: Option<String>,
@@ -790,6 +838,7 @@ struct PrepareAudioModRequest {
     include_auto_exit_on_death: Option<bool>,
     include_jcy_inventory: Option<bool>,
     nav_mode: Option<NavMode>,
+    nav_source: Option<String>,
 }
 
 async fn prepare_audio_mod_impl(
@@ -817,9 +866,11 @@ async fn prepare_audio_mod_impl(
         include_auto_exit_on_death,
         include_jcy_inventory,
         nav_mode,
+        nav_source,
     } = request;
+    let nav_source = own_navigation::Source::parse(nav_source.as_deref())?;
     if nav_mode.is_some_and(|m| m != NavMode::Off) {
-        nav_catalog::refresh().await;
+        refresh_navigation(&nav_source).await;
     }
     let shared_state = state.inner().clone();
     let _lease = shared_state.mod_mutations().try_acquire()?;
@@ -899,6 +950,8 @@ async fn prepare_audio_mod_impl(
     );
     let audio_options =
         rebuild::prepare_audio_options(source_directory.as_deref(), include_scene_audio)?;
+    let navigation = choose_navigation(nav_source, requested_features.navigation()).await?;
+    let used_folder = navigation.origin();
     let report = run_audio_mod_generator(
         &app,
         &shared_state,
@@ -911,6 +964,7 @@ async fn prepare_audio_mod_impl(
             mod_name: &mod_name,
             source_directory: source_directory.as_deref(),
             replaces_navigation: false,
+            navigation,
             requested_features,
             pause_options,
             progress_ceiling: 100,
@@ -975,6 +1029,7 @@ async fn prepare_audio_mod_impl(
         )?;
         generated.directory = mods_directory.join(&mod_name);
     }
+    remember_navigation(&shared_state, used_folder);
     emit_prepare_progress(
         &app,
         None,
@@ -1016,6 +1071,7 @@ pub async fn upgrade_audio_mod(
     include_auto_exit_on_death: Option<bool>,
     include_jcy_inventory: Option<bool>,
     nav_mode: Option<NavMode>,
+    nav_source: Option<String>,
     force_rebuild: Option<bool>,
 ) -> Result<AudioModSetupState, String> {
     let force_rebuild = force_rebuild.unwrap_or(false);
@@ -1040,6 +1096,7 @@ pub async fn upgrade_audio_mod(
             include_auto_exit_on_death,
             include_jcy_inventory,
             nav_mode,
+            nav_source,
             force_rebuild,
         },
         None,
@@ -1071,6 +1128,7 @@ async fn upgrade_audio_mod_task(
         include_auto_exit_on_death,
         include_jcy_inventory,
         nav_mode,
+        nav_source,
         force_rebuild,
     } = payload
     else {
@@ -1094,6 +1152,7 @@ async fn upgrade_audio_mod_task(
         include_auto_exit_on_death,
         include_jcy_inventory,
         nav_mode,
+        nav_source: nav_source.clone(),
         force_rebuild,
     })
     .map_err(|error| format!("创建任务重试数据失败: {error}"))?;
@@ -1130,6 +1189,7 @@ async fn upgrade_audio_mod_task(
             include_auto_exit_on_death,
             include_jcy_inventory,
             nav_mode,
+            nav_source,
             force_rebuild,
         },
         &task,
@@ -1173,6 +1233,8 @@ pub(crate) enum AudioModTaskRetryPayload {
         include_auto_exit_on_death: Option<bool>,
         include_jcy_inventory: Option<bool>,
         nav_mode: Option<NavMode>,
+        #[serde(default)]
+        nav_source: Option<String>,
     },
     Upgrade {
         account_id: String,
@@ -1193,6 +1255,8 @@ pub(crate) enum AudioModTaskRetryPayload {
         include_auto_exit_on_death: Option<bool>,
         include_jcy_inventory: Option<bool>,
         nav_mode: Option<NavMode>,
+        #[serde(default)]
+        nav_source: Option<String>,
         #[serde(default)]
         force_rebuild: bool,
     },
@@ -1236,6 +1300,7 @@ struct UpgradeAudioModRequest {
     include_auto_exit_on_death: Option<bool>,
     include_jcy_inventory: Option<bool>,
     nav_mode: Option<NavMode>,
+    nav_source: Option<String>,
     force_rebuild: bool,
 }
 
@@ -1263,14 +1328,16 @@ async fn upgrade_audio_mod_impl(
         include_auto_exit_on_death,
         include_jcy_inventory,
         nav_mode,
+        nav_source,
         force_rebuild,
     } = request;
     let shared_state = state.inner().clone();
     let _lease = shared_state.mod_mutations().try_acquire()?;
     let (config, game_directory, configured_arguments) =
         mod_directory_for_subject(&shared_state, &account_id, edition.as_deref())?;
+    let nav_source = own_navigation::Source::parse(nav_source.as_deref())?;
     if nav_mode.is_some_and(|m| m != NavMode::Off) {
-        nav_catalog::refresh().await;
+        refresh_navigation(&nav_source).await;
     }
     let progress_id = mod_task_subject(&account_id, edition.as_deref());
     let mods_directory = game_directory.join("mods");
@@ -1321,7 +1388,18 @@ async fn upgrade_audio_mod_impl(
             .iter()
             .find_map(|g| NavMode::from_id(&g.id))
     });
-    let switching = prior_nav.is_some() && nav_mode.is_some() && nav_mode != prior_nav;
+    let mut navigation = choose_navigation(
+        nav_source,
+        nav_mode.or(prior_nav).filter(|mode| *mode != NavMode::Off),
+    )
+    .await?;
+    let prior_label = current_validated
+        .as_ref()
+        .and_then(|v| nav_catalog::installed(&v.feature_groups));
+    let replaces_package = nav_mode != Some(NavMode::Off)
+        && prior_label.is_some_and(|label| nav_resource::replaced_by(&navigation, &label));
+    let switching =
+        prior_nav.is_some() && (replaces_package || (nav_mode.is_some() && nav_mode != prior_nav));
     let rebuilding = switching
         || include_scene_audio.is_some()
         || force_rebuild
@@ -1330,6 +1408,7 @@ async fn upgrade_audio_mod_impl(
         || current_validated.is_none();
     if rebuilding
         && nav_mode != Some(NavMode::Off)
+        && !matches!(navigation, own_navigation::Package::Own(_))
         && current_validated
             .as_ref()
             .is_some_and(|v| nav_catalog::downgrades(&v.feature_groups))
@@ -1366,6 +1445,25 @@ async fn upgrade_audio_mod_impl(
             rebuild::audio_options(&document)?,
         )
     };
+    let mut notes = Vec::new();
+    if rebuilding
+        && requested_features.navigation().is_some()
+        && matches!(navigation, own_navigation::Package::Keep)
+    {
+        if let Some(version) = own_navigation::of_record(&document) {
+            let (staged, changed) = stage_again(&shared_state, version).await?;
+            if changed {
+                notes.push("自己的 D2RNav 文件夹内容和上次不同，已使用目前的内容".to_string());
+            }
+            navigation = own_navigation::Package::Own(staged);
+        }
+    }
+    if let (own_navigation::Package::Own(staged), Some(mode)) =
+        (&navigation, requested_features.navigation())
+    {
+        staged.fits(mode)?;
+    }
+    let used_folder = navigation.origin();
     if let Some(enabled) = include_scene_audio {
         audio_options.areas = if enabled { "all" } else { "none" }.into();
     }
@@ -1433,6 +1531,7 @@ async fn upgrade_audio_mod_impl(
             mod_name,
             source_directory: source_directory.as_deref(),
             replaces_navigation: prior_nav.is_some(),
+            navigation,
             requested_features,
             pause_options,
             progress_ceiling: 85,
@@ -1539,7 +1638,9 @@ async fn upgrade_audio_mod_impl(
     } else {
         setup_state(&shared_state, &account_id)
     }?;
-    setup.notes = report.notes();
+    remember_navigation(&shared_state, used_folder);
+    notes.extend(report.notes());
+    setup.notes = notes;
     Ok(setup)
 }
 

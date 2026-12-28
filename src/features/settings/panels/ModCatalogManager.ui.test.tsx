@@ -159,6 +159,16 @@ describe("ModCatalogManager", () => {
     expect(screen.getByText(/头顶导航 4.0.0/)).toBeTruthy();
   });
 
+  it("never offers a newer version for navigation from the user's own folder", () => {
+    const capsules = pool.capsules.map(c => c.name !== "Ready" ? c : {
+      ...c, feature_groups: ["d2rnav_head"], nav_version: "custom-1a2b3c4d5e6f", nav_latest: "4.2.0", update_required: true,
+    });
+    render(<ModCatalogManager catalog={controller({ pool: { ...pool, capsules } })} accounts={[]} onProcess={vi.fn()} />);
+    expect(screen.queryByText(/4\.2\.0/)).toBeNull();
+    expect(screen.queryByText(/1a2b3c/)).toBeNull();
+    expect(screen.getByText(/头顶导航 · D2RNav 自定义/)).toBeTruthy();
+  });
+
   it("opens processing for the exact outdated Mod without expanding settings", async () => {
     const onProcess = vi.fn();
     const capsules = pool.capsules.map(capsule => ({ ...capsule, update_required: capsule.name === "Ready" }));

@@ -5,6 +5,7 @@ import { Button } from "../../../components/ui/Button";
 import { Toggle } from "../../../components/ui/Toggle";
 import { HubModSettings } from "./HubModSettings";
 import type { AccountMeta, ModCapsule } from "../../../store/types";
+import { isOwnNavigation } from "../../mods/featureContract";
 import { capsuleBaseModLabel, capsuleFeatureLabels } from "../../modCapsules/model";
 
 interface Props {
@@ -29,7 +30,7 @@ export function ModCatalogEntry({ capsule, accounts, en, language, minimalMode, 
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(capsule.launch_arguments);
   const featureLabels = capsuleFeatureLabels(capsule, en, minimalMode, language);
-  const navUpdate = capsule.nav_version && capsule.nav_latest && capsule.nav_version !== capsule.nav_latest
+  const navUpdate = capsule.nav_version && !isOwnNavigation(capsule.nav_version) && capsule.nav_latest && capsule.nav_version !== capsule.nav_latest
     && capsule.nav_latest.localeCompare(capsule.nav_version, "en", { numeric: true }) > 0;
   const assignedNames = capsule.assigned_account_ids
     .map(id => accounts.find(account => account.id === id)?.display_name || id)

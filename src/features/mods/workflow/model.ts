@@ -1,7 +1,7 @@
 import type { AudioModSetupState } from "../../../store/types";
 import { validateAudioModName } from "../../../utils/audioModName";
 import {
-  installedNavigation, navigationBlocked, AUDIO_TELEMETRY_FEATURE_ID, IN_GAME_ROOM_TOOLS_FEATURE_ID, ESC_NEXT_GAME_FEATURE_ID, AUTO_EXIT_ON_DEATH_FEATURE_ID, JCY_INVENTORY_FEATURE_ID,
+  navigationBlocked, navigationFolderProblem, resolveNavigation, type NavigationFolder, AUDIO_TELEMETRY_FEATURE_ID, IN_GAME_ROOM_TOOLS_FEATURE_ID, ESC_NEXT_GAME_FEATURE_ID, AUTO_EXIT_ON_DEATH_FEATURE_ID, JCY_INVENTORY_FEATURE_ID,
   audioModFeatureDefaultsForPurpose, pauseOptionChanges, hasSelectedAudioModFeature, selectedAudioModFeatureAddsCapability,
 } from "../featureContract";
 import type { ModProcessingDraft, ModWorkflowOrigin } from "./types";
@@ -10,7 +10,8 @@ export function initialModFeatures(origin: ModWorkflowOrigin) {
   return audioModFeatureDefaultsForPurpose(origin === "room-automation" ? "room-tools" : origin === "library" ? "manage" : "recognition");
 }
 
-export function describeModDraft(draft: ModProcessingDraft, state: AudioModSetupState | null, en: boolean) {
+export function describeModDraft(draft: ModProcessingDraft, state: AudioModSetupState | null, en: boolean,
+  navigation: { info: NavigationFolder | null; loading: boolean } = { info: null, loading: false }) {
   const selectedName = draft.recipe.kind === "augment" ? draft.recipe.modName : draft.recipe.source;
   const selected = state?.installed_mods.find(mod => mod.name.toLocaleLowerCase() === selectedName?.toLocaleLowerCase());
   const inherited = selected?.feature_groups ?? [];
@@ -19,12 +20,15 @@ export function describeModDraft(draft: ModProcessingDraft, state: AudioModSetup
   const requestedSceneAudio = includeAudioTelemetry ? draft.features.includeSceneAudio : undefined;
   const sceneAudioChanged = requestedSceneAudio !== undefined
     && requestedSceneAudio !== (selected?.scene_audio_enabled ?? true);
-  const priorNav = installedNavigation(inherited);
   const navBlocked = navigationBlocked(selected);
-  const navMode = navBlocked ? undefined : draft.features.navMode ?? priorNav;
-  const switchingNav = !!priorNav && navMode !== priorNav;
+  const nav = resolveNavigation(selected, draft.features, navigation.info);
+  const navMode = navBlocked ? undefined : nav.mode;
+  const switchingNav = nav.switching;
+  const navProblem = !navBlocked && nav.enabled && nav.source === "custom" ? navigationFolderProblem(navigation.info, navigation.loading, en) : "";
   const selection = {
     navMode,
+    navSource: nav.source,
+    navFolder: nav.source === "custom" ? navigation.info?.folder ?? undefined : undefined,
     includeSceneAudio: augment
       ? (sceneAudioChanged ? requestedSceneAudio : undefined)
       : includeAudioTelemetry ? requestedSceneAudio ?? selected?.scene_audio_enabled ?? true : undefined,
@@ -59,15 +63,18 @@ export function describeModDraft(draft: ModProcessingDraft, state: AudioModSetup
     ? (en ? "Same-name processing requires an existing source Mod" : "同名加工需要选择已有源 Mod")
     : selected?.source_only && (draft.recipe.kind === "augment" || draft.recipe.replaceSource)
       ? (en ? "Backups can only be used as sources. Choose a new output name." : "备份仅可用作加工来源，请选择新副本并指定名称。")
-    : !augment && switchingNav ? (en ? "Change the navigation mode by rebuilding the processed Mod or choosing its original source." : "切换导航模式请增补已加工 Mod，或选择未经加工的原始来源。")
+    : !augment && switchingNav ? (navMode === nav.priorMode
+      ? (en ? "Change the D2RNav source by rebuilding the processed Mod or choosing its original source." : "更换 D2RNav 来源请增补已加工 Mod，或选择未经加工的原始来源。")
+      : (en ? "Change the navigation mode by rebuilding the processed Mod or choosing its original source." : "切换导航模式请增补已加工 Mod，或选择未经加工的原始来源。"))
     : targetReason ? targetReason
     : selected?.requires_unpack ? (en ? "Unpack this MPQ in the Mod library before processing" : "请先在 Mod 库点击解压，完成后再加工")
       : selectedName && (!selected || (!augment && !selected.source_eligible)) ? (en ? "The selected Mod is unavailable; rescan and choose again" : "所选 Mod 已不可用，请重新扫描后再选择")
         : draft.recipe.kind === "create" && draft.recipe.source === "" ? (en ? "Select a source Mod" : "请选择源 Mod")
         : augment && !selected?.feature_groups.length && !selected?.update_required ? (en ? "Select a processed Mod to augment" : "请选择一个已加工 Mod")
           : originalUnavailable ? (en ? "Original source Mod is unavailable or already processed. Select an unpacked, unprocessed source." : "原始源 Mod 不可用或已经加工，请重新选择已解压且未经加工的来源。")
+          : navProblem ? navProblem
           : !hasSelectedAudioModFeature(selection) ? (en ? "Select at least one Mod feature" : "请至少选择一个 Mod 功能")
             : augment && !updating && !roomOptionsChanged && !selectedAudioModFeatureAddsCapability(selection, inherited) ? (en ? "This Mod already contains every selected feature" : "当前 Mod 已包含所选功能，请选择一个尚未安装的功能")
               : nameError || "";
-  return { selected, inherited, selection, augment, updating, roomOptionsChanged, nameError, blockedReason, navBlocked };
+  return { selected, inherited, selection, augment, updating, roomOptionsChanged, nameError, blockedReason, navBlocked, nav };
 }

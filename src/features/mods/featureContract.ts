@@ -40,8 +40,60 @@ export function installedNavigation(groups: readonly string[]) {
   return navigationModes.find(mode => groups.includes("d2rnav_" + mode.toLowerCase()));
 }
 
+/** The official package, the user's own export, or what a processed Mod already has. */
+export type NavigationSource = "official" | "custom" | "keep";
+/** What the native side found in a folder exported with D2RNavBuilder. */
+export interface NavigationFolder {
+  folder: string | null;
+  /** Names the content, since an export does not say which version it is. */
+  version: string | null;
+  overlay: boolean;
+  files: number;
+  problem: string | null;
+}
+export const isOwnNavigation = (version?: string | null) => !!version?.startsWith("custom-");
+export function navigationSourceLabel(own: boolean, en: boolean, language?: string | null) {
+  return own ? uiCopy("D2RNav 自定义", "D2RNav Custom", en ? "en-US" : language)
+    : uiCopy("官方标准版", "Official standard package", en ? "en-US" : language);
+}
+/** Without the overlay an export only draws on the minimap; with it, the other modes are the user's word. */
+export function navigationModesOf(source: NavigationSource, folder?: NavigationFolder | null): readonly typeof navigationModes[number][] {
+  if (source !== "custom" || !folder?.version) return navigationModes;
+  return folder.overlay ? ["Full", "Head", "Feet"] : ["Map"];
+}
+
+/** What a Mod gets from the current choice, and whether that replaces the navigation it has. */
+export function resolveNavigation(
+  mod: Pick<InstalledAudioMod, "feature_groups" | "nav_version"> | null | undefined,
+  requested: Pick<AudioModFeatureSelection, "navMode" | "navSource">,
+  folder?: NavigationFolder | null,
+) {
+  const priorMode = installedNavigation(mod?.feature_groups ?? []);
+  const priorOwn = !!priorMode && isOwnNavigation(mod?.nav_version);
+  const wanted = requested.navMode ?? priorMode;
+  const enabled = !!wanted && wanted !== "Off";
+  const source: NavigationSource = (requested.navSource === "keep" && !priorOwn ? undefined : requested.navSource)
+    ?? (priorOwn ? "custom" : "official");
+  const offered = navigationModesOf(source, folder);
+  const mode = !enabled || offered.includes(wanted) ? wanted : offered[0];
+  const replacesSource = enabled && !!priorMode
+    && (source === "custom" ? !!folder?.version && folder.version !== mod?.nav_version : source === "official" && priorOwn);
+  return { mode, enabled, source, priorMode, priorOwn, replacesSource,
+    /** The Mod has navigation and would get another one, which starts from its original source. */
+    switching: !!priorMode && (mode !== priorMode || replacesSource) };
+}
+/** Why the user's own folder cannot be used yet. */
+export function navigationFolderProblem(folder: NavigationFolder | null | undefined, loading: boolean, en: boolean, language?: string | null) {
+  const copy = (chinese: string, english: string) => uiCopy(chinese, english, en ? "en-US" : language);
+  if (loading) return copy("正在检查 D2RNav 文件夹…", "Checking the D2RNav folder…");
+  return folder?.problem || (folder?.version ? "" : copy("请选择 D2RNavBuilder 导出的文件夹", "Choose a folder exported with D2RNavBuilder"));
+}
+
 export interface AudioModFeatureSelection {
   navMode?: NavMode;
+  navSource?: NavigationSource;
+  /** Folder of the user's own export. */
+  navFolder?: string;
   includeAudioTelemetry: boolean;
   includeSceneAudio?: boolean;
   includeRoomTools: boolean;
@@ -117,7 +169,10 @@ export function pauseOptionChanges(
 
 export function audioModFeatureInvokeOptions(
   selection: AudioModFeatureSelection,
-): AudioModFeatureSelection {
+): Omit<AudioModFeatureSelection, "navSource" | "navFolder"> & { navSource?: string } {
+  // The native side takes "official", a folder, or nothing to keep what is there.
+  const navSource = !selection.navMode || selection.navMode === "Off" ? undefined
+    : selection.navSource === "official" ? "official" : selection.navSource === "custom" ? selection.navFolder : undefined;
   const pause = applicablePauseOptions(selection, selection);
   const doubleEsc = !!selection.includeEscNextGame || !!selection.includeHostileAutoRestart;
   return {
@@ -133,6 +188,7 @@ export function audioModFeatureInvokeOptions(
     includeEscNextGame: !!selection.includeHostileAutoRestart || (selection.includeEscNextGame ?? false),
     includeSceneShortcuts: selection.includeSceneShortcuts ?? false,
     ...(selection.navMode ? { navMode: selection.navMode } : {}),
+    ...(navSource ? { navSource } : {}),
     ...(selection.includeJcyInventory ? { includeJcyInventory: true } : {}),
     includePartyLoot: selection.includePartyLoot ?? false,
     includeHostileAutoRestart: selection.includeHostileAutoRestart ?? false,

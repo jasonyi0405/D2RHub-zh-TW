@@ -471,6 +471,9 @@ if (updateSample) {
     feature_groups: index === 1 ? ["audio_telemetry", "in_game_room_tools"] : [], processed: index === 1,
     source_eligible: true, update_required: false, ready: true, deletable: true, assigned_account_ids: [],
   }));
+} else if (params.get("nav")) {
+  const processed = modCapsulePool.capsules[0];
+  Object.assign(processed, { edition: "CN", feature_groups: ["in_game_room_tools", "d2rnav_full"], nav_version: "custom-1a2b3c4d5e6f", nav_latest: "4.3.1", processed: true });
 }
 
 function auditModUpdate(command: string, { accountId, modName }: { accountId: string; modName?: string }) {
@@ -782,6 +785,13 @@ function installIpcMock() {
         return { checked: accounts.length, repaired: [], issues: [] };
       case "get_bundled_processor_status":
         return { ready: true, blocking_reason: null, capabilities: ["jcy_inventory", "d2rnav"] };
+      case "inspect_navigation_folder": {
+        const kind = params.get("nav") ?? "overlay";
+        const folder = (payload as { folder?: string | null }).folder ?? "D:\\D2RNavBuilder\\D2RNav";
+        return kind === "missing" ? { folder, version: null, overlay: false, files: 0, problem: `找不到 D2RNav 文件夹：${folder}` }
+          : kind === "shader" ? { folder, version: null, overlay: false, files: 0, problem: "D2RNav 文件夹缺少着色器 ps_ui_p.bin" }
+          : { folder, version: "custom-1a2b3c4d5e6f", overlay: kind === "overlay", files: kind === "overlay" ? 158 : 136, problem: null };
+      }
       case "get_mod_resources":
         return {
           catalog: { release_url: "https://github.com/gjy991229/D2rHub/releases", assets: [

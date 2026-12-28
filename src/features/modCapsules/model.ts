@@ -5,6 +5,7 @@ import type {
   ModCapsulePool,
 } from "../../store/types";
 import { uiCopy } from "../../localization/locale";
+import { isOwnNavigation, navigationSourceLabel } from "../mods/featureContract";
 import { normalizeAccountRegion } from "../../utils/regionPaths";
 import type { ModEdition } from "../mods/workflow/types";
 
@@ -50,7 +51,9 @@ export function capsuleFeatureLabels(
     }
     const copy = FEATURE_LABELS[feature];
     const label = copy ? uiCopy(copy[0], copy[1], isEnglish ? "en-US" : language) : feature;
-    return feature.startsWith("d2rnav_") && capsule.nav_version ? [label, capsule.nav_version].join(" ") : label;
+    if (!feature.startsWith("d2rnav_") || !capsule.nav_version) return label;
+    return isOwnNavigation(capsule.nav_version)
+      ? `${label} · ${navigationSourceLabel(true, isEnglish, language)}` : `${label} ${capsule.nav_version}`;
   });
 }
 

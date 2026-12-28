@@ -11,7 +11,7 @@ import { DoubleEscActionOption, KeepSourcePauseOption } from "./PauseMenuProcess
 import { RoomToolProcessingOptions } from "./RoomToolProcessingOptions";
 import { ModFeatureChoice } from "./ModFeatureChoice";
 import type { ModWorkflowController } from "../../mods/workflow/useModWorkflow";
-import { applicablePauseOptions, navigationModeLabel, type AudioModFeatureSelection } from "../../mods/featureContract";
+import { applicablePauseOptions, navigationModeLabel, navigationSourceLabel, type AudioModFeatureSelection } from "../../mods/featureContract";
 import type { BatchRow } from "../../mods/workflow/batchModel";
 
 export function ModBatchPanel({ workflow }: { workflow: ModWorkflowController }) {
@@ -45,12 +45,15 @@ export function ModBatchPanel({ workflow }: { workflow: ModWorkflowController })
     ];
   };
   const doubleEsc = !!batch.features.includeEscNextGame || !!batch.features.includeHostileAutoRestart;
-  const describeModules = ({ features, priorNav }: BatchRow) => {
+  const describeModules = ({ features, priorNav, priorNavOwn, navOwn }: BatchRow) => {
     const modules = featureLabels.filter(([key]) => features[key]).map(([, label]) => label);
     const mode = features.navMode;
     if (mode && (mode !== "Off" || priorNav)) {
-      const previous = priorNav && priorNav !== mode ? `${navigationModeLabel(priorNav, en, language)} → ` : "";
-      modules.push(`${en ? "Navigation" : tw("导航")} · ${previous}${navigationModeLabel(mode, en, language)}`);
+      const source = (own?: boolean) => ` · ${navigationSourceLabel(!!own, en, language)}`;
+      const sourceChanges = mode !== "Off" && !!priorNavOwn !== !!navOwn;
+      const previous = priorNav && (priorNav !== mode || sourceChanges)
+        ? `${navigationModeLabel(priorNav, en, language)}${sourceChanges ? source(priorNavOwn) : ""} → ` : "";
+      modules.push(`${en ? "Navigation" : tw("导航")} · ${previous}${navigationModeLabel(mode, en, language)}${mode === "Off" ? "" : source(navOwn)}`);
     }
     return modules.join(en ? ", " : "、");
   };
@@ -105,7 +108,8 @@ export function ModBatchPanel({ workflow }: { workflow: ModWorkflowController })
             onChange={enabled => batch.changeFeatures({ ...batch.features, keepSourcePause: enabled })} />}
           </div>)}
           <NavigationChoice en={en} language={language} available={navigation} disabled={batch.busy}
-            mode={batch.features.navMode} onChange={navMode => batch.changeFeatures({ ...batch.features, navMode })} />
+            mode={batch.features.navMode} source={batch.features.navSource ?? "official"} folder={batch.navigationFolder}
+            onChange={patch => batch.changeFeatures({ ...batch.features, ...patch })} />
         </div>
       </fieldset>}
       <section className="mod-processing-section mod-batch-selection">
@@ -125,7 +129,7 @@ export function ModBatchPanel({ workflow }: { workflow: ModWorkflowController })
           </div>)}
         </div> : <div className="mod-empty-state"><PackageOpen size={20} aria-hidden="true" /><p>{en ? "No eligible Mods in this directory." : tw("此目录没有适用于当前操作的 Mod。")}</p></div>}
         <div className="mod-action-footer"><span role="status">{en ? `${batch.selected.length} selected` : tw("已选择 {0} 项", { "0": batch.selected.length })}</span>
-          <Button variant="primary" disabled={(batch.mode !== "rebuild" && !!batch.features.includeJcyInventory && !inventory) || batch.loading || !batch.inspection || !batch.selected.length || !batch.accountId} onClick={batch.preview}>{en ? "Review processing plan" : tw("预览处理计划")}<ArrowRight size={14} aria-hidden="true" /></Button>
+          <Button variant="primary" disabled={(batch.mode !== "rebuild" && !!batch.features.includeJcyInventory && !inventory) || batch.loading || !batch.inspection || !batch.selected.length || !batch.accountId || batch.navigationFolder.loading} onClick={batch.preview}>{en ? "Review processing plan" : tw("预览处理计划")}<ArrowRight size={14} aria-hidden="true" /></Button>
         </div>
       </section>
     </> : <section className="mod-processing-section mod-batch-plan">

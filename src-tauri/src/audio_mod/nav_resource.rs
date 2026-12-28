@@ -1,10 +1,11 @@
 use super::nav_catalog;
+use super::own_navigation::{is_own, Package};
 use super::{NavMode, TemporaryDirectory};
 use crate::{application::task_runtime::TaskHandle, downloads, state::SharedState};
 use std::path::{Path, PathBuf};
 
 /// Every navigation package replaces these shaders in the whole Mod.
-const SHADERS: [&str; 5] = [
+pub(super) const SHADERS: [&str; 5] = [
     "ps_ui_p.bin",
     "vs_ui_v.bin",
     "cs_light_bin_c.bin",
@@ -31,6 +32,7 @@ pub(super) fn needed(
     source: Option<&Path>,
     mode: NavMode,
     replaces_navigation: bool,
+    package: &Package,
 ) -> Result<bool, String> {
     if let Some(dir) = source {
         for name in ["d2rhub-mod-manifest.json", "audio-telemetry-manifest.json"] {
@@ -49,6 +51,12 @@ pub(super) fn needed(
                 if existing != mode {
                     return Err("切换导航模式需要使用原始 Mod 重做".into());
                 }
+                if replaced_by(
+                    package,
+                    &nav_catalog::installed(&groups).unwrap_or_default(),
+                ) {
+                    return Err("更换 D2RNav 来源或内容需要使用原始 Mod 重做".into());
+                }
                 return Ok(false);
             }
         }
@@ -57,6 +65,16 @@ pub(super) fn needed(
         }
     }
     Ok(true)
+}
+
+/// Whether the chosen navigation is not the one that is installed. Newer
+/// official versions are found by their number instead.
+pub(super) fn replaced_by(package: &Package, installed: &str) -> bool {
+    match package {
+        Package::Keep => false,
+        Package::Official => is_own(installed),
+        Package::Own(staged) => staged.version() != installed,
+    }
 }
 
 pub(super) async fn prepare(
@@ -245,16 +263,16 @@ mod tests {
             // Other shaders are not touched by the package.
             std::fs::write(shaders.join("ps_other_p.bin"), b"mine").unwrap();
             assert!(!ships_shaders(stage.path()));
-            assert!(needed(Some(stage.path()), NavMode::Map, false).unwrap());
+            assert!(needed(Some(stage.path()), NavMode::Map, false, &Package::Keep).unwrap());
             std::fs::write(shaders.join(name), b"mine").unwrap();
             assert!(ships_shaders(stage.path()), "{name}");
             for mode in [NavMode::Full, NavMode::Map, NavMode::Head, NavMode::Feet] {
-                let error = needed(Some(stage.path()), mode, false).unwrap_err();
+                let error = needed(Some(stage.path()), mode, false, &Package::Keep).unwrap_err();
                 assert!(error.contains("自带修改过的着色器"), "{error}");
             }
             // Other modules, and rebuilding a Mod that already had navigation, still work.
-            assert!(needed(Some(stage.path()), NavMode::Off, false).unwrap());
-            assert!(needed(Some(stage.path()), NavMode::Map, true).unwrap());
+            assert!(needed(Some(stage.path()), NavMode::Off, false, &Package::Keep).unwrap());
+            assert!(needed(Some(stage.path()), NavMode::Map, true, &Package::Keep).unwrap());
             // With a Hub navigation record the installed files are reused as before.
             let doc = serde_json::json!({"feature_groups":[{"id":"d2rnav_map","recipe_version":1,"fingerprint":format!("{}-zhCN-Map", nav_catalog::latest())}]});
             std::fs::write(
@@ -262,9 +280,9 @@ mod tests {
                 doc.to_string(),
             )
             .unwrap();
-            assert!(!needed(Some(stage.path()), NavMode::Map, false).unwrap());
+            assert!(!needed(Some(stage.path()), NavMode::Map, false, &Package::Keep).unwrap());
         }
-        assert!(needed(None, NavMode::Map, false).unwrap());
+        assert!(needed(None, NavMode::Map, false, &Package::Keep).unwrap());
     }
     #[test]
     fn older_navigation_must_be_rebuilt_from_the_original_mod() {
@@ -281,10 +299,10 @@ mod tests {
                 doc.to_string(),
             )
             .unwrap();
-            let same = needed(Some(stage.path()), NavMode::Full, false);
+            let same = needed(Some(stage.path()), NavMode::Full, false, &Package::Keep);
             assert_eq!(same.is_ok(), reusable, "{version}");
             assert!(!same.unwrap_or_default());
-            assert!(needed(Some(stage.path()), NavMode::Map, false).is_err());
+            assert!(needed(Some(stage.path()), NavMode::Map, false, &Package::Keep).is_err());
         }
     }
     #[test]

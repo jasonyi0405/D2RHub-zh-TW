@@ -57,7 +57,7 @@ commands.allow = [
   "get_hub_mod_settings", "save_hub_mod_data_version",
     "sync_hub_mod_data_version",
   "add_mod_capsule", "update_mod_capsule", "delete_mod_capsule",
-  "assign_mod_capsule_to_account", "prepare_audio_mod", "upgrade_audio_mod", "apply_audio_mod_to_account",
+  "assign_mod_capsule_to_account", "inspect_navigation_folder", "prepare_audio_mod", "upgrade_audio_mod", "apply_audio_mod_to_account",
   "start_rune_audio_monitor", "restart_rune_audio_monitor", "stop_rune_audio_monitor",
   "get_rune_audio_status", "start_rune_audio_diagnostic_recording", "stop_rune_audio_diagnostic_recording",
   "save_scene_record", "get_stats_data", "get_stats_json", "get_stats_page_preferences",

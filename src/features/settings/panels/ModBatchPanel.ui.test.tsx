@@ -19,7 +19,7 @@ it("previews navigation-only rows and shows the previous mode on rebuild", () =>
     return <ModBatchPanel workflow={workflowFixture({ batch: { ...batch, rows } })} />;
   }
   render(<BatchFixture />);
-  expect(screen.getByText("导航 · 小地图 → 头顶")).toBeTruthy();
+  expect(screen.getByText("导航 · 小地图 → 头顶 · 官方标准版")).toBeTruthy();
   expect(screen.getByText("将从原始源 Mod 重做")).toBeTruthy();
 });
 

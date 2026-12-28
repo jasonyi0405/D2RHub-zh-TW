@@ -1,5 +1,6 @@
 //! Adapter for the external processor executable and its progress/report stream.
 //! Trust validation of the returned report belongs to `validation`.
+use super::own_navigation::{self, Package};
 use super::{inventory_resource, AudioModPrepareProgress};
 use crate::application::task_runtime::TaskHandle;
 use crate::domain::mod_processing::{GeneratorReport, RequestedFeatureGroups};
@@ -57,6 +58,7 @@ pub(super) struct GeneratorInvocation<'a> {
     pub(super) source_directory: Option<&'a Path>,
     /// The Mod being rebuilt already carried navigation from this Hub.
     pub(super) replaces_navigation: bool,
+    pub(super) navigation: Package,
     pub(super) requested_features: RequestedFeatureGroups,
     pub(super) pause_options: PauseOptions,
     pub(super) progress_ceiling: u8,
@@ -86,6 +88,13 @@ pub(super) fn emit_prepare_progress(
     );
 }
 
+/// The label of the user's own navigation in an already processed source.
+fn own_version(source: Option<&Path>) -> Option<String> {
+    let manifest = super::validation::processing_manifest_path(source?)?;
+    let document = serde_json::from_slice(&std::fs::read(manifest).ok()?).ok()?;
+    own_navigation::of_record(&document)
+}
+
 pub(super) async fn run_audio_mod_generator(
     app: &tauri::AppHandle,
     state: &SharedState,
@@ -100,6 +109,7 @@ pub(super) async fn run_audio_mod_generator(
         mod_name,
         source_directory,
         replaces_navigation,
+        mut navigation,
         requested_features,
         pause_options,
         progress_ceiling,
@@ -115,12 +125,21 @@ pub(super) async fn run_audio_mod_generator(
     let mut generator_features = requested_features;
     if let Some(mode) = requested_features.nav_mode {
         let needs_package =
-            super::nav_resource::needed(source_directory, mode, replaces_navigation)?;
+            super::nav_resource::needed(source_directory, mode, replaces_navigation, &navigation)?;
         if !needs_package {
             // An additive build copies the installed navigation resources.
             generator_features.nav_mode = None;
             if generator_features.generator_value().is_empty() {
                 generator_features.nav_mode = Some(mode);
+                // Installing it again must not turn the user's own into the official one.
+                if let (Package::Keep, Some(version)) = (&navigation, own_version(source_directory))
+                {
+                    let (staged, changed) = super::stage_again(state, version).await?;
+                    if changed {
+                        return Err("更换 D2RNav 来源或内容需要使用原始 Mod 重做".into());
+                    }
+                    navigation = Package::Own(staged);
+                }
             }
         }
     }
@@ -184,8 +203,12 @@ pub(super) async fn run_audio_mod_generator(
             progress_floor.min(12),
             "正在准备 D2RNav 导航资源…",
         );
-        let (stage, path) =
-            super::nav_resource::prepare(app, state, task, mode, progress_floor).await?;
+        let (stage, path) = match navigation {
+            Package::Own(staged) => staged.into_package(mode)?,
+            Package::Keep | Package::Official => {
+                super::nav_resource::prepare(app, state, task, mode, progress_floor).await?
+            }
+        };
         arguments.push("--nav-dir".into());
         arguments.push(path.to_string_lossy().into_owned());
         Some((stage, path))

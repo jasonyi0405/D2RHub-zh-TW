@@ -849,6 +849,12 @@
           "markdownDescription": "Enables the inspect_account_launch_health command without any pre-configured scope."
         },
         {
+          "description": "Enables the inspect_navigation_folder command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-inspect-navigation-folder",
+          "markdownDescription": "Enables the inspect_navigation_folder command without any pre-configured scope."
+        },
+        {
           "description": "Enables the install_mod_resource command without any pre-configured scope.",
           "type": "string",
           "const": "allow-install-mod-resource",
@@ -2005,6 +2011,12 @@
           "type": "string",
           "const": "deny-inspect-account-launch-health",
           "markdownDescription": "Denies the inspect_account_launch_health command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the inspect_navigation_folder command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-inspect-navigation-folder",
+          "markdownDescription": "Denies the inspect_navigation_folder command without any pre-configured scope."
         },
         {
           "description": "Denies the install_mod_resource command without any pre-configured scope.",

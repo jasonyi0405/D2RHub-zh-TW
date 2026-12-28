@@ -423,6 +423,7 @@ pub fn run() {
             mod_catalog::update_mod_capsule,
             mod_catalog::delete_mod_capsule,
             mod_catalog::assign_mod_capsule_to_account,
+            audio_mod::own_navigation::inspect_navigation_folder,
             audio_mod::prepare_audio_mod,
             audio_mod::upgrade_audio_mod,
             audio_mod::apply_audio_mod_to_account,

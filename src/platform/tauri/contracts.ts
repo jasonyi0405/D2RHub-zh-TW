@@ -115,6 +115,7 @@ export const TAURI_COMMANDS = [
   "runeword_export_progress",
   "patch_global_config",
   "switch_feature_profile",
+  "inspect_navigation_folder",
   "prepare_audio_mod",
   "recover_auxiliary_windows",
   "refresh_account_running_state",

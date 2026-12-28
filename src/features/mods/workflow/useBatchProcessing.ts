@@ -7,6 +7,7 @@ import type { ModCapsuleController } from "../../modCapsules/useModCapsulePool";
 import { audioModFeatureInvokeOptions, type AudioModPrepareProgress, type AudioModPrepareResult, type AudioModFeatureSelection } from "../featureContract";
 import { batchPlan, type BatchMode, type BatchRow } from "./batchModel";
 import type { ModEdition } from "./types";
+import { useNavigationFolder } from "./useNavigationFolder";
 
 export function useBatchProcessing(accounts: AccountMeta[], catalog: ModCapsuleController, lock: RefObject<boolean>, en: boolean) {
   const [edition, setEdition] = useState<ModEdition>("CN");
@@ -22,6 +23,7 @@ export function useBatchProcessing(accounts: AccountMeta[], catalog: ModCapsuleC
   const [error, setError] = useState("");
   const [progress, setProgress] = useState<AudioModPrepareProgress | null>(null);
   const [stopping, setStopping] = useState(false);
+  const navigationFolder = useNavigationFolder(mode !== "rebuild" && !!features.navMode && features.navMode !== "Off" && features.navSource === "custom", features.navFolder);
   const stop = useRef(false);
   const revision = useRef(0);
   const latest = useRef({ accounts, catalog }); latest.current = { accounts, catalog };
@@ -80,14 +82,14 @@ export function useBatchProcessing(accounts: AccountMeta[], catalog: ModCapsuleC
     } catch (cause) { setError(String(cause)); }
     finally { unlisten?.(); lock.current = false; setBusy(false); setProgress(null); update(); }
   };
-  return { edition, accountId, mode, features, names, selected, inspection, rows, busy, loading, error, progress, stopping,
+  return { edition, accountId, mode, features, names, selected, inspection, rows, busy, loading, error, progress, stopping, navigationFolder,
     accounts: accounts.filter(account => eligible(account, edition)), open,
     chooseAccount: load,
     changeMode: (value: BatchMode) => { setMode(value); setSelected([]); setRows(null); },
     changeFeatures: (value: AudioModFeatureSelection) => { setFeatures(value); setRows(null); },
     changeName: (source: string, name: string) => { setNames(previous => ({ ...previous, [source]: name })); setRows(null); },
     select: (value: string[]) => { setSelected(value); setRows(null); },
-    preview: () => { if (inspection) setRows(batchPlan(inspection.installed_mods, selected, mode, features, names, en)); },
+    preview: () => { if (inspection) setRows(batchPlan(inspection.installed_mods, selected, mode, features, names, en, navigationFolder.info)); },
     edit: () => setRows(null), run,
     stop: () => { stop.current = true; setStopping(true); },
   };

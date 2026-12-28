@@ -213,6 +213,15 @@
 .mod-feature-options:not(:last-child) { border-radius: 0; }
 .mod-feature-options label { display: flex; align-items: center; gap: 8px; color: var(--text-secondary); font-size: var(--text-xs); cursor: pointer; }
 .mod-feature-options p { margin: 5px 0 0 21px; color: var(--text-muted); font-size: var(--text-2xs); line-height: 1.55; }
+/* The form is narrow beside the source list, so controls move below their name there. */
+.mod-feature-options.nav-options { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding-left: 14px; }
+.nav-options p { margin: 0; }
+.nav-options > label, .nav-folder { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; color: var(--text-secondary); font-size: var(--text-xs); cursor: default; }
+.nav-options > label > select { flex: 1 1 130px; min-width: 0; max-width: 200px; }
+.nav-folder > input { flex: 1 1 90px; min-width: 0; width: 0; text-overflow: ellipsis; }
+.nav-options .nav-folder-check { overflow-wrap: anywhere; }
+.nav-options .nav-folder-check[data-tone="danger"] { color: var(--error); }
+.nav-options .nav-folder-check[data-tone="success"] { color: var(--success); }
 .mod-feature-options:has(input:disabled) label { cursor: not-allowed; }
 .mod-feature-options input:disabled { opacity: .55; }
 

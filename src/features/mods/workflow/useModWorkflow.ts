@@ -5,11 +5,12 @@ import { showToast } from "../../../components/ui/Toast";
 import type { AccountMeta, AudioModSetupState } from "../../../store/types";
 import type { ModCapsuleController } from "../../modCapsules/useModCapsulePool";
 import { accountModEdition, selectedCapsuleForAccount } from "../../modCapsules/model";
-import { audioModFeatureInvokeOptions, type AudioModPrepareProgress, type AudioModPrepareResult } from "../featureContract";
+import { audioModFeatureInvokeOptions, resolveNavigation, type AudioModPrepareProgress, type AudioModPrepareResult } from "../featureContract";
 import { formatTaskMessage } from "../../../localization/taskMessages";
 import { describeModDraft, initialModFeatures } from "./model";
 import { useBatchProcessing } from "./useBatchProcessing";
 import { useModInspection } from "./useModInspection";
+import { useNavigationFolder } from "./useNavigationFolder";
 import { useModPreparationTask } from "./useModPreparationTask";
 import { installationTargetId } from "../../../utils/recognitionSource";
 import type { ModAppliedResult, ModEdition, ModProcessingDraft, ModProcessingRequest, ModRecipe, ModWorkflowOrigin } from "./types";
@@ -61,7 +62,14 @@ export function useModWorkflow(options: Options) {
   observedTask.current = preparationTask.currentTask;
   const en = options.language === "en-US";
   const batch = useBatchProcessing(options.accounts, options.catalog, operation, en);
-  const analysis = draft ? describeModDraft(draft, inspection.state, en) : null;
+  const installedMod = draft && inspection.state?.installed_mods.find(mod =>
+    mod.name.toLocaleLowerCase() === (draft.recipe.kind === "augment" ? draft.recipe.modName : draft.recipe.source)?.toLocaleLowerCase());
+  const wantedNavigation = draft && inspection.state ? resolveNavigation(installedMod, draft.features) : null;
+  const navigationFolder = useNavigationFolder(!!wantedNavigation?.enabled && wantedNavigation.source === "custom",
+    draft?.features.navFolder, wantedNavigation?.priorOwn ? installedMod?.nav_version : null);
+  const navigationState = useRef(navigationFolder);
+  navigationState.current = navigationFolder;
+  const analysis = draft ? describeModDraft(draft, inspection.state, en, navigationFolder) : null;
   const prepared = !!draft && receipt?.key === JSON.stringify(draft);
   const blockedReason = prepared ? "" : inspection.error
     ? (en ? "Inspection failed. Rescan to retry." : "检查失败，请重新扫描后重试。")
@@ -199,7 +207,7 @@ export function useModWorkflow(options: Options) {
       return;
     }
     const key = JSON.stringify(current);
-    const currentAnalysis = describeModDraft(current, inspection.state, en);
+    const currentAnalysis = describeModDraft(current, inspection.state, en, navigationState.current);
     const recovery = receiptRef.current?.key === key ? receiptRef.current : null;
     if (!recovery && (inspection.loading || inspection.error || currentAnalysis.blockedReason || !processorReady)) return;
     operation.current = true;
@@ -267,7 +275,7 @@ export function useModWorkflow(options: Options) {
 
   return {
     view, libraryEdition, openAdd, draft, inspection, analysis, blockedReason, busy: busy || batch.busy, progress, error, notice, resultNotes, prepared, processorReady,
-    preparationTask, batch,
+    preparationTask, batch, navigationFolder,
     en, language: options.language, minimalMode: !options.optionalFeaturesAvailable,
     accounts: options.accounts.filter(account => account.initialized),
     readyCapsules: options.catalog.pool?.capsules.filter(capsule => capsule.ready && capsule.processed && capsule.edition === draft?.edition) ?? [],
@@ -276,6 +284,7 @@ export function useModWorkflow(options: Options) {
       openBatch: (edition: ModEdition) => { if (!operation.current) { batch.open(edition); setView("batch"); } },
       requestProcessing, openLibrary, discardDraft, changeRecipe, changeFeatures, chooseTarget, prepare, back, setProcessorReady,
       setLibraryEdition, refresh: async () => {
+        navigationState.current.check();
         const [state] = await Promise.all([inspection.refresh(), latest.current.catalog.refresh()]);
         return state;
       },
