@@ -83,6 +83,25 @@ pub(super) fn installed(groups: &[super::GeneratorFeatureGroup]) -> Option<Strin
 pub(super) fn outdated(groups: &[super::GeneratorFeatureGroup]) -> bool {
     installed(groups).is_some_and(|v| downloads::version_newer(&latest(), &v))
 }
+/// Rebuilding must not replace a newer navigation with the packages we can still download.
+pub(super) fn downgrades(groups: &[super::GeneratorFeatureGroup]) -> bool {
+    installed(groups).is_some_and(|v| downloads::version_newer(&v, &latest()))
+}
+/// The package directory is `v<version>/<mode>`; the generator must report what it was given.
+pub(super) fn verify_report(
+    groups: &[super::GeneratorFeatureGroup],
+    package: &std::path::Path,
+) -> Result<(), String> {
+    let expected = package
+        .parent()
+        .and_then(std::path::Path::file_name)
+        .and_then(|v| v.to_str())
+        .and_then(|v| v.strip_prefix('v'));
+    if installed(groups).as_deref() != expected {
+        return Err("加工报告中的导航版本与所下载的资源不一致".into());
+    }
+    Ok(())
+}
 
 fn release(meta: &serde_json::Value, sums: &str) -> Option<Release> {
     let v = meta["tag_name"].as_str()?.strip_prefix('v')?;
@@ -223,6 +242,23 @@ mod tests {
         assert!(!outdated(std::slice::from_ref(&group)));
         group.fingerprint = "4.2.0-zhCN-Map".into();
         assert!(installed(&[group]).is_none());
+    }
+    #[test]
+    fn newer_navigation_is_never_downgraded_and_reports_match_the_package() {
+        let group = |fingerprint: &str| super::super::GeneratorFeatureGroup {
+            id: "d2rnav_map".into(),
+            recipe_version: 1,
+            fingerprint: fingerprint.into(),
+            reused_from_source: false,
+        };
+        assert!(downgrades(&[group("99.0.0-zhCN-Map")]));
+        assert!(!downgrades(&[group(&format!("{}-zhCN-Map", latest()))]));
+        assert!(!downgrades(&[]));
+        let package = std::path::Path::new("stage/v4.2.0/Map");
+        assert!(verify_report(&[group("4.2.0-zhCN-Map")], package).is_ok());
+        assert!(verify_report(&[group("4.1.0-zhCN-Map")], package).is_err());
+        assert!(verify_report(&[group("4.2.0-zhCN-Full")], package).is_err());
+        assert!(verify_report(&[], package).is_err());
     }
     #[tokio::test]
     #[ignore = "Requires official release endpoints"]

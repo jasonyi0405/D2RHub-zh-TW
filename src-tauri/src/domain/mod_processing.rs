@@ -614,11 +614,11 @@ fn validate_supported_feature_group(
             Ok(())
         }
         id if NavMode::from_id(id).is_some() => {
-            // The recipe is a processor contract. The package version is display metadata.
-            if group.recipe_version == 1 {
+            let mode = NavMode::from_id(id).unwrap();
+            if group.recipe_version == 1 && mode.version(&group.fingerprint).is_some() {
                 Ok(())
             } else {
-                Err("不支持的导航加工配方".into())
+                Err("导航版本或模式无效".into())
             }
         }
         JCY_INVENTORY_FEATURE_ID => {
@@ -731,6 +731,32 @@ mod tests {
     use super::*;
 
     const TEST_AUDIO_PROTOCOL: u8 = 7;
+
+    #[test]
+    fn navigation_records_must_name_their_own_mode() {
+        let check = |id: &str, recipe_version, fingerprint: &str| {
+            validate_feature_group_entries(
+                &[GeneratorFeatureGroup {
+                    id: id.into(),
+                    recipe_version,
+                    fingerprint: fingerprint.into(),
+                    reused_from_source: false,
+                }],
+                TEST_AUDIO_PROTOCOL,
+            )
+        };
+        // The version itself may be any text; only the mode has to agree.
+        for version in ["4.2.0", "custom", "95032-mine"] {
+            assert!(check("d2rnav_map", 1, &format!("{version}-zhCN-Map")).is_ok());
+        }
+        for fingerprint in ["4.2.0-zhCN-Full", "-zhCN-Map", "4.2.0", ""] {
+            assert!(
+                check("d2rnav_map", 1, fingerprint).is_err(),
+                "{fingerprint}"
+            );
+        }
+        assert!(check("d2rnav_map", 2, "4.2.0-zhCN-Map").is_err());
+    }
 
     #[test]
     fn previous_loot_is_runtime_compatible_without_relaxing_generated_output() {

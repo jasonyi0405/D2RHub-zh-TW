@@ -1297,6 +1297,14 @@ async fn upgrade_audio_mod_impl(
         || restore_source_pause
         || current.update_required
         || current_validated.is_none();
+    if rebuilding
+        && nav_mode != Some(NavMode::Off)
+        && current_validated
+            .as_ref()
+            .is_some_and(|v| nav_catalog::downgrades(&v.feature_groups))
+    {
+        return Err("本地导航高于可用资源版本，已阻止降级，请联网刷新后重试".into());
+    }
     validation::validate_recoverable_audio_mod_directory(
         &mods_directory,
         mod_name,

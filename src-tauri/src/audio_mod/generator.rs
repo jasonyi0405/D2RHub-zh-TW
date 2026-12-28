@@ -170,7 +170,7 @@ pub(super) async fn run_audio_mod_generator(
         arguments.push(preset.to_string_lossy().into_owned());
     }
     // Keep the extraction alive until the managed child exits, including cancellation.
-    let _nav_stage = if let Some(mode) = generator_features.navigation() {
+    let nav_stage = if let Some(mode) = generator_features.navigation() {
         progress_floor = 20.min(progress_ceiling);
         emit_prepare_progress(
             app,
@@ -180,11 +180,12 @@ pub(super) async fn run_audio_mod_generator(
             progress_floor.min(12),
             "正在准备 D2RNav 导航资源…",
         );
+        let build = crate::mod_resources::game_version(game_directory)?;
         let (stage, path) =
-            super::nav_resource::prepare(app, state, task, mode, progress_floor).await?;
+            super::nav_resource::prepare(app, state, task, mode, progress_floor, &build).await?;
         arguments.push("--nav-dir".into());
         arguments.push(path.to_string_lossy().into_owned());
-        Some(stage)
+        Some((stage, path))
     } else {
         None
     };
@@ -259,7 +260,11 @@ pub(super) async fn run_audio_mod_generator(
             error.trim().to_string()
         });
     }
-    report.ok_or_else(|| "生成器没有返回完成结果".to_string())
+    let report: GeneratorReport = report.ok_or_else(|| "生成器没有返回完成结果".to_string())?;
+    if let Some((_, path)) = nav_stage.as_ref() {
+        super::nav_catalog::verify_report(&report.feature_groups, path)?;
+    }
+    Ok(report)
 }
 
 #[cfg(test)]
