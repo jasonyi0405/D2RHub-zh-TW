@@ -155,6 +155,8 @@ const TERROR_ZONE_AREA_NAME_ALIASES_EN: Record<string, string> = {
   "\u82e6\u6218\u4e18\u9675": "Bloody Foothills",
   // Official forecast service's collective area, observed 2026-11-16.
   "全部区域": "All areas",
+  // The name the statistics keep for the visits there.
+  "混沌魔殿": "Chaos Sanctuary",
 };
 
 const AREA_NAME_SEPARATOR = /\s*\/\s*/;

@@ -110,6 +110,9 @@ it("keeps unknown/custom text literal and standard English source lookup stable"
   expect(translateOverlaySceneName("邪恶洞穴", "zh-TW")).toBe("邪惡洞窟");
   expect(translateOverlaySceneName("邪恶洞穴", "en-US")).toBe("Den of Evil");
   expect(translateOverlaySceneName("邪恶洞穴", "zh-CN")).toBe("邪恶洞穴");
+  for (const [scene, english] of [["混沌魔殿", "Chaos Sanctuary"], ["崔凡克", "Travincal"]]) {
+    expect(translateOverlaySceneName(scene, "en-US")).toBe(english);
+  }
   expect(translateOverlaySceneName("等待识别...", "zh-TW")).toBe("等待辨識...");
   expect(translateOverlaySceneName(custom, "zh-TW")).toBe(custom);
 });
