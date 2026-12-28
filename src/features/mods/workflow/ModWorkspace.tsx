@@ -3,6 +3,7 @@ import { ModBatchPanel } from "../../settings/panels/ModBatchPanel";
 import { Button } from "../../../components/ui/Button";
 import { ModCatalogManager } from "../../settings/panels/ModCatalogManager";
 import { ModProcessingPanel } from "../../settings/panels/ModProcessingPanel";
+import { formatTaskMessage } from "../../../localization/taskMessages";
 import type { ModWorkflowController } from "./useModWorkflow";
 
 export function ModWorkspace({ workflow }: { workflow: ModWorkflowController }) {
@@ -11,6 +12,11 @@ export function ModWorkspace({ workflow }: { workflow: ModWorkflowController }) 
   if (view === "batch") return <ModBatchPanel workflow={workflow} />;
   if (view === "processing" && draft) return <ModProcessingPanel workflow={workflow} />;
   return <>
+    {workflow.resultNotes && <div className="mod-draft-notice" role="status">
+      <p><strong data-i18n-skip>{workflow.resultNotes.modName}</strong>{en ? " is ready. Note: " : tw(" 已加工完成。注意：")}
+        {workflow.resultNotes.notes.map(note => <span className="mod-result-note" data-i18n-skip key={note}>{formatTaskMessage(note, workflow.language)}</span>)}</p>
+      <Button size="sm" variant="ghost" onClick={actions.dismissNotes}>{en ? "Got it" : tw("知道了")}</Button>
+    </div>}
     {draft && <div className="mod-draft-notice">
       <p>{en ? "You have an unfinished processing draft." : tw("有一份尚未完成的 Mod 加工草稿。")}</p>
       <Button size="sm" variant="ghost" onClick={actions.resume}>{en ? "Continue editing draft" : tw("继续编辑加工草稿")}</Button>

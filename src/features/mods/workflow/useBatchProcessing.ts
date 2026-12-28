@@ -4,7 +4,7 @@ import { invokeCommand, listenEvent } from "../../../platform/tauri";
 import type { AccountMeta, AudioModSetupState } from "../../../store/types";
 import { accountModEdition } from "../../modCapsules/model";
 import type { ModCapsuleController } from "../../modCapsules/useModCapsulePool";
-import { audioModFeatureInvokeOptions, type AudioModPrepareProgress, type AudioModFeatureSelection } from "../featureContract";
+import { audioModFeatureInvokeOptions, type AudioModPrepareProgress, type AudioModPrepareResult, type AudioModFeatureSelection } from "../featureContract";
 import { batchPlan, type BatchMode, type BatchRow } from "./batchModel";
 import type { ModEdition } from "./types";
 
@@ -62,12 +62,13 @@ export function useBatchProcessing(accounts: AccountMeta[], catalog: ModCapsuleC
         try {
           if (!latest.current.accounts.some(account => account.id === accountId && eligible(account, edition))) throw new Error(en ? "Account configuration changed" : "目标账号配置已改变，请重新生成计划");
           const options = audioModFeatureInvokeOptions(row.features);
+          let result: { notes?: string[] } | undefined;
           if (row.mode === "create" || row.mode === "replace-source") {
-            await invokeCommand("prepare_audio_mod", { accountId, modName: row.name, sourceModName: row.sourceModName, replaceSource: row.mode === "replace-source", ...options });
+            result = await invokeCommand<AudioModPrepareResult>("prepare_audio_mod", { accountId, modName: row.name, sourceModName: row.sourceModName, replaceSource: row.mode === "replace-source", ...options });
           } else {
-            await invokeCommand("upgrade_audio_mod", { accountId, modName: row.name, sourceModName: row.sourceModName, forceRebuild: row.mode === "rebuild", ...options });
+            result = await invokeCommand<AudioModSetupState>("upgrade_audio_mod", { accountId, modName: row.name, sourceModName: row.sourceModName, forceRebuild: row.mode === "rebuild", ...options });
           }
-          row.state = "success"; row.message = en ? "Ready in the Mod library" : "已完成，可在 Mod 库选用";
+          row.state = "success"; row.message = en ? "Ready in the Mod library" : "已完成，可在 Mod 库选用"; row.notes = result?.notes ?? [];
         } catch (cause) { row.state = "failed"; row.message = String(cause); }
         update();
       }

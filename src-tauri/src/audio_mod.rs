@@ -83,6 +83,8 @@ pub struct AudioModSetupState {
     pub active_session_ready: Option<bool>,
     pub active_session_update_required: Option<bool>,
     pub restart_required: bool,
+    /// What the user should know about a Mod that was just processed.
+    pub notes: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -101,6 +103,8 @@ pub struct AudioModPrepareResult {
     pub launch_arguments: String,
     pub source_mod_name: Option<String>,
     pub feature_groups: Vec<GeneratorFeatureGroup>,
+    /// What the user should know about this result.
+    pub notes: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -297,6 +301,7 @@ fn installation_setup_state(
         .as_deref()
         .and_then(|name| validate_audio_mod_credential(&mods, name).ok());
     Ok(AudioModSetupState {
+        notes: Vec::new(),
         account_id: String::new(),
         account_name: crate::rune_audio::external::source_name(&config, edition),
         current_mod_name: configured.mod_name,
@@ -539,6 +544,7 @@ fn setup_state(state: &SharedState, account_id: &str) -> Result<AudioModSetupSta
         })
         .unwrap_or_default();
     Ok(AudioModSetupState {
+        notes: Vec::new(),
         account_id: account.id.clone(),
         account_name: if account.display_name.trim().is_empty() {
             account.id.clone()
@@ -979,6 +985,7 @@ async fn prepare_audio_mod_impl(
     );
     Ok(AudioModPrepareResult {
         account_id,
+        notes: report.notes(),
         mod_name: report.mod_name,
         mod_directory: generated.directory.to_string_lossy().into_owned(),
         launch_arguments: arguments_with_audio_mod("", &mod_name, launch_edition.as_deref())?,
@@ -1527,11 +1534,13 @@ async fn upgrade_audio_mod_impl(
         100,
         "同名识别 Mod 已更新完成",
     );
-    if let Some(edition) = edition.as_deref().filter(|_| account_id.is_empty()) {
+    let mut setup = if let Some(edition) = edition.as_deref().filter(|_| account_id.is_empty()) {
         installation_setup_state(&shared_state, edition, Some(mod_name))
     } else {
         setup_state(&shared_state, &account_id)
-    }
+    }?;
+    setup.notes = report.notes();
+    Ok(setup)
 }
 
 #[tauri::command]

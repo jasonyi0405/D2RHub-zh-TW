@@ -39,6 +39,8 @@ export const TAIWAN_TERMS: readonly (readonly [string, string])[] = [
   ["進程", "處理程序"],
   ["滑鼠懸停", "滑鼠停留"],
   ["按空格", "按空白鍵"],
+  // "单位图标" is taken apart as 单 + 位图 + 标.
+  ["單點陣圖標", "單位圖示"],
   // Blizzard zh-TW patch 2.5: https://news.blizzard.com/zh-tw/article/23827590/ii-2-5
   ["邪惡區域", "威脅區域"],
 ];

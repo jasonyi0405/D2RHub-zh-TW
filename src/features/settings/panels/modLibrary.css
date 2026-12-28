@@ -2,6 +2,7 @@
    as the rest of Settings. Keep its composition here, away from global overrides. */
 .mod-workspace { display: flex; flex-direction: column; gap: 20px; width: 100%; min-width: 0; }
 .mod-draft-notice { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border-default); margin-bottom: 12px; }
+.mod-result-note { display: block; color: var(--text-primary); overflow-wrap: anywhere; }
 .mod-draft-notice p { flex: 1 1 220px; margin: 0; font-size: var(--text-xs); line-height: 1.6; color: var(--text-secondary); }
 .mod-page-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px 24px; flex-wrap: wrap; }
 .mod-page-header > div:first-child { flex: 1 1 300px; min-width: 0; }

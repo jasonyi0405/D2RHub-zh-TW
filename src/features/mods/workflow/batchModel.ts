@@ -12,6 +12,8 @@ export interface BatchRow {
   priorNav?: AudioModFeatureSelection["navMode"];
   state: "blocked" | "pending" | "running" | "success" | "failed" | "skipped";
   message: string;
+  /** What the processor wants the user to know about this result. */
+  notes?: string[];
 }
 
 export function batchPlan(mods: InstalledAudioMod[], selected: string[], mode: BatchMode,

@@ -1,5 +1,6 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { showToast } from "../../../components/ui/Toast";
 import { invokeCommand } from "../../../platform/tauri";
 import { useModWorkflow } from "./useModWorkflow";
 import { modPool, modState, testAccount, testCatalog } from "./testFixtures";
@@ -86,6 +87,23 @@ describe("Mod workflow", () => {
     const upgrade = vi.mocked(invokeCommand).mock.calls.find(([command]) => command === "upgrade_audio_mod");
     expect(upgrade).toBeDefined();
     expect(upgrade?.[1]).not.toHaveProperty("includeSceneAudio");
+  });
+
+  it("keeps the notes about a finished Mod until they are dismissed", async () => {
+    const note = "小地图单位图标已换回原版";
+    vi.mocked(invokeCommand).mockImplementation(async (command, args) => {
+      if (command === "get_audio_mod_setup_state") return { ...modState, account_id: (args as { accountId: string }).accountId } as never;
+      if (command === "prepare_audio_mod") return { mod_name: "New", feature_groups: [], notes: [note] } as never;
+      return ready as never;
+    });
+    const { result } = mount();
+    await openDraft(result);
+    await act(() => result.current.actions.prepare());
+    expect(result.current.view).toBe("library");
+    expect(result.current.resultNotes).toEqual({ modName: "New", notes: [note] });
+    expect(vi.mocked(showToast).mock.lastCall?.[1]).toContain(note);
+    act(() => result.current.actions.dismissNotes());
+    expect(result.current.resultNotes).toBeNull();
   });
 
   it("forwards an actual scene-audio change to the processor", async () => {

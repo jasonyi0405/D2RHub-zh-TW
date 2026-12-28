@@ -1,11 +1,41 @@
 import { normalizeUiLanguage, uiCopy } from "./locale";
 
+type Message = readonly [string, string];
+
+/** What the bundled processor says about navigation. Its source is a project of its own. */
+export const PROCESSOR_MESSAGES: readonly Message[] = [
+  ["游戏原版的 {file} 和这个导航包依据的不同，可能是游戏更新了，请等导航包更新", "The game's own {file} is not the one this navigation package was made from. The game may have been updated. Wait for a newer navigation package."],
+  ["游戏原版的 {table} 和这个导航包依据的字段不同（{columns}），可能是游戏更新了，请等导航包更新", "The columns of the game's own {table} differ from this navigation package ({columns}). The game may have been updated. Wait for a newer navigation package."],
+  ["游戏原版的 {table} 和这个导航包依据的内容不同（{columns}），可能是游戏更新了，请等导航包更新", "The contents of the game's own {table} differ from this navigation package ({columns}). The game may have been updated. Wait for a newer navigation package."],
+  ["这个导航包的 {table} 少了游戏原版的 {count} 条数据，可能是游戏更新了，请等导航包更新", "{table} in this navigation package lacks {count} rows of the game's own table. The game may have been updated. Wait for a newer navigation package."],
+  ["游戏里找不到原版的 {file}，无法确认导航包能不能用，已停止加工", "The game's own {file} was not found, so the navigation package could not be checked. Processing stopped."],
+  ["读不到游戏原版的 {file}，无法确认导航包能不能用，已停止加工：{error}", "The game's own {file} could not be read, so the navigation package could not be checked. Processing stopped: {error}"],
+  ["游戏原版没有场景文件 {file}，这个导航包可能不适合目前的游戏，已停止加工", "The game has no scene file {file}. This navigation package may not fit the installed game. Processing stopped."],
+  ["导航包替换了还没有核对过的游戏文件 {file}，已停止加工", "The navigation package replaces {file}, a game file that has not been checked yet. Processing stopped."],
+  ["读取导航包的 {file} 失败：{error}", "Could not read {file} of the navigation package: {error}"],
+  ["看不懂数据表 {table} 的编码，已停止加工", "The text encoding of the table {table} is not known. Processing stopped."],
+  ["场景文件 {file} 的内容不是有效的 JSON，已停止加工", "The scene file {file} is not valid JSON. Processing stopped."],
+  ["看不懂导航包的场景文件 {file}，已停止加工", "The scene file {file} of the navigation package has an unknown layout. Processing stopped."],
+  ["看不懂 Mod 的场景文件 {file}，已停止加工", "The scene file {file} of the Mod has an unknown layout. Processing stopped."],
+  ["无法识别当前游戏数据版本，已停止加入导航", "The version of the installed game could not be read. Navigation was not added."],
+  ["导航加工需要游戏原版数据", "Adding navigation needs the installed game's own data"],
+  ["原 Mod 清空的场景维持清空，只加入导航：{files}", "Scenes that the source Mod empties stay empty, with only the navigation added: {files}"],
+  ["导航包的场景文件里还有没加进去的导航内容，导航可能不完整：{files}", "These scene files of the navigation package hold navigation that was not added, so it may be incomplete: {files}"],
+  ["小地图单位图标已换回原版", "The unit icons on the minimap were set back to the game's own"],
+  ["资源目录含链接", "The folder contains a link"],
+  ["缺少导航模式", "The navigation mode is missing"],
+  ["导航资源或模式无效", "The navigation package or its mode is not valid"],
+  ["清理小地图资源失败 {file}: {error}", "Could not remove the minimap file {file}: {error}"],
+  ["读取小地图界面失败 {file}: {error}", "Could not read the minimap layout {file}: {error}"],
+  ["解析导航界面失败 {file}: {error}", "Could not read the navigation layout {file}: {error}"],
+];
+
 /**
  * English for errors raised by the native side and the bundled processor in this edition.
  * `{name}` marks data that is copied as is. Taiwan copy is derived from the Chinese template.
  */
-export const BACKEND_MESSAGES: readonly (readonly [string, string])[] = [
-  ["D2RNav {version} 适用游戏构建 {package}，当前为 {game}，已取消导航加工", "D2RNav {version} is for game build {package}, but this game is {game}. Navigation was not added."],
+export const BACKEND_MESSAGES: readonly Message[] = [
+  ...PROCESSOR_MESSAGES,
   ["请从原始 Mod 重做以更新旧版导航", "Rebuild from the original Mod to update the older navigation"],
   ["本地导航高于可用资源版本，已阻止降级，请联网刷新后重试", "The installed navigation is newer than the available package. Downgrade blocked. Go online, refresh, and try again."],
   ["加工报告中的导航版本与所下载的资源不一致", "The processor report does not match the downloaded navigation package"],

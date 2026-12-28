@@ -6,6 +6,7 @@ import type { AccountMeta, AudioModSetupState } from "../../../store/types";
 import type { ModCapsuleController } from "../../modCapsules/useModCapsulePool";
 import { accountModEdition, selectedCapsuleForAccount } from "../../modCapsules/model";
 import { audioModFeatureInvokeOptions, type AudioModPrepareProgress, type AudioModPrepareResult } from "../featureContract";
+import { formatTaskMessage } from "../../../localization/taskMessages";
 import { describeModDraft, initialModFeatures } from "./model";
 import { useBatchProcessing } from "./useBatchProcessing";
 import { useModInspection } from "./useModInspection";
@@ -24,7 +25,7 @@ interface Options {
   onNavigate: (destination: ModWorkflowOrigin) => void;
   onApplied: (result: ModAppliedResult) => Promise<void>;
 }
-interface PreparedReceipt { key: string; modName: string; applied?: AudioModSetupState }
+interface PreparedReceipt { key: string; modName: string; notes: string[]; applied?: AudioModSetupState }
 
 /** Owns a processing session; recognition and room features submit explicit requests. */
 export function useModWorkflow(options: Options) {
@@ -46,6 +47,8 @@ export function useModWorkflow(options: Options) {
   const [receipt, setReceipt] = useState<PreparedReceipt | null>(null);
   const receiptRef = useRef(receipt);
   receiptRef.current = receipt;
+  /** Kept in the library until dismissed: a toast is gone too soon to read these. */
+  const [resultNotes, setResultNotes] = useState<{ modName: string; notes: string[] } | null>(null);
   const [autoStart, setAutoStart] = useState(false);
   const [processorReady, setProcessorReady] = useState<boolean | null>(null);
   const target = options.accounts.find(account => account.id === draft?.accountId);
@@ -200,7 +203,7 @@ export function useModWorkflow(options: Options) {
     const recovery = receiptRef.current?.key === key ? receiptRef.current : null;
     if (!recovery && (inspection.loading || inspection.error || currentAnalysis.blockedReason || !processorReady)) return;
     operation.current = true;
-    setBusy(true); setAutoStart(false); setError(null); setNotice(null);
+    setBusy(true); setAutoStart(false); setError(null); setNotice(null); setResultNotes(null);
     let completed = recovery;
     setProgress({ account_id: current.installationOnly ? installationTargetId(current.edition) : current.accountId, phase: completed ? "applying" : "starting", percent: 1,
       message: en ? "Preparing selected features…" : "正在准备所选功能…" });
@@ -215,12 +218,12 @@ export function useModWorkflow(options: Options) {
             ...features,
           });
           const alreadyAssigned = current.installationOnly || inspection.state?.current_mod_name?.toLocaleLowerCase() === current.recipe.modName.toLocaleLowerCase();
-          completed = { key, modName: current.recipe.modName, ...(alreadyAssigned ? { applied: upgraded } : {}) };
+          completed = { key, modName: current.recipe.modName, notes: upgraded.notes ?? [], ...(alreadyAssigned ? { applied: upgraded } : {}) };
         } else {
           const built = await invokeCommand<AudioModPrepareResult>("prepare_audio_mod", {
             accountId: current.accountId, ...(current.installationOnly ? { edition: current.edition } : {}), modName: current.recipe.replaceSource ? current.recipe.source : current.recipe.name.trim(), sourceModName: current.recipe.source, replaceSource: current.recipe.replaceSource ?? false, ...features,
           });
-          completed = { key, modName: built.mod_name };
+          completed = { key, modName: built.mod_name, notes: built.notes ?? [] };
         }
         receiptRef.current = completed;
         setReceipt(completed);
@@ -243,11 +246,12 @@ export function useModWorkflow(options: Options) {
       await latest.current.catalog.refresh();
       receiptRef.current = null; setReceipt(null); setProgress(null);
       draftRef.current = null; setDraft(null); accountDrafts.current.clear();
+      if (completed.notes.length) setResultNotes({ modName: completed.modName, notes: completed.notes });
       setView("library");
       if (latest.current.active) latest.current.onNavigate(current.origin);
-      showToast(completed.applied.restart_required ? "warning" : "success", en
+      showToast(completed.applied.restart_required ? "warning" : "success", [en
         ? "Mod features are ready. Restart the game to use the updated Mod."
-        : "Mod 功能已准备完成，重启游戏后生效。");
+        : "Mod 功能已准备完成，重启游戏后生效。", ...completed.notes.map(note => formatTaskMessage(note, latest.current.language))].join(" "));
     } catch (cause) {
       if (observedTask.current?.state === "cancelled" || /cancel(?:led|ed)|已取消|用户取消/i.test(String(cause))) {
         setNotice(en ? "Processing cancelled. Your draft is kept." : "加工已取消，草稿已保留。");
@@ -262,7 +266,7 @@ export function useModWorkflow(options: Options) {
   }, [options.open, options.active, view, autoStart, processorReady, blockedReason, busy]);
 
   return {
-    view, libraryEdition, openAdd, draft, inspection, analysis, blockedReason, busy: busy || batch.busy, progress, error, notice, prepared, processorReady,
+    view, libraryEdition, openAdd, draft, inspection, analysis, blockedReason, busy: busy || batch.busy, progress, error, notice, resultNotes, prepared, processorReady,
     preparationTask, batch,
     en, language: options.language, minimalMode: !options.optionalFeaturesAvailable,
     accounts: options.accounts.filter(account => account.initialized),
@@ -275,6 +279,7 @@ export function useModWorkflow(options: Options) {
         const [state] = await Promise.all([inspection.refresh(), latest.current.catalog.refresh()]);
         return state;
       },
+      dismissNotes: () => setResultNotes(null),
       resume: () => { if (draftRef.current) setView("processing"); },
     },
   };

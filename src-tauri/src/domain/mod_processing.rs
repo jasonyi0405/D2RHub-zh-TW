@@ -78,6 +78,28 @@ pub(crate) struct GeneratorReport {
     pub(crate) mod_directory: String,
     #[serde(default)]
     pub(crate) feature_groups: Vec<GeneratorFeatureGroup>,
+    #[serde(default)]
+    pub(crate) compatibility: Vec<GeneratorCompatibility>,
+}
+
+/// One thing the processor did to fit the Mod.
+#[derive(Debug, Deserialize)]
+pub(crate) struct GeneratorCompatibility {
+    #[serde(default)]
+    pub(crate) action: String,
+    #[serde(default)]
+    pub(crate) detail: String,
+}
+
+impl GeneratorReport {
+    /// What the user should know about the finished Mod, in the processor's words.
+    pub(crate) fn notes(&self) -> Vec<String> {
+        self.compatibility
+            .iter()
+            .filter(|entry| entry.action.starts_with("navigation_note_"))
+            .map(|entry| entry.detail.clone())
+            .collect()
+    }
 }
 
 fn is_current_esc_fingerprint(fingerprint: &str) -> bool {
@@ -729,6 +751,25 @@ fn validate_audio_feature_fingerprint(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_notes_meant_for_the_user_leave_the_report() {
+        let report: GeneratorReport = serde_json::from_value(serde_json::json!({
+            "protocol_version": 7, "recipe_version": 27, "mod_name": "A", "mod_directory": "A",
+            "compatibility": [
+                {"target": "a.json", "action": "merge_resource", "detail": "4.3.1-zhCN-Full"},
+                {"target": "icons", "action": "navigation_note_unit_icons", "detail": "小地图单位图标已换回原版"}
+            ]
+        }))
+        .unwrap();
+        assert_eq!(report.notes(), ["小地图单位图标已换回原版"]);
+        // Processors before this one report no such list.
+        let older: GeneratorReport = serde_json::from_value(serde_json::json!({
+            "protocol_version": 7, "recipe_version": 27, "mod_name": "A", "mod_directory": "A"
+        }))
+        .unwrap();
+        assert!(older.notes().is_empty());
+    }
 
     const TEST_AUDIO_PROTOCOL: u8 = 7;
 

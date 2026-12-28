@@ -184,9 +184,8 @@ pub(super) async fn run_audio_mod_generator(
             progress_floor.min(12),
             "正在准备 D2RNav 导航资源…",
         );
-        let build = crate::mod_resources::game_version(game_directory)?;
         let (stage, path) =
-            super::nav_resource::prepare(app, state, task, mode, progress_floor, &build).await?;
+            super::nav_resource::prepare(app, state, task, mode, progress_floor).await?;
         arguments.push("--nav-dir".into());
         arguments.push(path.to_string_lossy().into_owned());
         Some((stage, path))

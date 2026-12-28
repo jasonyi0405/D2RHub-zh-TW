@@ -1215,6 +1215,7 @@ fn generator_report_must_match_requested_and_persisted_groups() {
         mod_name: mod_name.to_string(),
         mod_directory: root.join(mod_name).to_string_lossy().into_owned(),
         feature_groups: vec![audio_group.clone()],
+        compatibility: Vec::new(),
     };
 
     let actual = validate_generator_output(

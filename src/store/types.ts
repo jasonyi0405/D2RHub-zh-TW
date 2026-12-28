@@ -436,6 +436,8 @@ export interface AudioModSetupState {
   active_session_ready: boolean | null;
   active_session_update_required: boolean | null;
   restart_required: boolean;
+  /** What the user should know about a Mod that was just processed. */
+  notes?: string[];
 }
 
 export interface ModCapsule {

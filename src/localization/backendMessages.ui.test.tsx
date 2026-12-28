@@ -1,6 +1,6 @@
 import { Converter } from "opencc-js";
 import { expect, it } from "vitest";
-import { BACKEND_MESSAGES, formatBackendMessage } from "./backendMessages";
+import { BACKEND_MESSAGES, PROCESSOR_MESSAGES, formatBackendMessage } from "./backendMessages";
 import { formatTaskMessage } from "./taskMessages";
 import { formatToastMessage } from "./toastMessages";
 
@@ -32,7 +32,8 @@ it("keeps every message in three languages and copies data unchanged", () => {
 
 it("still matches the text used by the native side", () => {
   const rust = Object.values(rustSources).join("\n").replace(/\\u\{([\da-f]+)\}/gi, (_, code: string) => String.fromCodePoint(parseInt(code, 16)));
-  for (const [chinese] of BACKEND_MESSAGES) {
+  // The processor is a project of its own; processorMessages.test.ts looks at it.
+  for (const [chinese] of BACKEND_MESSAGES.filter(message => !PROCESSOR_MESSAGES.includes(message))) {
     for (const part of chinese.split(/\{\w+\}/).filter(part => part.trim())) expect(rust, chinese).toContain(part);
   }
 });

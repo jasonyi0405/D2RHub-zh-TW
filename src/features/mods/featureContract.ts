@@ -15,6 +15,8 @@ export interface AudioModPrepareResult {
   launch_arguments: string;
   source_mod_name: string | null;
   feature_groups: AudioModFeatureGroup[];
+  /** What the user should know about this result. */
+  notes?: string[];
 }
 
 export const navigationModes = ["Full", "Map", "Head", "Feet"] as const;

@@ -139,6 +139,18 @@ describe("batch processing", () => {
     expect(invokeCommand).not.toHaveBeenCalledWith("apply_audio_mod_to_account", expect.anything());
     expect(lock.current).toBe(false);
   });
+  it("keeps the processor's notes next to the item they belong to", async () => {
+    const note = "小地图单位图标已换回原版";
+    vi.mocked(invokeCommand).mockImplementation(async (command, args) => command === "get_audio_mod_setup_state" ? state as never
+      : { notes: (args as { sourceModName: string }).sourceModName === "One" ? [note] : [] } as never);
+    const { result } = renderHook(() => useBatchProcessing([{ ...testAccount, region: "CN" }], testCatalog(), { current: false }, false));
+    act(() => result.current.open("CN"));
+    await waitFor(() => expect(result.current.inspection).toBeTruthy());
+    act(() => result.current.select(["One", "Two"]));
+    act(() => result.current.preview());
+    await act(() => result.current.run());
+    expect(result.current.rows?.map(row => row.notes)).toEqual([[note], []]);
+  });
   it("finishes the current item and skips unstarted items after stopping", async () => {
     let release!: () => void;
     vi.mocked(invokeCommand).mockImplementation(async command => {

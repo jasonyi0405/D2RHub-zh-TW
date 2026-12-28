@@ -65,7 +65,6 @@ pub(super) async fn prepare(
     task: &TaskHandle,
     mode: NavMode,
     ceiling: u8,
-    game_build: &str,
 ) -> Result<(TemporaryDirectory, PathBuf), String> {
     let mode = format!("{mode:?}");
     let asset = nav_catalog::payload(&mode);
@@ -76,7 +75,7 @@ pub(super) async fn prepare(
     downloads::download(app, state, &asset, &zip, task, ceiling)
         .await
         .map_err(|e| format!("下载 D2RNav 失败：{e}"))?;
-    unpack(stage, &zip, task, &mode, &asset.version, game_build)
+    unpack(stage, &zip, task, &mode, &asset.version)
 }
 
 fn unpack(
@@ -85,7 +84,6 @@ fn unpack(
     task: &TaskHandle,
     mode: &str,
     version: &str,
-    game_build: &str,
 ) -> Result<(TemporaryDirectory, PathBuf), String> {
     // A release is data only. Never pass executables, nested archives or
     // files outside the expected MPQ tree on to the generator.
@@ -116,18 +114,6 @@ fn unpack(
     let base = stage.path().join(format!("v{version}"));
     std::fs::create_dir(&base).map_err(|e| e.to_string())?;
     let dir = base.join(mode);
-    let build = std::fs::read_to_string(
-        stage
-            .path()
-            .join("D2RNav/D2RNav.mpq/data/global/dataversionbuild.txt"),
-    )
-    .map_err(|e| e.to_string())?;
-    if build.trim() != game_build {
-        return Err(format!(
-            "D2RNav {version} 适用游戏构建 {}，当前为 {game_build}，已取消导航加工",
-            build.trim()
-        ));
-    }
     std::fs::rename(stage.path().join("D2RNav/D2RNav.mpq"), &dir).map_err(|e| e.to_string())?;
     Ok((stage, dir))
 }
@@ -219,15 +205,10 @@ mod tests {
         .unwrap()
     }
     #[test]
-    fn unpack_requires_the_same_game_build() {
+    fn unpack_leaves_the_game_build_to_the_processor() {
         use crate::application::task_runtime::{TaskRequest, TaskRuntime};
         use std::io::Write;
-        for (marker, accepted) in [
-            (None, false),
-            (Some(&b"99999"[..]), false),
-            (Some(&[0xff, 0xfe][..]), false),
-            (Some(&b"95039\r\n"[..]), true),
-        ] {
+        for marker in [None, Some(&b"99999"[..]), Some(&b"95039\r\n"[..])] {
             let stage = nav_stage("build-test");
             let zip = stage.path().join("nav.zip");
             let mut writer = zip::ZipWriter::new(std::fs::File::create(&zip).unwrap());
@@ -250,8 +231,9 @@ mod tests {
             let task = runtime
                 .begin(TaskRequest::new("mod-resource-install"))
                 .unwrap();
-            let result = unpack(stage, &zip, &task, "Map", "4.2.0", "95039");
-            assert_eq!(result.is_ok(), accepted, "{marker:?}");
+            let (_stage, dir) = unpack(stage, &zip, &task, "Map", "4.2.0").unwrap();
+            assert!(dir.ends_with("v4.2.0/Map"));
+            assert!(dir.join("data/hd/shaders/ps_ui_p.bin").is_file());
         }
     }
     #[test]
@@ -370,15 +352,7 @@ mod tests {
                 std::env::temp_dir().join(format!("nav-test-{}", uuid::Uuid::new_v4())),
             )
             .unwrap();
-            let (stage, dir) = unpack(
-                stage,
-                &zip,
-                &task,
-                &label,
-                &asset.version,
-                &crate::mod_resources::game_version(&game).unwrap(),
-            )
-            .unwrap();
+            let (stage, dir) = unpack(stage, &zip, &task, &label, &asset.version).unwrap();
             let inventory = std::env::var_os("D2RHUB_NAV_INVENTORY");
             let all = inventory.is_some();
             let features = RequestedFeatureGroups::with_navigation(
