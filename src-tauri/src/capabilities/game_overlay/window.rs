@@ -8,7 +8,8 @@ use windows::Win32::Foundation::{CloseHandle, BOOL, HINSTANCE, HWND, LPARAM, POI
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
 use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::System::Threading::{
-    OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    GetExitCodeProcess, OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
+    PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -20,6 +21,44 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 const PROCESS_NAME_TTL_MS: u64 = 1_000;
+
+/// Panels that can be moved with the mouse, on whichever thread they live.
+static MOVABLE: parking_lot::Mutex<Vec<isize>> = parking_lot::Mutex::new(Vec::new());
+
+/// Of several panels under the mouse only the uppermost may answer it.
+pub(crate) struct MovablePanel(HWND);
+
+impl MovablePanel {
+    pub(crate) fn new(hwnd: HWND) -> Self {
+        MOVABLE.lock().push(hwnd.0 as isize);
+        Self(hwnd)
+    }
+
+    pub(crate) fn is_uppermost_at(&self, point: (i32, i32)) -> bool {
+        let others: Vec<isize> = {
+            let known = MOVABLE.lock();
+            let own = self.0 .0 as isize;
+            known.iter().copied().filter(|it| *it != own).collect()
+        };
+        let there = |hwnd: isize| {
+            let hwnd = HWND(hwnd as *mut _);
+            unsafe { IsWindowVisible(hwnd) }.as_bool()
+                && window_rect(hwnd).is_some_and(|rect| rect.contains(point))
+        };
+        let others: Vec<isize> = others.into_iter().filter(|hwnd| there(*hwnd)).collect();
+        others.is_empty()
+            || !windows_above(self.0)
+                .iter()
+                .any(|above| others.contains(&(above.0 as isize)))
+    }
+}
+
+impl Drop for MovablePanel {
+    fn drop(&mut self) {
+        let own = self.0 .0 as isize;
+        MOVABLE.lock().retain(|it| *it != own);
+    }
+}
 
 /// A top-most window that never takes focus and is painted as a whole.
 pub(crate) struct Layer {
@@ -176,6 +215,19 @@ fn executable_name(pid: u32) -> Option<String> {
     }
     let path = String::from_utf16_lossy(&path[..length as usize]);
     path.rsplit('\\').next().map(str::to_string)
+}
+
+pub(crate) fn process_is_running(pid: u32) -> bool {
+    const STILL_ACTIVE: u32 = 259;
+    unsafe {
+        let Ok(process) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
+            return false;
+        };
+        let mut code = 0;
+        let read = GetExitCodeProcess(process, &mut code);
+        let _ = CloseHandle(process);
+        read.is_ok() && code == STILL_ACTIVE
+    }
 }
 
 pub(crate) fn process_of(hwnd: HWND) -> u32 {

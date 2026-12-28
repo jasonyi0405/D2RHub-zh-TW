@@ -1,7 +1,6 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Database, Eye, LayoutList, MonitorUp, Palette, BellRing, ExternalLink } from "lucide-react";
 import { Button } from "../../../components/ui/Button";
-import { RangeSlider } from "../../../components/ui/RangeSlider";
 import { Toggle } from "../../../components/ui/Toggle";
 import {
   TZ_BAR_COPY,
@@ -21,8 +20,8 @@ import {
   type TzTokenTest,
 } from "../../tzBar/tzBar";
 import { useTzBar } from "../../tzBar/useTzBar";
+import { Choice, Percent, Row, Section } from "../GamePanelControls";
 import { normalizeSettingsLanguage } from "../settingsRegistry";
-import "../tzBar.css";
 
 /** Every change applies to the bar at once; there is no draft to save. */
 export function TzBarPanel({ language }: { language?: string | null }) {
@@ -187,46 +186,6 @@ export function TzBarPanel({ language }: { language?: string | null }) {
     {error && <div className="tz-bar-error" role="alert">{error}</div>}
     </>
   );
-}
-
-function Section({ icon, title, wide, children }: { icon: ReactNode; title: string; wide?: boolean; children: ReactNode }) {
-  const id = useId();
-  return <section className="spatial-panel tz-bar-section" data-wide={wide || undefined} aria-labelledby={id}>
-    <h3 id={id}><span aria-hidden="true">{icon}</span>{title}</h3>
-    {children}
-  </section>;
-}
-
-function Row({ label, help, children }: { label: string; help?: string; children: ReactNode }) {
-  return <div className="tz-bar-row">
-    <div>{label && <span>{label}</span>}{help && <p>{help}</p>}</div>
-    <div className="tz-bar-control">{children}</div>
-  </div>;
-}
-
-function Choice<T extends string>({ name, label, value, options, disabled, onChange }: {
-  name: string; label: string; value: T; options: [T, string][]; disabled: boolean; onChange: (value: T) => void;
-}) {
-  return <fieldset className="tz-bar-row tz-bar-choice" disabled={disabled}>
-    <legend>{label}</legend>
-    <div className="tz-bar-control">
-      {options.map(([option, text]) => <label key={option} data-selected={value === option || undefined}>
-        <input type="radio" name={name} value={option} checked={value === option} onChange={() => onChange(option)} />
-        <span>{text}</span>
-      </label>)}
-    </div>
-  </fieldset>;
-}
-
-function Percent({ label, value, disabled, onChange, children }: {
-  label: string; value: number; disabled: boolean; onChange: (value: number) => void; children?: ReactNode;
-}) {
-  return <Row label={label}>
-    <RangeSlider aria-label={label} min={0} max={100} value={value} disabled={disabled}
-      onChange={event => onChange(Number(event.target.value))} />
-    <output>{value}%</output>
-    {children}
-  </Row>;
 }
 
 /** The Token stays masked and is only ever sent to the back end. */

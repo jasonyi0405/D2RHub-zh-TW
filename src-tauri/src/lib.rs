@@ -102,6 +102,9 @@ pub(crate) fn activate_application_runtime(app: &tauri::AppHandle) -> Result<boo
     if let Ok(bar) = commands::tz_bar::bar(app) {
         bar.activate();
     }
+    if let Ok(timer) = commands::skill_timer::timer(app) {
+        timer.activate();
+    }
     tray::schedule_menu_update(app);
     logger::log_msg("INFO", "System", "用户确认披露后，应用运行服务已激活");
     Ok(true)
@@ -245,6 +248,7 @@ pub fn run() {
             window_placement::install_main_window_lifecycle(app.handle());
             commands::task::install_observer(app.handle(), &app_state);
             commands::tz_bar::manage(app.handle(), app_state.app_data_dir.as_ref());
+            commands::skill_timer::manage(app.handle(), app_state.app_data_dir.as_ref());
 
             // 初始化托盘
             let _ = tray::create_tray(app.handle());
@@ -292,6 +296,14 @@ pub fn run() {
             commands::tz_bar::tz_bar_save_token,
             commands::tz_bar::tz_bar_test_token,
             commands::tz_bar::tz_bar_test_voice,
+            commands::skill_timer::skill_timer_get_state,
+            commands::skill_timer::skill_timer_get_icons,
+            commands::skill_timer::skill_timer_change_settings,
+            commands::skill_timer::skill_timer_choose_profile,
+            commands::skill_timer::skill_timer_reset_position,
+            commands::skill_timer::skill_timer_set_unlocked,
+            commands::skill_timer::skill_timer_set_preview,
+            commands::skill_timer::skill_timer_try_sound,
             commands::global_config::save_global_config,
             commands::global_config::patch_global_config,
             commands::global_config::switch_feature_profile,

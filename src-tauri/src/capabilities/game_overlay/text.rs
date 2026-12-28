@@ -1,11 +1,11 @@
 //! Draws one piece of text at a time into a coverage mask.
 //!
-//! The calibrated look mixes two engines: GDI's bitmap font for digits and
-//! Latin letters, DirectWrite outlines with fractional positions for Chinese.
-//! Any other font is drawn by DirectWrite with its own metrics.
+//! The calibrated look of the Terror Zone bar and the skill timers mixes two
+//! engines: GDI's bitmap font for digits and Latin letters, DirectWrite
+//! outlines with fractional positions for Chinese. Any other font is drawn by
+//! DirectWrite with its own metrics.
 
-use super::style;
-use crate::capabilities::game_overlay::paint::{Bitmap, Rgb, Surface};
+use super::paint::{Bitmap, Rgb, Surface};
 use std::collections::HashMap;
 use windows::core::{w, HSTRING, PCWSTR};
 use windows::Win32::Foundation::{BOOL, COLORREF, RECT, SIZE};
@@ -44,31 +44,49 @@ fn is_outlined(character: char) -> bool {
 
 /// Text without any Chinese is aligned like the digits. The star alone does
 /// not make it Chinese.
-pub(super) fn is_chinese(text: &str) -> bool {
+pub(crate) fn is_chinese(text: &str) -> bool {
     text.chars().any(|character| character >= '\u{2E80}')
 }
 
 /// Em heights and origins of one calibrated piece.
 #[derive(Clone, Copy)]
-pub(super) struct Calibrated {
+pub(crate) struct Calibrated {
     pub digit: i32,
     pub cjk: i32,
     pub cjk_top: i32,
     pub digit_top: i32,
 }
 
+/// Width of one Chinese character. Bold ones are a little wider than high.
+pub(crate) fn pitch(em: i32, bold: bool) -> f64 {
+    let height = f64::from(em);
+    if !bold {
+        return height;
+    }
+    match em {
+        13 => 13.25,
+        16 => 16.0 + 1.0 / 3.0,
+        20 => 20.375,
+        24 => 24.5,
+        25 => 25.5,
+        29 => 29.0 + 7.0 / 12.0,
+        36 => 36.75,
+        _ => height * 49.0 / 48.0,
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Line {
+pub(crate) struct Line {
     pub height: f64,
     pub baseline: f64,
 }
 
-pub(super) struct TextEngine {
+pub(crate) struct TextEngine {
     dwrite: IDWriteFactory,
     target: ID2D1DCRenderTarget,
     brush: ID2D1SolidColorBrush,
     digits: HashMap<(i32, bool), HFONT>,
-    advances: HashMap<(i32, bool, char), i32>,
+    advances: HashMap<(i32, bool, char), (i32, i32)>,
     formats: HashMap<(String, i32, bool), IDWriteTextFormat>,
     ruler: Surface,
 }
@@ -86,7 +104,7 @@ fn failed(what: &str) -> impl Fn(windows::core::Error) -> String + '_ {
 }
 
 impl TextEngine {
-    pub(super) fn new() -> Result<Self, String> {
+    pub(crate) fn new() -> Result<Self, String> {
         unsafe {
             let direct2d: ID2D1Factory = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)
                 .map_err(failed("D2D1CreateFactory"))?;
@@ -186,31 +204,36 @@ impl TextEngine {
 
     fn advance(&mut self, character: char, at: &Calibrated, bold: bool) -> f64 {
         if is_outlined(character) {
-            return style::pitch(at.cjk, bold);
+            return pitch(at.cjk, bold);
         }
-        let key = (at.digit, bold, character);
-        if let Some(advance) = self.advances.get(&key) {
-            return f64::from(*advance);
+        f64::from(self.digit_extent(character, at.digit, bold).0)
+    }
+
+    /// Width and height of a character of the bitmap font.
+    pub(crate) fn digit_extent(&mut self, character: char, em: i32, bold: bool) -> (i32, i32) {
+        let key = (em, bold, character);
+        if let Some(extent) = self.advances.get(&key) {
+            return *extent;
         }
-        let font = self.digit_font(at.digit, bold);
+        let font = self.digit_font(em, bold);
         let mut extent = SIZE::default();
         unsafe {
             let previous = SelectObject(self.ruler.dc, font);
             let _ = GetTextExtentPoint32W(self.ruler.dc, &utf16(character), &mut extent);
             SelectObject(self.ruler.dc, previous);
         }
-        self.advances.insert(key, extent.cx);
-        f64::from(extent.cx)
+        self.advances.insert(key, (extent.cx, extent.cy));
+        (extent.cx, extent.cy)
     }
 
-    pub(super) fn measure(&mut self, text: &str, at: &Calibrated, bold: bool) -> f64 {
+    pub(crate) fn measure(&mut self, text: &str, at: &Calibrated, bold: bool) -> f64 {
         text.chars()
             .map(|character| self.advance(character, at, bold))
             .sum()
     }
 
     /// Digits sit on whole pixels, Chinese characters keep their fractions.
-    pub(super) fn draw(
+    pub(crate) fn draw(
         &mut self,
         canvas: &mut Bitmap,
         left: f64,
@@ -220,52 +243,63 @@ impl TextEngine {
         color: Rgb,
     ) -> Result<(), String> {
         let mut surface = Surface::new(canvas.width, canvas.height)?;
-        let mut places = Vec::new();
+        let (mut digits, mut outlines) = (Vec::new(), Vec::new());
         let mut x = left;
         for character in text.chars() {
-            places.push((character, x));
+            if is_outlined(character) {
+                outlines.push((character, x));
+            } else if character != ' ' {
+                digits.push((character, (x + 0.5).floor() as i32));
+            }
             x += self.advance(character, at, bold);
         }
+        self.ink(&mut surface, &digits, &outlines, at, bold)?;
+        stamp(canvas, &mut surface, color);
+        Ok(())
+    }
 
+    /// Puts white characters on a black surface: bitmap ones on whole pixels,
+    /// outlined ones wherever they belong.
+    pub(crate) fn ink(
+        &mut self,
+        surface: &mut Surface,
+        digits: &[(char, i32)],
+        outlines: &[(char, f64)],
+        at: &Calibrated,
+        bold: bool,
+    ) -> Result<(), String> {
         let font = self.digit_font(at.digit, bold);
         unsafe {
             SetTextColor(surface.dc, COLORREF(0x00FF_FFFF));
             SetBkMode(surface.dc, TRANSPARENT);
             let previous = SelectObject(surface.dc, font);
-            for (character, x) in &places {
-                if !is_outlined(*character) && *character != ' ' {
-                    let x = (x + 0.5).floor() as i32;
-                    let _ = TextOutW(surface.dc, x, at.digit_top, &utf16(*character));
-                }
+            for (character, x) in digits {
+                let _ = TextOutW(surface.dc, *x, at.digit_top, &utf16(*character));
             }
             SelectObject(surface.dc, previous);
         }
 
         let format = self.format(CJK_FACE, at.cjk, bold)?;
-        self.outline(&mut surface, |target, brush| {
-            for (character, x) in &places {
-                if is_outlined(*character) {
-                    let area = D2D_RECT_F {
-                        left: *x as f32,
-                        top: at.cjk_top as f32,
-                        right: *x as f32 + (at.cjk * 3) as f32,
-                        bottom: 4096.0,
-                    };
-                    unsafe {
-                        target.DrawText(
-                            &utf16(*character),
-                            &format,
-                            &area,
-                            brush,
-                            D2D1_DRAW_TEXT_OPTIONS_NO_SNAP,
-                            DWRITE_MEASURING_MODE_NATURAL,
-                        );
-                    }
+        self.outline(surface, |target, brush| {
+            for (character, x) in outlines {
+                let area = D2D_RECT_F {
+                    left: *x as f32,
+                    top: at.cjk_top as f32,
+                    right: *x as f32 + (at.cjk * 3) as f32,
+                    bottom: 4096.0,
+                };
+                unsafe {
+                    target.DrawText(
+                        &utf16(*character),
+                        &format,
+                        &area,
+                        brush,
+                        D2D1_DRAW_TEXT_OPTIONS_NO_SNAP,
+                        DWRITE_MEASURING_MODE_NATURAL,
+                    );
                 }
             }
-        })?;
-        stamp(canvas, &mut surface, color);
-        Ok(())
+        })
     }
 
     fn layout(
@@ -284,7 +318,7 @@ impl TextEngine {
         .map_err(failed("CreateTextLayout"))
     }
 
-    pub(super) fn measure_font(
+    pub(crate) fn measure_font(
         &mut self,
         text: &str,
         face: &str,
@@ -297,12 +331,12 @@ impl TextEngine {
         Ok(f64::from(metrics.widthIncludingTrailingWhitespace))
     }
 
-    pub(super) fn line(&mut self, face: &str, em: i32, bold: bool) -> Result<Line, String> {
+    pub(crate) fn line(&mut self, face: &str, em: i32, bold: bool) -> Result<Line, String> {
         let layout = self.layout(METRICS_SAMPLE, face, em, bold)?;
         first_line(&layout)
     }
 
-    pub(super) fn draw_font(
+    pub(crate) fn draw_font(
         &mut self,
         canvas: &mut Bitmap,
         (left, baseline): (f64, f64),
@@ -347,7 +381,7 @@ impl TextEngine {
     }
 
     /// Names of the fonts Windows really chose, for the log.
-    pub(super) fn chosen_faces(&mut self) -> (String, String) {
+    pub(crate) fn chosen_faces(&mut self) -> (String, String) {
         let font = self.digit_font(29, true);
         let digits = unsafe {
             let previous = SelectObject(self.ruler.dc, font);
@@ -364,7 +398,7 @@ impl TextEngine {
         (digits, cjk)
     }
 
-    pub(super) fn has_font(&self, family: &str) -> bool {
+    pub(crate) fn has_font(&self, family: &str) -> bool {
         let Ok(fonts) = system_fonts(&self.dwrite) else {
             return false;
         };

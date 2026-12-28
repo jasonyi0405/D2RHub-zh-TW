@@ -13,8 +13,6 @@ mod sound;
 mod source;
 mod style;
 #[cfg(target_os = "windows")]
-mod text;
-#[cfg(target_os = "windows")]
 mod window;
 mod zones;
 
@@ -34,11 +32,10 @@ mod window_tests;
 mod zones_tests;
 
 pub(crate) use source::TestResult;
-#[cfg(target_os = "windows")]
-pub(crate) use text::FontChoice;
 pub(crate) use zones::Place;
 
 use super::game_overlay::finder::{game_window_titles, RealDesktop};
+use super::game_overlay::text::{self, FontChoice};
 use super::game_overlay::Language;
 use parking_lot::Mutex;
 use serde_json::{Map, Value};

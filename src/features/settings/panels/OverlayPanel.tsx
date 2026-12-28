@@ -9,6 +9,8 @@ import { THEME_OPTIONS } from "../../../store/themeCatalog";
 import type { GlobalConfig } from "../../../store/types";
 import { TZ_BAR_COPY } from "../../tzBar/tzBar";
 import { useTzBar } from "../../tzBar/useTzBar";
+import { SKILL_TIMER_COPY } from "../../skillTimer/skillTimer";
+import { useSkillTimer } from "../../skillTimer/useSkillTimer";
 import { normalizeSettingsLanguage } from "../settingsRegistry";
 import { type AuxiliaryWindowLabel } from "../../../utils/windowPlacement";
 
@@ -20,6 +22,7 @@ interface OverlayPanelProps {
   locateWindow: (label: AuxiliaryWindowLabel) => Promise<void>;
   recoverAllWindows: () => Promise<void>;
   onOpenTzBar: () => void;
+  onOpenSkillTimer: () => void;
 }
 
 function sliderToPercent(value: number): number {
@@ -39,9 +42,11 @@ export function OverlayPanel({
   locateWindow,
   recoverAllWindows,
   onOpenTzBar,
+  onOpenSkillTimer,
 }: OverlayPanelProps) {
-  const tzCopy = TZ_BAR_COPY[normalizeSettingsLanguage(config.app_language)];
+  const language = normalizeSettingsLanguage(config.app_language);
   const tzBar = useTzBar();
+  const skillTimer = useSkillTimer();
   const tw = useChineseUiCopy(config.app_language);
   const en = config.app_language === "en-US";
   const statisticsModuleInstalled = config.installed_optional_modules?.includes("automation") === true;
@@ -131,25 +136,8 @@ export function OverlayPanel({
 
       <div className="spatial-panel p-3 space-y-2">
         <h3 className="text-sm font-semibold text-text-primary">{en ? "Visibility & placement" : tw("显示与位置")}</h3>
-        <div className="flex items-center justify-between gap-4 py-1" data-i18n-skip="true">
-          <div>
-            <span className="text-sm font-semibold text-text-secondary">{tzCopy.title}</span>
-            <p className="text-2xs text-text-muted">{tzCopy.rowHelp}</p>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <Button variant="ghost" size="sm" onClick={onOpenTzBar}>
-              <Settings2 size={12} />
-              {tzCopy.openSettings}
-            </Button>
-            <Toggle
-              checked={tzBar.state?.settings.enabled === true}
-              disabled={!tzBar.state}
-              ariaLabel={tzCopy.enable}
-              onChange={enabled => void tzBar.change({ enabled })}
-            />
-          </div>
-        </div>
-        {tzBar.error && <p className="text-2xs text-error" role="alert">{tzBar.error}</p>}
+        <GamePanelRow copy={TZ_BAR_COPY[language]} panel={tzBar} onOpen={onOpenTzBar} />
+        <GamePanelRow copy={SKILL_TIMER_COPY[language]} panel={skillTimer} onOpen={onOpenSkillTimer} />
 
         <div className="flex items-center justify-between gap-4 border-t border-border-default/50 py-2">
           <div>
@@ -214,4 +202,33 @@ export function OverlayPanel({
       </div>
     </div>
   );
+}
+
+/** Only the switch: everything else has its own page. */
+function GamePanelRow({ copy, panel, onOpen }: {
+  copy: Record<"title" | "rowHelp" | "openSettings" | "enable", string>;
+  panel: { state: { settings: { enabled: boolean } } | null; error: string | null; change: (changes: { enabled: boolean }) => unknown };
+  onOpen: () => void;
+}) {
+  return <>
+    <div className="flex items-center justify-between gap-4 py-1" data-i18n-skip="true">
+      <div>
+        <span className="text-sm font-semibold text-text-secondary">{copy.title}</span>
+        <p className="text-2xs text-text-muted">{copy.rowHelp}</p>
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        <Button variant="ghost" size="sm" onClick={onOpen}>
+          <Settings2 size={12} />
+          {copy.openSettings}
+        </Button>
+        <Toggle
+          checked={panel.state?.settings.enabled === true}
+          disabled={!panel.state}
+          ariaLabel={copy.enable}
+          onChange={enabled => void panel.change({ enabled })}
+        />
+      </div>
+    </div>
+    {panel.error && <p className="text-2xs text-error" role="alert">{panel.error}</p>}
+  </>;
 }

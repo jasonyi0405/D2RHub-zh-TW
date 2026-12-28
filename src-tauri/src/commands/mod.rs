@@ -15,6 +15,7 @@ pub mod pet;
 pub mod room_automation;
 pub(crate) mod runeword_tracker;
 pub mod settings;
+pub mod skill_timer;
 pub mod system;
 pub mod task;
 pub mod terror_zone;

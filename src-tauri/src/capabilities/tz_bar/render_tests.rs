@@ -2,8 +2,8 @@ use super::render::{Content, Entry, Look, Renderer};
 use super::settings::Order;
 use super::style::{self, Fit, Size};
 use crate::capabilities::game_overlay::paint::Bitmap;
+use crate::capabilities::game_overlay::pictures::{folder, Board};
 use crate::capabilities::game_overlay::Language::{self, English, Simplified, Traditional};
-use std::path::{Path, PathBuf};
 
 fn look() -> Look {
     Look {
@@ -282,58 +282,6 @@ fn the_bar_follows_the_height_of_the_window_and_not_the_display_scale() {
 
 // ── Pictures ──────────────────────────────────────────────────────────
 
-fn save(path: &Path, width: i32, height: i32, pixels: Vec<u8>) {
-    image::RgbImage::from_raw(width as u32, height as u32, pixels)
-        .unwrap()
-        .save(path)
-        .unwrap();
-}
-
-/// A picture on which finished bars are put side by side.
-struct Board {
-    width: i32,
-    height: i32,
-    pixels: Vec<u8>,
-}
-
-impl Board {
-    fn new(width: i32, height: i32, color: [u8; 3]) -> Self {
-        let pixels = color.repeat((width * height) as usize);
-        Self {
-            width,
-            height,
-            pixels,
-        }
-    }
-
-    fn put(&mut self, left: i32, top: i32, x: i32, y: i32, pixel: [u8; 4], premultiplied: bool) {
-        let at = (((top + y) * self.width + left + x) * 3) as usize;
-        let alpha = u32::from(pixel[3]);
-        for channel in 0..3 {
-            let below = u32::from(self.pixels[at + channel]) * (255 - alpha) / 255;
-            let ink = u32::from(pixel[channel]);
-            let ink = if premultiplied {
-                ink
-            } else {
-                ink * alpha / 255
-            };
-            self.pixels[at + channel] = (below + ink).min(255) as u8;
-        }
-    }
-
-    fn bitmap(&mut self, left: i32, top: i32, bitmap: &Bitmap) {
-        for y in 0..bitmap.height {
-            for x in 0..bitmap.width {
-                self.put(left, top, x, y, bitmap.rgba(x, y), true);
-            }
-        }
-    }
-}
-
-fn folder(variable: &str) -> PathBuf {
-    PathBuf::from(std::env::var(variable).unwrap_or_else(|_| panic!("{variable} is not set")))
-}
-
 /// Compares the bar with the 25 pictures taken from the overlay it replaces.
 /// They are somebody else's work, so they stay outside the repository:
 ///
@@ -410,12 +358,7 @@ fn tz_bar_matches_the_reference_pictures() {
         board.bitmap(half + 30, top, ours);
         top += ours.height + 10;
     }
-    save(
-        &folder("D2RHUB_TZ_OUTPUT").join("tz-bar-compare.png"),
-        board.width,
-        board.height,
-        board.pixels,
-    );
+    board.save(&folder("D2RHUB_TZ_OUTPUT").join("tz-bar-compare.png"));
     assert_eq!(failed, Vec::<String>::new());
 }
 
@@ -485,18 +428,13 @@ fn tz_bar_language_picture() {
         board.bitmap(10, top, bar);
         top += bar.height + 8;
     }
-    save(
-        &folder("D2RHUB_TZ_OUTPUT").join("tz-bar-languages.png"),
-        board.width,
-        board.height,
-        board.pixels,
-    );
+    board.save(&folder("D2RHUB_TZ_OUTPUT").join("tz-bar-languages.png"));
 }
 
 fn check_script(content: &Content, language: Language) {
     for entry in [&content.remaining, &content.current, &content.next] {
         for text in [&entry.label, &entry.value] {
-            let chinese = super::text::is_chinese(text);
+            let chinese = crate::capabilities::game_overlay::text::is_chinese(text);
             assert!(!(chinese && language == English), "{text}");
         }
     }
@@ -517,7 +455,7 @@ fn english_bars_contain_no_chinese_whatever_the_source_says() {
             let text = problem.text(language);
             assert_eq!(
                 language == English,
-                !super::text::is_chinese(text),
+                !crate::capabilities::game_overlay::text::is_chinese(text),
                 "{text}"
             );
         }

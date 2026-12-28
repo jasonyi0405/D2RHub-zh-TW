@@ -14,6 +14,7 @@ import waypointCatalog from "../src-tauri/resources/waypoint-catalog.json";
 import type { FloatButtonSettings } from "./features/roomAutomation/floatButton";
 import { TZ_BAR_DEFAULT_COLORS, type TzBarOptions, type TzBarState } from "./features/tzBar/tzBar";
 import tzZoneNames from "../src-tauri/resources/tz-bar/zone-names.json";
+import { applyChanges, newProfile, newSkill, type SkillTimerChanges, type SkillTimerState } from "./features/skillTimer/skillTimer";
 import type {
   RoomAutomationConfigSnapshot,
   RoomAutomationWorkflowStatus,
@@ -379,6 +380,26 @@ const tzBarOptions: TzBarOptions = {
   })),
   voice_available: params.get("tzVoice") !== "none",
 };
+const timed = (skill: number, changes: Partial<ReturnType<typeof newSkill>>) => ({ ...newSkill(skill), ...changes, id: `skill-${skill}` });
+// `timers=empty` previews the page as it is at first.
+let skillTimerState: SkillTimerState = {
+  settings: {
+    enabled: params.get("timers") !== "empty", active: 0, next_key: "PageDown", prev_key: "PageUp", clear_key: "Escape", clear_ignore: ["I", "Tab"],
+    clear_on_leave: true, loose_modifiers: false, follow_scale: true, per_account: true, account_profiles: { "barb-02": "p2" },
+    position_by: "shared", target_window: "main",
+    look: { icon: 80, effect: "radial", show_timer: true, timer_font: 24, timer_pos: "br", minutes: false, show_key: false, key_font: 24, key_pos: "tl", show_name: false, background: 0 },
+    profiles: params.get("timers") === "empty" ? [] : [
+      { ...newProfile("Boss", "sor"), id: "p1", accounts: ["sorc-01", "pala-03"], skills: [
+        timed(155, { key: "F9", sound: 15 }), timed(149, { key: "F10", key2: "Shift+F10", sound: 14, center: true }),
+        timed(40, { key: "Ctrl+Alt+1", window: "main" }), timed(68, { key: "Middle", key2: "WheelUp" }), timed(52, {}),
+      ] },
+      { ...newProfile("Trap 2", "ass"), id: "p2", skills: [timed(258, { key: "PageDown" }), timed(270, { key: "X1" })] },
+    ],
+  },
+  unlocked: false, has_main_account: true,
+};
+const skillIcons = Object.fromEntries(Object.entries(import.meta.glob<string>("./features/skillTimer/assets/icons/*.png", { eager: true, query: "?url", import: "default" }))
+  .map(([path, url]) => [path.replace(/^.*\/|\.png$/g, ""), url]));
 let roomAutomationSnapshot: RoomAutomationConfigSnapshot = {
   schema_version: 1,
   generation: 6,
@@ -965,6 +986,26 @@ function installIpcMock() {
       case "tz_bar_set_preview":
       case "tz_bar_test_voice":
         return undefined;
+      case "skill_timer_get_state":
+        return skillTimerState;
+      case "skill_timer_get_icons":
+        return skillIcons;
+      case "skill_timer_change_settings":
+        return skillTimerState = { ...skillTimerState, settings: applyChanges(skillTimerState.settings, (payload as { changes: SkillTimerChanges }).changes) };
+      case "skill_timer_choose_profile": {
+        const { account, profile } = payload as { account: string; profile: string };
+        const { settings } = skillTimerState;
+        return skillTimerState = { ...skillTimerState, settings: account
+          ? { ...settings, account_profiles: { ...settings.account_profiles, [account]: profile } }
+          : { ...settings, active: settings.profiles.findIndex(item => item.id === profile) } };
+      }
+      case "skill_timer_set_unlocked":
+        return skillTimerState = { ...skillTimerState, unlocked: (payload as { unlocked: boolean }).unlocked };
+      case "skill_timer_reset_position":
+        return skillTimerState;
+      case "skill_timer_set_preview":
+      case "skill_timer_try_sound":
+        return null;
       case "room_automation_get_float_button":
         return floatButtonSettings;
       case "room_automation_save_float_button":

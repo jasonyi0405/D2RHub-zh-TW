@@ -1,5 +1,5 @@
 //! Pieces shared by the native windows D2RHub floats over the game: the room
-//! button, the Terror Zone bar and whatever joins them later.
+//! button, the Terror Zone bar and the skill timers.
 //!
 //! Nothing here may activate a window: the game keeps the foreground through
 //! every press and drag. All coordinates are physical pixels.
@@ -12,10 +12,16 @@ pub(crate) mod mover;
 pub(crate) mod paint;
 pub(crate) mod sidecar;
 #[cfg(target_os = "windows")]
+pub(crate) mod text;
+#[cfg(target_os = "windows")]
 pub(crate) mod window;
 
+#[cfg(all(test, target_os = "windows"))]
+pub(crate) mod fake_desktop;
 #[cfg(test)]
 mod mover_tests;
+#[cfg(all(test, target_os = "windows"))]
+pub(crate) mod pictures;
 
 use std::sync::atomic::{AtomicU8, Ordering};
 

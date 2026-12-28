@@ -40,6 +40,7 @@ export const TAIWAN_TERMS: readonly (readonly [string, string])[] = [
   ["滑鼠懸停", "滑鼠停留"],
   ["按空格", "按空白鍵"],
   ["D2RNav 自定義", "D2RNav 自訂"],
+  ["技能倒計時", "技能倒數"],
   // "单位图标" is taken apart as 单 + 位图 + 标.
   ["單點陣圖標", "單位圖示"],
   // Blizzard zh-TW patch 2.5: https://news.blizzard.com/zh-tw/article/23827590/ii-2-5

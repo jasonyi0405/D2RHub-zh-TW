@@ -12,7 +12,7 @@ use crate::capabilities::game_overlay::finder::{Desktop, Found, GameFinder, Hidd
 use crate::capabilities::game_overlay::geometry::{tip_origin, Rect};
 use crate::capabilities::game_overlay::mover::{Mover, Tip};
 use crate::capabilities::game_overlay::paint::{self, Bitmap};
-use crate::capabilities::game_overlay::window::{describe, release_capture, Layer};
+use crate::capabilities::game_overlay::window::{describe, release_capture, Layer, MovablePanel};
 use crate::capabilities::game_overlay::Language;
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -167,6 +167,7 @@ pub(super) struct BarWindow {
     stop: Arc<AtomicBool>,
     renderer: Renderer,
     bar: Layer,
+    movable: MovablePanel,
     tip: Layer,
     finder: GameFinder,
     mover: Mover,
@@ -203,6 +204,7 @@ impl BarWindow {
             wall_clock,
             stop,
             renderer,
+            movable: MovablePanel::new(bar.hwnd),
             bar,
             tip,
             finder: GameFinder::default(),
@@ -372,9 +374,11 @@ impl BarWindow {
 
     /// Paints the bar on a game window and answers the mouse there.
     fn appear(&mut self, found: &Found, now: u64) -> Result<Fit, Hidden> {
-        let panel = self.bar.shown;
-        self.mover
-            .look(self.desktop.keys(), self.desktop.cursor(), panel);
+        let (keys, cursor) = (self.desktop.keys(), self.desktop.cursor());
+        let panel = self.bar.shown.filter(|panel| {
+            keys.ctrl && keys.alt && panel.contains(cursor) && self.movable.is_uppermost_at(cursor)
+        });
+        self.mover.look(keys, cursor, panel);
         let settings = self.settings();
         let fit = Fit::new(
             settings.font_size,

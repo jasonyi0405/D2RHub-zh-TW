@@ -350,6 +350,15 @@ fn dispatch_capability_shortcut(shortcut: &str) -> bool {
     }
 }
 
+/// A shortcut is being recorded on a settings page.
+pub(crate) fn is_capturing_shortcut() -> bool {
+    SHORTCUT_CAPTURE_ACTIVE.load(Ordering::Acquire)
+}
+
+#[cfg(test)]
+pub(crate) use runtime::{initialize, is_listening, take_held_times};
+pub(crate) use runtime::{set_key_window, KeyMessage, KEY_MESSAGE};
+
 /// Delivers a module action exactly as its hotkey would, for an on-screen
 /// control. Whatever currently silences the hotkey silences the control too.
 pub(crate) fn press_capability_shortcut(owner_id: &str, action: &str) -> Result<(), String> {

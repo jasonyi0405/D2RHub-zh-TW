@@ -116,21 +116,3 @@ impl Fit {
         }
     }
 }
-
-/// Width of one Chinese character. Bold ones are a little wider than high.
-pub(super) fn pitch(em: i32, bold: bool) -> f64 {
-    let height = f64::from(em);
-    if !bold {
-        return height;
-    }
-    match em {
-        13 => 13.25,
-        16 => 16.0 + 1.0 / 3.0,
-        20 => 20.375,
-        24 => 24.5,
-        25 => 25.5,
-        29 => 29.0 + 7.0 / 12.0,
-        36 => 36.75,
-        _ => height * 49.0 / 48.0,
-    }
-}

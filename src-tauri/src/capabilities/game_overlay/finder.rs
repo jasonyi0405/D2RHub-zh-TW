@@ -28,6 +28,9 @@ pub(crate) trait Desktop {
     fn foreground(&self) -> HWND;
     fn is_game(&mut self, hwnd: HWND) -> bool;
     fn is_own(&self, hwnd: HWND) -> bool;
+    fn process(&self, hwnd: HWND) -> u32 {
+        process_of(hwnd)
+    }
     fn keys(&self) -> Keys;
     fn cursor(&self) -> (i32, i32);
     /// Where the mouse was when the message being handled was created.
@@ -120,6 +123,18 @@ pub(crate) enum Target {
     Foreground,
     /// Always the one with this title, while any game is in front.
     Title(String),
+    /// Always the one of this process, while any game is in front.
+    Process(u32),
+}
+
+impl Target {
+    pub(crate) fn is(&self, desktop: &dyn Desktop, hwnd: HWND) -> bool {
+        match self {
+            Self::Foreground => true,
+            Self::Title(title) => window_title(hwnd) == *title,
+            Self::Process(pid) => desktop.process(hwnd) == *pid,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -132,7 +147,7 @@ pub(crate) struct Found {
 #[derive(Default)]
 pub(crate) struct GameFinder {
     front: Option<HWND>,
-    titled: Option<HWND>,
+    chosen: Option<HWND>,
     searched_at: Option<u64>,
     foreground_seen_at: u64,
 }
@@ -166,8 +181,8 @@ impl GameFinder {
 
         let hwnd = match target {
             Target::Foreground => front,
-            Target::Title(title) => self
-                .titled(desktop, front, title, now)
+            _ => self
+                .choose(desktop, front, target, now)
                 .ok_or(Hidden::TargetNotOpen)?,
         };
         let client = client_rect(hwnd).ok_or(Hidden::TargetNotOpen)?;
@@ -196,34 +211,29 @@ impl GameFinder {
             return Some(known);
         }
         self.front = None;
-        self.search(desktop, now, |_| true)
+        self.search(desktop, now, &Target::Foreground)
     }
 
-    fn titled(
+    fn choose(
         &mut self,
         desktop: &mut dyn Desktop,
         front: HWND,
-        title: &str,
+        target: &Target,
         now: u64,
     ) -> Option<HWND> {
-        if window_title(front) == title {
-            self.titled = Some(front);
+        if target.is(desktop, front) {
+            self.chosen = Some(front);
             return Some(front);
         }
-        if let Some(known) = self.titled.filter(|hwnd| window_title(*hwnd) == title) {
+        if let Some(known) = self.chosen.filter(|hwnd| target.is(desktop, *hwnd)) {
             return Some(known);
         }
-        self.titled = None;
-        self.titled = self.search(desktop, now, |hwnd| window_title(hwnd) == title);
-        self.titled
+        self.chosen = None;
+        self.chosen = self.search(desktop, now, target);
+        self.chosen
     }
 
-    fn search(
-        &mut self,
-        desktop: &mut dyn Desktop,
-        now: u64,
-        wanted: impl Fn(HWND) -> bool,
-    ) -> Option<HWND> {
+    fn search(&mut self, desktop: &mut dyn Desktop, now: u64, target: &Target) -> Option<HWND> {
         if self
             .searched_at
             .is_some_and(|at| now.saturating_sub(at) < SEARCH_INTERVAL_MS)
@@ -233,7 +243,7 @@ impl GameFinder {
         self.searched_at = Some(now);
         windows_above(HWND::default())
             .into_iter()
-            .find(|hwnd| wanted(*hwnd) && open_game(desktop, *hwnd))
+            .find(|hwnd| target.is(desktop, *hwnd) && open_game(desktop, *hwnd))
     }
 }
 

@@ -177,7 +177,7 @@ describe("TZ Bar settings", () => {
 describe("the row on the overlay page", () => {
   const config = { app_language: "zh-TW", theme_overlay: "onyx", overlay_opacity: 90, enable_tz_overlay: true, enable_stats_overlay: false, installed_optional_modules: ["overlays"] } as unknown as GlobalConfig;
   const page = (updateConfig = vi.fn(), openTzBar = vi.fn()) => <OverlayPanel config={config} updateConfig={updateConfig}
-    persistConfig={vi.fn(async () => config)} windowPlacementBusy={null} locateWindow={vi.fn()} recoverAllWindows={vi.fn()} onOpenTzBar={openTzBar} />;
+    persistConfig={vi.fn(async () => config)} windowPlacementBusy={null} locateWindow={vi.fn()} recoverAllWindows={vi.fn()} onOpenTzBar={openTzBar} onOpenSkillTimer={vi.fn()} />;
 
   it("is the same switch as on the bar's own page", async () => {
     const user = userEvent.setup();
@@ -196,7 +196,7 @@ describe("the row on the overlay page", () => {
     const [updateConfig, openTzBar] = [vi.fn(), vi.fn()];
     render(page(updateConfig, openTzBar));
     await screen.findByRole("switch", { name: "顯示 TZ 追蹤條" });
-    await user.click(screen.getByRole("button", { name: "設定" }));
+    await user.click(screen.getAllByRole("button", { name: "設定" })[0]);
     expect(openTzBar).toHaveBeenCalledOnce();
     fireEvent.change(screen.getAllByRole("slider")[0], { target: { value: "20" } });
     expect(calls("tz_bar_change_settings")).toHaveLength(0);

@@ -1335,6 +1335,54 @@
           "markdownDescription": "Enables the set_shortcut_capture_active command without any pre-configured scope."
         },
         {
+          "description": "Enables the skill_timer_change_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-skill-timer-change-settings",
+          "markdownDescription": "Enables the skill_timer_change_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the skill_timer_choose_profile command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-skill-timer-choose-profile",
+          "markdownDescription": "Enables the skill_timer_choose_profile command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the skill_timer_get_icons command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-skill-timer-get-icons",
+          "markdownDescription": "Enables the skill_timer_get_icons command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the skill_timer_get_state command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-skill-timer-get-state",
+          "markdownDescription": "Enables the skill_timer_get_state command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the skill_timer_reset_position command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-skill-timer-reset-position",
+          "markdownDescription": "Enables the skill_timer_reset_position command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the skill_timer_set_preview command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-skill-timer-set-preview",
+          "markdownDescription": "Enables the skill_timer_set_preview command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the skill_timer_set_unlocked command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-skill-timer-set-unlocked",
+          "markdownDescription": "Enables the skill_timer_set_unlocked command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the skill_timer_try_sound command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-skill-timer-try-sound",
+          "markdownDescription": "Enables the skill_timer_try_sound command without any pre-configured scope."
+        },
+        {
           "description": "Enables the snapshot_processes command without any pre-configured scope.",
           "type": "string",
           "const": "allow-snapshot-processes",
@@ -2497,6 +2545,54 @@
           "type": "string",
           "const": "deny-set-shortcut-capture-active",
           "markdownDescription": "Denies the set_shortcut_capture_active command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the skill_timer_change_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-skill-timer-change-settings",
+          "markdownDescription": "Denies the skill_timer_change_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the skill_timer_choose_profile command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-skill-timer-choose-profile",
+          "markdownDescription": "Denies the skill_timer_choose_profile command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the skill_timer_get_icons command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-skill-timer-get-icons",
+          "markdownDescription": "Denies the skill_timer_get_icons command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the skill_timer_get_state command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-skill-timer-get-state",
+          "markdownDescription": "Denies the skill_timer_get_state command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the skill_timer_reset_position command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-skill-timer-reset-position",
+          "markdownDescription": "Denies the skill_timer_reset_position command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the skill_timer_set_preview command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-skill-timer-set-preview",
+          "markdownDescription": "Denies the skill_timer_set_preview command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the skill_timer_set_unlocked command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-skill-timer-set-unlocked",
+          "markdownDescription": "Denies the skill_timer_set_unlocked command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the skill_timer_try_sound command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-skill-timer-try-sound",
+          "markdownDescription": "Denies the skill_timer_try_sound command without any pre-configured scope."
         },
         {
           "description": "Denies the snapshot_processes command without any pre-configured scope.",

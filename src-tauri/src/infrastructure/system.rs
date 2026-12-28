@@ -1317,6 +1317,9 @@ pub fn exit_app(app: tauri::AppHandle) {
             if let Ok(bar) = crate::commands::tz_bar::bar(&shutdown_app) {
                 bar.shut_down();
             }
+            if let Ok(timer) = crate::commands::skill_timer::timer(&shutdown_app) {
+                timer.shut_down();
+            }
             crate::capabilities::shutdown(&shutdown_app);
             crate::input_listener::shutdown();
             shutdown_app.exit(0);

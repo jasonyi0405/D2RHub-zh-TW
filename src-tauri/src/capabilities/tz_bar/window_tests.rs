@@ -9,7 +9,9 @@ use super::source::{Feed, Origin};
 use super::window::{self, with_bar, Probe};
 use super::zones::{Zone, ZoneNames};
 use super::{Shared, TzBarHost};
-use crate::capabilities::game_overlay::finder::Desktop;
+use crate::capabilities::game_overlay::fake_desktop::{
+    create_window, FakeDesktop, World, CTRL_ALT, ONE_AT_A_TIME,
+};
 use crate::capabilities::game_overlay::geometry::Rect;
 use crate::capabilities::game_overlay::mover::Keys;
 use crate::capabilities::game_overlay::window::{client_rect, window_rect};
@@ -19,27 +21,16 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
-use windows::core::{w, HSTRING};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::UI::HiDpi::{
     SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, GetForegroundWindow, GetWindowLongPtrW,
-    IsWindowVisible, RegisterClassW, SendMessageW, SetWindowPos, WindowFromPoint, GWL_EXSTYLE,
-    MA_NOACTIVATE, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, WM_LBUTTONDOWN, WM_LBUTTONUP,
-    WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_TIMER, WNDCLASSW,
-    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
-    WS_VISIBLE,
-};
-
-/// The interface language is one for the whole program.
-static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
-
-const CTRL_ALT: Keys = Keys {
-    ctrl: true,
-    alt: true,
-    shift: false,
+    DestroyWindow, GetForegroundWindow, GetWindowLongPtrW, IsWindowVisible, SendMessageW,
+    SetWindowPos, WindowFromPoint, GWL_EXSTYLE, MA_NOACTIVATE, SWP_NOACTIVATE, SWP_NOSIZE,
+    SWP_NOZORDER, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_RBUTTONDOWN,
+    WM_RBUTTONUP, WM_TIMER, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    WS_EX_TRANSPARENT,
 };
 
 thread_local! {
@@ -48,44 +39,6 @@ thread_local! {
 
 fn wall_clock() -> i64 {
     WALL.get()
-}
-
-struct World {
-    clock: Cell<u64>,
-    front: Cell<HWND>,
-    hub: HWND,
-    games: RefCell<Vec<HWND>>,
-    keys: Cell<Keys>,
-    cursor: Cell<(i32, i32)>,
-}
-
-struct FakeDesktop(Rc<World>);
-
-impl Desktop for FakeDesktop {
-    fn clock(&self) -> u64 {
-        self.0.clock.get()
-    }
-    fn foreground(&self) -> HWND {
-        self.0.front.get()
-    }
-    fn is_game(&mut self, hwnd: HWND) -> bool {
-        self.0.games.borrow().contains(&hwnd)
-    }
-    fn is_own(&self, hwnd: HWND) -> bool {
-        self.0.hub == hwnd
-    }
-    fn keys(&self) -> Keys {
-        self.0.keys.get()
-    }
-    fn cursor(&self) -> (i32, i32) {
-        self.0.cursor.get()
-    }
-    fn event_cursor(&self) -> (i32, i32) {
-        self.0.cursor.get()
-    }
-    fn executable(&mut self, _: HWND) -> String {
-        "other.exe".to_string()
-    }
 }
 
 #[derive(Clone, Default)]
@@ -102,36 +55,6 @@ impl TzBarHost for Host {
     fn play(&self, speech: Option<Speech>) -> Option<Playing> {
         self.played.lock().push(speech.map(|speech| speech.text));
         None
-    }
-}
-
-unsafe extern "system" fn plain(hwnd: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
-    DefWindowProcW(hwnd, message, w, l)
-}
-
-fn create_window(title: &str, left: i32, top: i32, width: i32, height: i32) -> HWND {
-    let class = w!("D2RHubTzBarTestGame");
-    unsafe {
-        RegisterClassW(&WNDCLASSW {
-            lpfnWndProc: Some(plain),
-            lpszClassName: class,
-            ..Default::default()
-        });
-        CreateWindowExW(
-            WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
-            class,
-            &HSTRING::from(title),
-            WS_POPUP | WS_VISIBLE,
-            left,
-            top,
-            width,
-            height,
-            None,
-            None,
-            None,
-            None,
-        )
-        .unwrap()
     }
 }
 
@@ -178,6 +101,7 @@ impl Stage {
             front: Cell::new(main),
             hub: HWND(0x7777 as *mut _),
             games: RefCell::new(vec![main, small]),
+            processes: RefCell::default(),
             keys: Cell::default(),
             cursor: Cell::default(),
         });

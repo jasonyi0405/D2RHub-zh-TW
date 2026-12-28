@@ -2,8 +2,8 @@
 
 use super::settings::{Group, Order};
 use super::style::{self, Size};
-use super::text::{is_chinese, Calibrated, TextEngine};
 use crate::capabilities::game_overlay::paint::{Bitmap, Rgb};
+use crate::capabilities::game_overlay::text::{is_chinese, Calibrated, TextEngine};
 
 /// Everything about the look that does not change with the time.
 #[derive(Clone, Debug, PartialEq)]

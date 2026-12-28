@@ -34,10 +34,11 @@ use ::windows::Win32::UI::WindowsAndMessaging::{
     GetClientRect, GetCursorPos, GetForegroundWindow, GetMessageW, GetWindowRect, GetWindowTextW,
     GetWindowThreadProcessId, IsIconic, IsWindowVisible, PostQuitMessage, RegisterClassW,
     SetCursorPos, SetForegroundWindow, SetTimer, SetWindowPos, ShowWindow, WindowFromPoint, MSG,
-    SET_WINDOW_POS_FLAGS, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SW_MAXIMIZE, SW_MINIMIZE,
-    SW_RESTORE, WM_ACTIVATE, WM_DESTROY, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_MOUSEWHEEL,
-    WM_RBUTTONDOWN, WM_SIZE, WM_TIMER, WNDCLASSW, WS_EX_APPWINDOW, WS_OVERLAPPEDWINDOW, WS_POPUP,
-    WS_VISIBLE,
+    SC_KEYMENU, SET_WINDOW_POS_FLAGS, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SW_MAXIMIZE,
+    SW_MINIMIZE, SW_RESTORE, WM_ACTIVATE, WM_DESTROY, WM_KEYDOWN, WM_KEYUP, WM_KILLFOCUS,
+    WM_LBUTTONDOWN, WM_MBUTTONDOWN, WM_MOUSEWHEEL, WM_RBUTTONDOWN, WM_SIZE, WM_SYSCOMMAND,
+    WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER, WM_XBUTTONDOWN, WNDCLASSW, WS_EX_APPWINDOW,
+    WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE,
 };
 use std::io::Write;
 use std::path::Path;
@@ -80,7 +81,16 @@ unsafe extern "system" fn fake_game_proc(
         WM_SIZE => fake_log(&format!("size {}", wparam.0)),
         WM_LBUTTONDOWN => fake_log("left"),
         WM_RBUTTONDOWN => fake_log("right"),
-        WM_MOUSEWHEEL => fake_log("wheel"),
+        WM_MOUSEWHEEL => {
+            fake_log("wheel");
+            fake_log(&format!("turned {}", (wparam.0 >> 16) as i16));
+        }
+        WM_MBUTTONDOWN => fake_log("middle"),
+        WM_XBUTTONDOWN => fake_log(&format!("side {}", wparam.0 >> 16)),
+        WM_KEYDOWN | WM_SYSKEYDOWN => fake_log(&format!("down {:02X}", wparam.0)),
+        WM_KEYUP | WM_SYSKEYUP => fake_log(&format!("up {:02X}", wparam.0)),
+        // F10 or Alt would open the menu of the title bar and swallow keys.
+        WM_SYSCOMMAND if wparam.0 & 0xFFF0 == SC_KEYMENU as usize => return LRESULT(0),
         WM_TIMER | WM_DESTROY => PostQuitMessage(0),
         _ => {}
     }
@@ -199,7 +209,7 @@ impl Game {
         }
     }
 
-    fn pid(&self) -> u32 {
+    pub(crate) fn pid(&self) -> u32 {
         self.process.id()
     }
 
@@ -208,11 +218,13 @@ impl Game {
     }
 
     pub(crate) fn events(&self, name: &str) -> usize {
-        std::fs::read_to_string(&self.log)
-            .unwrap_or_default()
-            .lines()
-            .filter(|line| *line == name)
-            .count()
+        let all = self.all_events();
+        all.iter().filter(|line| *line == name).count()
+    }
+
+    pub(crate) fn all_events(&self) -> Vec<String> {
+        let log = std::fs::read_to_string(&self.log).unwrap_or_default();
+        log.lines().map(str::to_string).collect()
     }
 
     /// Left, top, width and height of the client area in physical pixels.

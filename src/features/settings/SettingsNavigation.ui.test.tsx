@@ -51,7 +51,7 @@ describe("SettingsNavigation", () => {
     expect(screen.getByRole("tablist").getAttribute("aria-orientation")).toBe("vertical");
     expect(screen.getAllByRole("tab").map(tab => tab.id)).toEqual([
       "settings-tab-accounts", "settings-tab-paths", "settings-tab-window-layouts", "settings-tab-mod-processing",
-      "settings-tab-module-management", "settings-tab-tz-bar", "settings-tab-overlays", "settings-tab-automation", "settings-tab-room-automation", "settings-tab-pet",
+      "settings-tab-module-management", "settings-tab-tz-bar", "settings-tab-skill-timer", "settings-tab-overlays", "settings-tab-automation", "settings-tab-room-automation", "settings-tab-pet",
       "settings-tab-appearance", "settings-tab-shortcuts", "settings-tab-agent", "settings-tab-tasks", "settings-tab-advanced",
     ]);
   });
