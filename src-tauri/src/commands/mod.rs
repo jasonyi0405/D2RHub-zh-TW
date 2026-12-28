@@ -18,5 +18,6 @@ pub mod settings;
 pub mod system;
 pub mod task;
 pub mod terror_zone;
+pub mod tz_bar;
 pub mod utils;
 pub mod window_layout;

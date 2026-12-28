@@ -12,9 +12,9 @@ struct TerrorZoneApiResponse {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-struct TerrorZoneApiItem {
-    time: i64,
-    end_time: i64,
+pub(crate) struct TerrorZoneApiItem {
+    pub time: i64,
+    pub end_time: i64,
     name: ZoneName,
     immunities: Option<Vec<String>>,
     #[serde(rename = "tier-exp")]
@@ -40,6 +40,12 @@ impl ZoneName {
         .map(|name| name.trim().to_string())
         .filter(|name| !name.is_empty())
         .collect()
+    }
+}
+
+impl TerrorZoneApiItem {
+    pub(crate) fn names(&self) -> Vec<String> {
+        self.name.names()
     }
 }
 
@@ -134,7 +140,7 @@ fn select_next_zone(items: &[TerrorZoneApiItem], now: i64) -> Option<TerrorZoneA
         .cloned()
 }
 
-async fn fetch_terror_zone_items() -> Result<Vec<TerrorZoneApiItem>, AppError> {
+pub(crate) async fn fetch_terror_zone_items() -> Result<Vec<TerrorZoneApiItem>, AppError> {
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(8))
         .build()

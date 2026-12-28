@@ -1407,6 +1407,66 @@
           "markdownDescription": "Enables the take_background_errors command without any pre-configured scope."
         },
         {
+          "description": "Enables the tz_bar_change_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-tz-bar-change-settings",
+          "markdownDescription": "Enables the tz_bar_change_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the tz_bar_get_options command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-tz-bar-get-options",
+          "markdownDescription": "Enables the tz_bar_get_options command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the tz_bar_get_state command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-tz-bar-get-state",
+          "markdownDescription": "Enables the tz_bar_get_state command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the tz_bar_get_token command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-tz-bar-get-token",
+          "markdownDescription": "Enables the tz_bar_get_token command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the tz_bar_reset_position command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-tz-bar-reset-position",
+          "markdownDescription": "Enables the tz_bar_reset_position command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the tz_bar_save_token command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-tz-bar-save-token",
+          "markdownDescription": "Enables the tz_bar_save_token command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the tz_bar_set_preview command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-tz-bar-set-preview",
+          "markdownDescription": "Enables the tz_bar_set_preview command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the tz_bar_set_unlocked command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-tz-bar-set-unlocked",
+          "markdownDescription": "Enables the tz_bar_set_unlocked command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the tz_bar_test_token command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-tz-bar-test-token",
+          "markdownDescription": "Enables the tz_bar_test_token command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the tz_bar_test_voice command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-tz-bar-test-voice",
+          "markdownDescription": "Enables the tz_bar_test_voice command without any pre-configured scope."
+        },
+        {
           "description": "Enables the unpack_mod_capsule command without any pre-configured scope.",
           "type": "string",
           "const": "allow-unpack-mod-capsule",
@@ -2527,6 +2587,66 @@
           "type": "string",
           "const": "deny-take-background-errors",
           "markdownDescription": "Denies the take_background_errors command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the tz_bar_change_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-tz-bar-change-settings",
+          "markdownDescription": "Denies the tz_bar_change_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the tz_bar_get_options command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-tz-bar-get-options",
+          "markdownDescription": "Denies the tz_bar_get_options command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the tz_bar_get_state command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-tz-bar-get-state",
+          "markdownDescription": "Denies the tz_bar_get_state command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the tz_bar_get_token command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-tz-bar-get-token",
+          "markdownDescription": "Denies the tz_bar_get_token command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the tz_bar_reset_position command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-tz-bar-reset-position",
+          "markdownDescription": "Denies the tz_bar_reset_position command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the tz_bar_save_token command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-tz-bar-save-token",
+          "markdownDescription": "Denies the tz_bar_save_token command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the tz_bar_set_preview command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-tz-bar-set-preview",
+          "markdownDescription": "Denies the tz_bar_set_preview command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the tz_bar_set_unlocked command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-tz-bar-set-unlocked",
+          "markdownDescription": "Denies the tz_bar_set_unlocked command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the tz_bar_test_token command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-tz-bar-test-token",
+          "markdownDescription": "Denies the tz_bar_test_token command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the tz_bar_test_voice command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-tz-bar-test-voice",
+          "markdownDescription": "Denies the tz_bar_test_voice command without any pre-configured scope."
         },
         {
           "description": "Denies the unpack_mod_capsule command without any pre-configured scope.",

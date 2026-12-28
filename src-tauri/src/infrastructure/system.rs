@@ -1314,6 +1314,9 @@ pub fn exit_app(app: tauri::AppHandle) {
             // window work back to Tauri's event loop. Never perform that wait
             // inside an IPC or tray event callback: keeping the event loop free
             // is what lets those workers finish.
+            if let Ok(bar) = crate::commands::tz_bar::bar(&shutdown_app) {
+                bar.shut_down();
+            }
             crate::capabilities::shutdown(&shutdown_app);
             crate::input_listener::shutdown();
             shutdown_app.exit(0);

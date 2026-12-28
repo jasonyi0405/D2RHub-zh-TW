@@ -18,6 +18,8 @@ pub(crate) mod room_float_button;
 mod rune_audio;
 pub(crate) mod runeword_tracker;
 mod supervisor;
+#[cfg(target_os = "windows")]
+pub(crate) mod tz_bar;
 
 pub(crate) use overlay_windows::restore_after_main_hidden;
 

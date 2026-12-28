@@ -99,6 +99,9 @@ pub(crate) fn activate_application_runtime(app: &tauri::AppHandle) -> Result<boo
     // and can leave one thread waiting for the Tauri event loop while another
     // path is trying to acquire the same lifecycle state.
     input_listener::start_input_listener(app.clone());
+    if let Ok(bar) = commands::tz_bar::bar(app) {
+        bar.activate();
+    }
     tray::schedule_menu_update(app);
     logger::log_msg("INFO", "System", "用户确认披露后，应用运行服务已激活");
     Ok(true)
@@ -241,6 +244,7 @@ pub fn run() {
 
             window_placement::install_main_window_lifecycle(app.handle());
             commands::task::install_observer(app.handle(), &app_state);
+            commands::tz_bar::manage(app.handle(), app_state.app_data_dir.as_ref());
 
             // 初始化托盘
             let _ = tray::create_tray(app.handle());
@@ -278,6 +282,16 @@ pub fn run() {
             commands::room_automation::room_automation_get_float_button,
             commands::room_automation::room_automation_save_float_button,
             commands::room_automation::room_automation_reset_float_button,
+            commands::tz_bar::tz_bar_get_state,
+            commands::tz_bar::tz_bar_get_options,
+            commands::tz_bar::tz_bar_change_settings,
+            commands::tz_bar::tz_bar_reset_position,
+            commands::tz_bar::tz_bar_set_unlocked,
+            commands::tz_bar::tz_bar_set_preview,
+            commands::tz_bar::tz_bar_get_token,
+            commands::tz_bar::tz_bar_save_token,
+            commands::tz_bar::tz_bar_test_token,
+            commands::tz_bar::tz_bar_test_voice,
             commands::global_config::save_global_config,
             commands::global_config::patch_global_config,
             commands::global_config::switch_feature_profile,
