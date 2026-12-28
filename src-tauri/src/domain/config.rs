@@ -500,10 +500,6 @@ impl GlobalConfig {
         let automation_installed = self.optional_module_installed(OPTIONAL_MODULE_AUTOMATION);
         let pet_installed = self.optional_module_installed(OPTIONAL_MODULE_PET);
 
-        if !overlays_installed && self.enable_tz_overlay {
-            self.enable_tz_overlay = false;
-            changed = true;
-        }
         if (!overlays_installed || !automation_installed) && self.enable_stats_overlay {
             self.enable_stats_overlay = false;
             changed = true;
@@ -521,9 +517,9 @@ impl GlobalConfig {
             changed = true;
         }
 
-        let combined_overlay_enabled = self.enable_tz_overlay || self.enable_stats_overlay;
-        if self.enable_overlay != combined_overlay_enabled {
-            self.enable_overlay = combined_overlay_enabled;
+        // The value of the removed Terror Zone window is kept, but decides nothing.
+        if self.enable_overlay != self.enable_stats_overlay {
+            self.enable_overlay = self.enable_stats_overlay;
             changed = true;
         }
         changed

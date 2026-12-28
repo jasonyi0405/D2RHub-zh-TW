@@ -32,7 +32,6 @@ type Surface =
   | "settings"
   | "account-init"
   | "about"
-  | "overlay"
   | "stats-overlay"
   | "bongo"
   | "runewords";
@@ -71,15 +70,13 @@ const seedSampleDrops = params.get("drops") === "sample";
 const seedManyAccounts = params.get("accounts") === "many";
 const seedSampleTasks = params.get("tasks") === "sample";
 const currentWindowLabel =
-  surface === "overlay"
-    ? "overlay"
-    : surface === "stats-overlay"
-      ? "stats-overlay"
-      : surface === "bongo"
-        ? "bongo-cat"
-        : surface === "runewords"
-          ? "runeword-tracker"
-          : "main";
+  surface === "stats-overlay"
+    ? "stats-overlay"
+    : surface === "bongo"
+      ? "bongo-cat"
+      : surface === "runewords"
+        ? "runeword-tracker"
+        : "main";
 
 const petPreview: PetOutcome = {
   snapshot: { generation: 1, revision: 1, wardrobe: {
@@ -94,18 +91,11 @@ document.documentElement.dataset.fontScale = requestedFont;
 if (auditFrame) {
   document.documentElement.setAttribute("data-visual-audit-frame", auditFrame);
 }
-if (surface === "overlay" && auditFrame?.startsWith("mini-")) {
-  localStorage.setItem("d2rhub-information-overlay-mode", "mini");
-  localStorage.setItem(
-    "d2rhub-information-overlay-mini-size",
-    JSON.stringify({ width: 260, height: 28 }),
-  );
-}
 if (surface === "stats-overlay" && auditFrame === "mini-stats-overlay") {
   localStorage.setItem("d2rhub-statistics-overlay-mode", "mini");
 }
 
-mockWindows(currentWindowLabel, "main", "overlay", "stats-overlay", "bongo-cat");
+mockWindows(currentWindowLabel, "main", "stats-overlay", "bongo-cat");
 mockConvertFileSrc("windows");
 
 type TauriInternals = Record<string, unknown> & {
@@ -543,13 +533,9 @@ function installIpcMock() {
   mockIPC((cmd, payload) => {
     if (cmd.startsWith("plugin:window|")) {
       if (cmd.endsWith("|outer_size") || cmd.endsWith("|inner_size")) {
-        return currentWindowLabel === "overlay"
-          ? auditFrame?.startsWith("mini-")
-            ? { width: 260, height: 28 }
-              : { width: 280, height: 250 }
-          : currentWindowLabel === "stats-overlay"
-            ? { width: 280, height: 300 }
-            : currentWindowLabel === "bongo-cat"
+        return currentWindowLabel === "stats-overlay"
+          ? { width: 280, height: 300 }
+          : currentWindowLabel === "bongo-cat"
             ? { width: 240, height: 400 }
             : { width: 1120, height: 720 };
       }
@@ -981,37 +967,6 @@ function installIpcMock() {
       case "room_automation_retry":
       case "room_automation_cancel":
         return roomAutomationStatus;
-      case "get_terror_zone_snapshot":
-        return {
-          current: {
-            start_time: Math.floor(Date.now() / 3_600_000) * 3600,
-            end_time: (Math.floor(Date.now() / 3_600_000) + 1) * 3600,
-            display_time: "20:00-21:00",
-            location_name: "Chaos Sanctuary",
-            location_detail: "Act IV · Chaos Sanctuary",
-            tier_exp: "A",
-            tier_loot: "S",
-            immunities: [
-              { code: "f", label: "火", color: "#ef4444" },
-              { code: "l", label: "电", color: "#facc15" },
-            ],
-          },
-          next: {
-            start_time: (Math.floor(Date.now() / 3_600_000) + 1) * 3600,
-            end_time: (Math.floor(Date.now() / 3_600_000) + 2) * 3600,
-            display_time: "21:00-22:00",
-            location_name: "Worldstone Keep",
-            location_detail: "Act V · Worldstone Keep",
-            tier_exp: "S",
-            tier_loot: "A",
-            immunities: [
-              { code: "c", label: "冰", color: "#38bdf8" },
-              { code: "p", label: "毒", color: "#86efac" },
-            ],
-          },
-        };
-      case "load_overlay_geometry":
-        return { x: 60, y: 60, width: 240, height: 320 };
       case "detect_saved_games_path":
         return baseConfig.cn_saved_games_path;
       case "detect_global_saved_games_path":
@@ -1119,7 +1074,7 @@ function AuditRuntime() {
           return;
         }
 
-        if (surface === "overlay" || surface === "stats-overlay") {
+        if (surface === "stats-overlay") {
           const { Overlay } = await import("./pages/Overlay");
           if (!cancelled) {
             setContent(<><I18nRuntime /><Overlay /></>);

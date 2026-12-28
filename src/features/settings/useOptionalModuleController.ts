@@ -32,18 +32,18 @@ interface OptionalModuleControllerOptions {
 function installSuccessMessage(language: SettingsLanguage, module: OptionalModuleTabId): string {
   if (language === "en-US") {
     if (module === "automation") {
-      return "Recognition & Stats and its required Desktop Overlays module were added. Statistics and Terror Zone windows are now on.";
+      return "Recognition & Stats and its required Desktop Overlays module were added. The statistics window is now on.";
     }
     if (module === "overlays") {
-      return "Desktop Overlays was added. Terror Zone is now on; the statistics window keeps its current setting.";
+      return "Desktop Overlays was added. Add Recognition & Stats to use the statistics window.";
     }
     return `${SETTINGS_COPY[language][module].label} was added to Extensions.`;
   }
   if (module === "automation") {
-    return "已添加“识别与统计”和所需的悬浮窗模块；场景统计与 TZ 播报窗口已开启";
+    return "已添加“识别与统计”和所需的悬浮窗模块；场景统计窗口已开启";
   }
   if (module === "overlays") {
-    return "已添加“桌面悬浮窗”；TZ 播报窗口已开启，场景统计窗口保持原状态";
+    return "已添加“桌面悬浮窗”；场景统计窗口需要再添加“识别与统计”";
   }
   return `“${SETTINGS_COPY[language][module].label}”已添加到扩展功能`;
 }
@@ -55,18 +55,18 @@ function uninstallSuccessMessage(
 ): string {
   if (language === "en-US") {
     if (module === "automation") {
-      return "Recognition & Stats was removed. Recognition and statistics are off; Terror Zone keeps its current setting.";
+      return "Recognition & Stats was removed. Recognition and statistics are off.";
     }
     if (cascadesRecognition) {
       return "Desktop Overlays and dependent Recognition & Stats were removed. Their running features are now off.";
     }
     if (module === "overlays") {
-      return "Desktop Overlays was removed. Terror Zone is now off.";
+      return "Desktop Overlays was removed.";
     }
     return "The module was removed. Its settings are kept for the next time you add it.";
   }
   if (module === "automation") {
-    return "“识别与统计”已移除，识别与场景统计已关闭；TZ 播报保持当前状态";
+    return "“识别与统计”已移除，识别与场景统计已关闭";
   }
   if (cascadesRecognition) {
     return "悬浮窗依赖已移除，“识别与统计”也已移除，相关运行功能均已关闭";
@@ -117,13 +117,8 @@ export function useOptionalModuleController({
       const candidate: GlobalConfig = {
         ...current,
         installed_optional_modules: nextModules,
-        enable_tz_overlay: module === "automation" || module === "overlays"
-          ? true
-          : current.enable_tz_overlay,
         enable_stats_overlay: module === "automation" ? true : current.enable_stats_overlay,
-        enable_overlay: module === "automation" || module === "overlays"
-          ? true
-          : current.enable_overlay,
+        enable_overlay: module === "automation" ? true : current.enable_stats_overlay,
       };
       const saved = await persistGlobalDraft(candidate, true);
       if (!saved) return false;
@@ -183,11 +178,10 @@ export function useOptionalModuleController({
         ...current,
         installed_optional_modules: nextModules,
         rune_audio_enabled: removesRecognitionGroup ? false : current.rune_audio_enabled,
-        enable_tz_overlay: module === "overlays" ? false : current.enable_tz_overlay,
         enable_stats_overlay: removesRecognitionGroup ? false : current.enable_stats_overlay,
         enable_bongo_cat: module === "pet" ? false : current.enable_bongo_cat,
       };
-      candidate.enable_overlay = candidate.enable_tz_overlay || candidate.enable_stats_overlay;
+      candidate.enable_overlay = candidate.enable_stats_overlay;
       const saved = await persistGlobalDraft(candidate, true);
       if (!saved) {
         if (roomRollback) {

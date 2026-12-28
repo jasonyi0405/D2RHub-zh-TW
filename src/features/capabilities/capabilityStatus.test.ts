@@ -42,7 +42,7 @@ assert(
 
 const aggregate = aggregateCapabilityStatuses(snapshot(7, [
   {
-    id: "terror-zone-overlay",
+    id: "audio-telemetry",
     requested_enabled: true,
     state: "running",
     reason_code: null,
@@ -53,7 +53,7 @@ const aggregate = aggregateCapabilityStatuses(snapshot(7, [
     state: "degraded",
     reason_code: "window-unavailable",
   },
-]), ["terror-zone-overlay", "stats-overlay"]);
+]), ["audio-telemetry", "stats-overlay"]);
 
 assert(
   aggregate?.state === "degraded" && aggregate.reason_code === "window-unavailable",
@@ -97,11 +97,11 @@ for (let index = 1; index < statesByAscendingPriority.length; index += 1) {
 
 assert(
   aggregateCapabilityStatuses(snapshot(8, [{
-    id: "terror-zone-overlay",
+    id: "audio-telemetry",
     requested_enabled: true,
     state: "running",
     reason_code: null,
-  }]), ["terror-zone-overlay", "stats-overlay"]) === null,
+  }]), ["audio-telemetry", "stats-overlay"]) === null,
   "missing backend capability state stays unknown instead of using config inference",
 );
 

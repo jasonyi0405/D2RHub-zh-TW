@@ -246,7 +246,7 @@ export const SETTINGS_FEATURES: readonly SettingsFeatureDefinition[] = [
     icon: Monitor,
     kind: "optional",
     group: "extensions",
-    capabilityIds: ["terror-zone-overlay", "statistics-overlay"],
+    capabilityIds: ["statistics-overlay"],
   },
   {
     id: "pet",

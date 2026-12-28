@@ -27,26 +27,6 @@
                 "visible": false
             },
             {
-                "label": "overlay",
-                "create": false,
-                "title": "D2RHub Terror Zone Overlay",
-                "url": "overlay.html",
-                "width": 280,
-                "height": 250,
-                "x": 60,
-                "y": 60,
-                "minWidth": 220,
-                "minHeight": 28,
-                "resizable": true,
-                "maximizable": false,
-                "decorations": false,
-                "transparent": true,
-                "alwaysOnTop": true,
-                "skipTaskbar": true,
-                "visible": false,
-                "shadow": false
-            },
-            {
                 "label": "stats-overlay",
                 "create": false,
                 "title": "D2RHub Statistics Overlay",

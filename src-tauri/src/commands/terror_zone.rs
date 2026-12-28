@@ -1,6 +1,5 @@
 use crate::error::AppError;
-use chrono::{DateTime, FixedOffset, Utc};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::time::Duration;
 
 const API_URL: &str = "https://api.d2-trade.com.cn/api/query/tz_online/zh-cn";
@@ -16,11 +15,6 @@ pub(crate) struct TerrorZoneApiItem {
     pub time: i64,
     pub end_time: i64,
     name: ZoneName,
-    immunities: Option<Vec<String>>,
-    #[serde(rename = "tier-exp")]
-    tier_exp: Option<String>,
-    #[serde(rename = "tier-loot")]
-    tier_loot: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -47,97 +41,6 @@ impl TerrorZoneApiItem {
     pub(crate) fn names(&self) -> Vec<String> {
         self.name.names()
     }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct TerrorZoneForecast {
-    pub start_time: i64,
-    pub end_time: i64,
-    pub display_time: String,
-    pub location_name: String,
-    pub location_detail: String,
-    pub tier_exp: String,
-    pub tier_loot: String,
-    pub immunities: Vec<TerrorZoneImmunity>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct TerrorZoneSnapshot {
-    pub current: Option<TerrorZoneForecast>,
-    pub next: Option<TerrorZoneForecast>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct TerrorZoneImmunity {
-    pub code: String,
-    pub label: String,
-    pub color: String,
-}
-
-fn immunity_meta(code: &str) -> TerrorZoneImmunity {
-    let (label, color) = match code {
-        "f" => ("火", "#FF4D4D"),
-        "c" => ("冰", "#6969FF"),
-        "l" => ("电", "#FFFF00"),
-        "p" => ("毒", "#00FF00"),
-        "m" => ("魔", "#FFA500"),
-        "ph" => ("物", "#FFFFFF"),
-        _ => (code, "#CCCCCC"),
-    };
-
-    TerrorZoneImmunity {
-        code: code.to_string(),
-        label: label.to_string(),
-        color: color.to_string(),
-    }
-}
-
-fn format_shanghai_time(timestamp: i64) -> String {
-    let Some(offset) = FixedOffset::east_opt(8 * 3600) else {
-        return "--:--".to_string();
-    };
-
-    DateTime::<Utc>::from_timestamp(timestamp, 0)
-        .map(|time| time.with_timezone(&offset).format("%H:%M").to_string())
-        .unwrap_or_else(|| "--:--".to_string())
-}
-
-fn build_forecast(item: TerrorZoneApiItem) -> Option<TerrorZoneForecast> {
-    let names = item.name.names();
-    let location_name = names.first()?.clone();
-    let location_detail = names.join(" / ");
-
-    Some(TerrorZoneForecast {
-        start_time: item.time,
-        end_time: item.end_time,
-        display_time: format_shanghai_time(item.time),
-        location_name,
-        location_detail,
-        tier_exp: item.tier_exp.unwrap_or_else(|| "-".to_string()),
-        tier_loot: item.tier_loot.unwrap_or_else(|| "-".to_string()),
-        immunities: item
-            .immunities
-            .unwrap_or_default()
-            .iter()
-            .map(|code| immunity_meta(code))
-            .collect(),
-    })
-}
-
-fn select_current_zone(items: &[TerrorZoneApiItem], now: i64) -> Option<TerrorZoneApiItem> {
-    items
-        .iter()
-        .filter(|item| item.time <= now && item.end_time > now)
-        .max_by_key(|item| item.time)
-        .cloned()
-}
-
-fn select_next_zone(items: &[TerrorZoneApiItem], now: i64) -> Option<TerrorZoneApiItem> {
-    items
-        .iter()
-        .filter(|item| item.time > now)
-        .min_by_key(|item| item.time)
-        .cloned()
 }
 
 pub(crate) async fn fetch_terror_zone_items() -> Result<Vec<TerrorZoneApiItem>, AppError> {
@@ -170,45 +73,4 @@ pub(crate) async fn fetch_terror_zone_items() -> Result<Vec<TerrorZoneApiItem>, 
     }
 
     Ok(api_data.data.unwrap_or_default())
-}
-
-#[tauri::command]
-pub async fn get_terror_zone_snapshot() -> Result<TerrorZoneSnapshot, AppError> {
-    // Native installed-app acceptance only. The explicit isolated-data mode is
-    // required; ordinary runs always use the unchanged public API and contract.
-    if let Some(root) = crate::state::smoke_app_data_dir() {
-        let fixture = root.join("tz-fixture.json");
-        if fixture.is_file() {
-            #[derive(Deserialize)]
-            struct Fixture {
-                snapshot: Option<TerrorZoneSnapshot>,
-                error: Option<String>,
-                #[serde(default)]
-                delay_ms: u64,
-            }
-            let fixture: Fixture = serde_json::from_str(&std::fs::read_to_string(fixture)?)?;
-            tokio::time::sleep(Duration::from_millis(fixture.delay_ms.min(30_000))).await;
-            if let Some(error) = fixture.error {
-                return Err(AppError::FileError(error));
-            }
-            return fixture
-                .snapshot
-                .ok_or_else(|| AppError::FileError("TZ smoke fixture has no snapshot".into()));
-        }
-    }
-    let items = fetch_terror_zone_items().await?;
-    let now = Utc::now().timestamp();
-    let current = select_current_zone(&items, now).and_then(build_forecast);
-
-    Ok(TerrorZoneSnapshot {
-        current,
-        next: select_next_zone(&items, now).and_then(build_forecast),
-    })
-}
-
-#[tauri::command]
-pub async fn get_next_terror_zone() -> Result<Option<TerrorZoneForecast>, AppError> {
-    let items = fetch_terror_zone_items().await?;
-
-    Ok(select_next_zone(&items, Utc::now().timestamp()).and_then(build_forecast))
 }

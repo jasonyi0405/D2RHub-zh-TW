@@ -3,7 +3,6 @@
   "description": "Shared safe window capabilities for D2RHub application and overlays",
   "windows": [
     "main",
-    "overlay",
     "stats-overlay"
   ],
   "permissions": [

@@ -311,8 +311,6 @@ pub fn run() {
             commands::runeword_tracker::runeword_export_progress,
             commands::global_config::save_window_geometry,
             commands::global_config::load_window_geometry,
-            commands::global_config::save_overlay_geometry,
-            commands::global_config::load_overlay_geometry,
             commands::global_config::save_stats_overlay_geometry,
             commands::global_config::load_stats_overlay_geometry,
             window_placement::restore_window_placement,
@@ -402,8 +400,6 @@ pub fn run() {
             commands::system::activate_application_runtime,
             commands::disclosure::get_application_disclosure_acceptance,
             commands::disclosure::accept_application_disclosure,
-            commands::terror_zone::get_terror_zone_snapshot,
-            commands::terror_zone::get_next_terror_zone,
             // ── 声纹 Mod 一键准备 ──
             audio_mod::get_audio_mod_setup_state,
             mod_resources::get_mod_resources,

@@ -330,7 +330,6 @@ fn position_from_anchor(
 
 fn default_anchor(label: &str) -> (f64, f64) {
     match label {
-        "overlay" => (0.04, 0.05),
         "stats-overlay" => (0.24, 0.05),
         "bongo-cat" => (0.96, 0.95),
         _ => (0.5, 0.5),
@@ -781,11 +780,6 @@ pub fn set_auxiliary_window_visible_for_app(
     let config = state.configuration().snapshot();
     let allowed = state.optional_runtime_ready()
         && config.as_ref().is_some_and(|config| match label {
-            "overlay" => {
-                config.optional_module_runtime_allowed(
-                    crate::domain::config::OPTIONAL_MODULE_OVERLAYS,
-                ) && config.enable_tz_overlay
-            }
             "stats-overlay" => {
                 config.optional_module_runtime_allowed(
                     crate::domain::config::OPTIONAL_MODULE_OVERLAYS,
@@ -827,14 +821,6 @@ pub fn recover_auxiliary_windows_for_app(
     let state = state_from_app(app)?;
     let config = state.configuration().snapshot();
     let enabled = |label: &str| match label {
-        "overlay" => config
-            .as_ref()
-            .map(|config| {
-                config.optional_module_runtime_allowed(
-                    crate::domain::config::OPTIONAL_MODULE_OVERLAYS,
-                ) && config.enable_tz_overlay
-            })
-            .unwrap_or(false),
         "stats-overlay" => config
             .as_ref()
             .map(|config| {
@@ -1060,7 +1046,6 @@ pub fn set_auxiliary_window_visible(
 ) -> Result<PlacementOutcome, AppError> {
     if visible {
         let required_modules: &[&str] = match label.as_str() {
-            "overlay" => &[crate::domain::config::OPTIONAL_MODULE_OVERLAYS],
             "stats-overlay" => &[
                 crate::domain::config::OPTIONAL_MODULE_OVERLAYS,
                 crate::domain::config::OPTIONAL_MODULE_AUTOMATION,
@@ -1138,7 +1123,7 @@ mod tests {
             &left,
         );
         let resolved = resolve_saved_placement(
-            "overlay",
+            "stats-overlay",
             &placement,
             &[primary, left],
             PhysicalSize {
@@ -1165,7 +1150,7 @@ mod tests {
             &secondary,
         );
         let resolved = resolve_saved_placement(
-            "overlay",
+            "stats-overlay",
             &placement,
             std::slice::from_ref(&primary),
             PhysicalSize {
@@ -1199,7 +1184,7 @@ mod tests {
             height: 250,
         });
         let resolved = resolve_saved_placement(
-            "overlay",
+            "stats-overlay",
             &placement,
             &[primary, secondary],
             PhysicalSize {
@@ -1226,7 +1211,7 @@ mod tests {
             &old,
         );
         let resolved = resolve_saved_placement(
-            "overlay",
+            "stats-overlay",
             &placement,
             std::slice::from_ref(&current),
             PhysicalSize {
@@ -1285,7 +1270,7 @@ mod tests {
         );
         placement.dock_edge = Some(DockEdge::Right);
         let resolved = resolve_saved_placement(
-            "overlay",
+            "stats-overlay",
             &placement,
             std::slice::from_ref(&current),
             PhysicalSize {

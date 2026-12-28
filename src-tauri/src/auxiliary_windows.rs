@@ -4,14 +4,9 @@ use crate::error::AppError;
 use parking_lot::Mutex;
 use tauri::{AppHandle, Manager, WebviewWindow, WebviewWindowBuilder};
 
-pub(crate) const TERROR_ZONE_OVERLAY_LABEL: &str = "overlay";
 pub(crate) const STATS_OVERLAY_LABEL: &str = "stats-overlay";
 pub(crate) const DESKTOP_PET_LABEL: &str = "bongo-cat";
-pub(crate) const AUXILIARY_WINDOW_LABELS: [&str; 3] = [
-    TERROR_ZONE_OVERLAY_LABEL,
-    STATS_OVERLAY_LABEL,
-    DESKTOP_PET_LABEL,
-];
+pub(crate) const AUXILIARY_WINDOW_LABELS: [&str; 2] = [STATS_OVERLAY_LABEL, DESKTOP_PET_LABEL];
 
 /// Serializes the check-and-create sequence for auxiliary WebViews. Tauri
 /// commands and capability reconciliation can request the same window at the
@@ -32,11 +27,6 @@ fn validate_label(label: &str) -> Result<(), AppError> {
 #[cfg(test)]
 fn startup_window_labels(config: &GlobalConfig) -> Vec<&'static str> {
     let mut labels = Vec::with_capacity(AUXILIARY_WINDOW_LABELS.len());
-    if config.optional_module_runtime_allowed(crate::domain::config::OPTIONAL_MODULE_OVERLAYS)
-        && config.enable_tz_overlay
-    {
-        labels.push(TERROR_ZONE_OVERLAY_LABEL);
-    }
     if config.optional_module_runtime_allowed(crate::domain::config::OPTIONAL_MODULE_OVERLAYS)
         && config.optional_module_runtime_allowed(crate::domain::config::OPTIONAL_MODULE_AUTOMATION)
         && config.enable_stats_overlay
@@ -152,10 +142,11 @@ mod tests {
             feature_profile_prompt_revision:
                 crate::domain::config::CURRENT_FEATURE_PROFILE_PROMPT_REVISION,
             enable_tz_overlay: true,
-            enable_stats_overlay: false,
+            enable_stats_overlay: true,
             enable_bongo_cat: true,
             installed_optional_modules: vec![
                 crate::domain::config::OPTIONAL_MODULE_OVERLAYS.to_string(),
+                crate::domain::config::OPTIONAL_MODULE_AUTOMATION.to_string(),
                 crate::domain::config::OPTIONAL_MODULE_PET.to_string(),
             ],
             ..GlobalConfig::default()
@@ -163,8 +154,30 @@ mod tests {
 
         assert_eq!(
             startup_window_labels(&config),
-            vec![TERROR_ZONE_OVERLAY_LABEL, DESKTOP_PET_LABEL]
+            vec![STATS_OVERLAY_LABEL, DESKTOP_PET_LABEL]
         );
+    }
+
+    /// The Terror Zone window is gone. A file from an older version may still ask for it.
+    #[test]
+    fn the_old_terror_zone_switch_opens_nothing() {
+        for (switch, installed) in [(true, true), (true, false), (false, true), (false, false)] {
+            let config = GlobalConfig {
+                feature_profile_prompt_revision:
+                    crate::domain::config::CURRENT_FEATURE_PROFILE_PROMPT_REVISION,
+                enable_tz_overlay: switch,
+                enable_stats_overlay: false,
+                enable_bongo_cat: false,
+                installed_optional_modules: if installed {
+                    vec![crate::domain::config::OPTIONAL_MODULE_OVERLAYS.to_string()]
+                } else {
+                    Vec::new()
+                },
+                ..GlobalConfig::default()
+            };
+            assert!(startup_window_labels(&config).is_empty());
+        }
+        assert!(validate_label("overlay").is_err());
     }
 
     #[test]

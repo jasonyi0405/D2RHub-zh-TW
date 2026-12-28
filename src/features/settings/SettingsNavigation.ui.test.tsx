@@ -17,7 +17,7 @@ describe("settings feature registry", () => {
     expect(new Set(SETTINGS_FEATURES.map(feature => feature.id)).size).toBe(SETTINGS_FEATURES.length);
     expect(SETTINGS_FEATURES.find(feature => feature.id === "accounts")?.kind).toBe("core");
     expect(SETTINGS_FEATURES.find(feature => feature.id === "mod-processing")?.group).toBe("game");
-    expect(SETTINGS_FEATURES.find(feature => feature.id === "overlays")?.capabilityIds).toEqual(["terror-zone-overlay", "statistics-overlay"]);
+    expect(SETTINGS_FEATURES.find(feature => feature.id === "overlays")?.capabilityIds).toEqual(["statistics-overlay"]);
     expect(SETTINGS_FEATURES.find(feature => feature.id === "automation")?.capabilityIds).toEqual(["audio-telemetry"]);
     expect(SETTINGS_FEATURES.find(feature => feature.id === "pet")?.capabilityIds).toEqual(["desktop-pet"]);
     expect(SETTINGS_FEATURES.find(feature => feature.id === "room-automation")?.capabilityIds).toEqual(["room-automation"]);

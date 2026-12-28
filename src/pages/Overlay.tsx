@@ -25,11 +25,7 @@ import { isEnglishLanguage } from "../i18n";
 import { normalizeUiLanguage, uiCopy, type UiLanguage } from "../localization/locale";
 import { translateTerrorZoneAreaName } from "../data/terrorZoneAreaNames";
 import {
-  calculateMiniOverlaySize,
   calculateMiniOverlayResizeBounds,
-  MINI_OVERLAY_MIN_HEIGHT,
-  MINI_OVERLAY_MIN_WIDTH,
-  normalizeMiniOverlaySize,
   type MiniOverlayResizeBounds,
   type MiniOverlayResizeEdge,
   type OverlaySize,
@@ -73,49 +69,11 @@ function reportOverlayIssue(
   void invokeCommand("write_log", { level, message: fullMessage }).catch(() => {});
 }
 
-interface TerrorZoneImmunity {
-  code: string;
-  label: string;
-  color: string;
-}
-
-export interface TerrorZoneForecast {
-  start_time: number;
-  end_time: number;
-  display_time: string;
-  location_name: string;
-  location_detail: string;
-  tier_exp: string;
-  tier_loot: string;
-  immunities: TerrorZoneImmunity[];
-}
-
-export interface TerrorZoneSnapshot {
-  current: TerrorZoneForecast | null;
-  next: TerrorZoneForecast | null;
-}
-
-function advanceTerrorZones(snapshot: TerrorZoneSnapshot, now = Date.now() / 1000): TerrorZoneSnapshot {
-  const zones = [snapshot.next, snapshot.current];
-  const current = zones.find((zone) => zone && zone.start_time <= now && zone.end_time > now) ?? null;
-  const next = snapshot.next && snapshot.next.start_time > now ? snapshot.next : null;
-  return current === snapshot.current && next === snapshot.next ? snapshot : { current, next };
-}
-
-type TerrorZoneStatus = "loading" | "ready" | "empty" | "error";
 type OverlayDisplayMode = "mini" | "expanded";
 
-const OVERLAY_MODE_STORAGE_KEY = "d2rhub-information-overlay-mode";
-const OVERLAY_MINI_SIZE_STORAGE_KEY = "d2rhub-information-overlay-mini-size";
-const OVERLAY_MINI_SIZE_VERSION_STORAGE_KEY = "d2rhub-information-overlay-mini-size-version";
-const OVERLAY_MINI_SIZE_VERSION = "2";
-const OVERLAY_EXPANDED_SIZE_STORAGE_KEY = "d2rhub-information-overlay-expanded-size";
 const STATS_OVERLAY_MODE_STORAGE_KEY = "d2rhub-statistics-overlay-mode";
 const STATS_OVERLAY_MINI_SIZE_STORAGE_KEY = "d2rhub-statistics-overlay-mini-size";
 const STATS_OVERLAY_EXPANDED_SIZE_STORAGE_KEY = "d2rhub-statistics-overlay-expanded-size";
-const EXPANDED_OVERLAY_MIN_WIDTH = 200;
-const EXPANDED_OVERLAY_MIN_HEIGHT = 180;
-const DEFAULT_EXPANDED_OVERLAY_SIZE: OverlaySize = { width: 280, height: 250 };
 const STATS_EXPANDED_OVERLAY_MIN_WIDTH = 220;
 const STATS_EXPANDED_OVERLAY_MIN_HEIGHT = 180;
 const DEFAULT_STATS_EXPANDED_OVERLAY_SIZE: OverlaySize = { width: 280, height: 300 };
@@ -175,13 +133,6 @@ function storeOverlayMode(storageKey: string, mode: OverlayDisplayMode) {
   } catch {}
 }
 
-function normalizeExpandedOverlaySize(size: OverlaySize): OverlaySize {
-  return {
-    width: Math.max(EXPANDED_OVERLAY_MIN_WIDTH, Math.round(size.width)),
-    height: Math.max(EXPANDED_OVERLAY_MIN_HEIGHT, Math.round(size.height)),
-  };
-}
-
 function normalizeStatsExpandedOverlaySize(size: OverlaySize): OverlaySize {
   return {
     width: Math.max(STATS_EXPANDED_OVERLAY_MIN_WIDTH, Math.round(size.width)),
@@ -209,22 +160,6 @@ function readStoredOverlaySize(
   }
 }
 
-function readStoredMiniOverlaySize(): OverlaySize | null {
-  const stored = readStoredOverlaySize(OVERLAY_MINI_SIZE_STORAGE_KEY, normalizeMiniOverlaySize);
-  if (!stored) return null;
-
-  try {
-    if (localStorage.getItem(OVERLAY_MINI_SIZE_VERSION_STORAGE_KEY) !== OVERLAY_MINI_SIZE_VERSION) {
-      return { ...stored, height: MINI_OVERLAY_MIN_HEIGHT };
-    }
-  } catch {}
-  return stored;
-}
-
-function readStoredExpandedOverlaySize(): OverlaySize | null {
-  return readStoredOverlaySize(OVERLAY_EXPANDED_SIZE_STORAGE_KEY, normalizeExpandedOverlaySize);
-}
-
 function readStoredStatsMiniOverlaySize(): OverlaySize | null {
   return readStoredOverlaySize(
     STATS_OVERLAY_MINI_SIZE_STORAGE_KEY,
@@ -236,62 +171,6 @@ function storeOverlaySize(storageKey: string, size: OverlaySize) {
   try {
     localStorage.setItem(storageKey, JSON.stringify(size));
   } catch {}
-}
-
-function storeMiniOverlaySize(size: OverlaySize) {
-  storeOverlaySize(OVERLAY_MINI_SIZE_STORAGE_KEY, size);
-  try {
-    localStorage.setItem(OVERLAY_MINI_SIZE_VERSION_STORAGE_KEY, OVERLAY_MINI_SIZE_VERSION);
-  } catch {}
-}
-
-function storeExpandedOverlaySize(size: OverlaySize) {
-  storeOverlaySize(OVERLAY_EXPANDED_SIZE_STORAGE_KEY, size);
-}
-
-async function resolveDefaultMiniOverlaySize(): Promise<OverlaySize> {
-  const monitor = await currentMonitor();
-  if (monitor?.workArea?.size && monitor.scaleFactor > 0) {
-    return calculateMiniOverlaySize({
-      width: monitor.workArea.size.width / monitor.scaleFactor,
-      height: monitor.workArea.size.height / monitor.scaleFactor,
-    });
-  }
-
-  return calculateMiniOverlaySize({
-    width: window.screen.availWidth || window.innerWidth,
-    height: window.screen.availHeight || window.innerHeight,
-  });
-}
-
-async function applyMiniOverlaySize(
-  win: ReturnType<typeof getCurrentWindow>,
-  miniSize: OverlaySize,
-) {
-  const logicalSize = new LogicalSize(miniSize.width, miniSize.height);
-
-  // Native Windows resizing stops an undecorated window near 39px. Mini mode
-  // uses in-app resize handles so its content-height minimum remains reachable.
-  await win.setResizable(false);
-  await win.setMinSize(null);
-  await win.setMaxSize(null);
-  await win.setSize(logicalSize);
-  await win.setMinSize(
-    new LogicalSize(MINI_OVERLAY_MIN_WIDTH, MINI_OVERLAY_MIN_HEIGHT),
-  );
-}
-
-async function applyExpandedOverlaySize(
-  win: ReturnType<typeof getCurrentWindow>,
-  expandedSize: OverlaySize,
-) {
-  await win.setResizable(true);
-  await win.setMinSize(null);
-  await win.setMaxSize(null);
-  await win.setSize(new LogicalSize(expandedSize.width, expandedSize.height));
-  await win.setMinSize(
-    new LogicalSize(EXPANDED_OVERLAY_MIN_WIDTH, EXPANDED_OVERLAY_MIN_HEIGHT),
-  );
 }
 
 async function applyStatsMiniOverlaySize(
@@ -318,47 +197,6 @@ async function applyStatsExpandedOverlaySize(
   await win.setMinSize(
     new LogicalSize(STATS_EXPANDED_OVERLAY_MIN_WIDTH, STATS_EXPANDED_OVERLAY_MIN_HEIGHT),
   );
-}
-
-const IMMUNITY_EN_LABELS: Record<string, string> = {
-  f: "F",
-  c: "C",
-  l: "L",
-  p: "P",
-  m: "M",
-  ph: "Ph",
-};
-const IMMUNITY_EN_NAMES: Record<string, string> = {
-  f: "Fire",
-  c: "Cold",
-  l: "Lightning",
-  p: "Poison",
-  m: "Magic",
-  ph: "Physical",
-};
-
-function getImmunityTextColor(code: string) {
-  return ["l", "p", "m", "ph"].includes(code) ? "#18181b" : "#ffffff";
-}
-
-export function getImmunityLabel(immunity: TerrorZoneImmunity, language: UiLanguage) {
-  if (language === "en-US") return IMMUNITY_EN_LABELS[immunity.code] ?? immunity.code.toUpperCase();
-  const labels: Record<string, string> = { f: "火", c: "冰", l: "电", p: "毒", m: "魔", ph: "物" };
-  const label = labels[immunity.code];
-  return label ? uiCopy(label, "", language) : immunity.label;
-}
-
-export function getImmunityTitle(immunity: TerrorZoneImmunity, language: UiLanguage) {
-  if (language === "en-US") {
-    return `Monster is immune to ${IMMUNITY_EN_NAMES[immunity.code] ?? immunity.code.toUpperCase()}`;
-  }
-
-  if (language === "zh-TW") {
-    const names: Record<string, string> = { f: "火焰", c: "冰冷", l: "閃電", p: "毒素", m: "魔法", ph: "物理" };
-    return uiCopy("怪物对{label}免疫", "", language, { label: names[immunity.code] ?? immunity.label });
-  }
-
-  return uiCopy("怪物{label}免疫", "", language, { label: getImmunityLabel(immunity, language) });
 }
 
 export function translateOverlaySceneName(sceneName: string, language: UiLanguage) {
@@ -392,93 +230,8 @@ function VisitReadout({ detail }: { detail: VisitDetail | null }) {
   </div>;
 }
 
-export function TerrorZoneInfo({
-  label,
-  zone,
-  language,
-  current = false,
-}: {
-  label: string;
-  zone: TerrorZoneForecast;
-  language: UiLanguage;
-  current?: boolean;
-}) {
-  const locationName = translateTerrorZoneAreaName(zone.location_name, language);
-  const locationDetail = translateTerrorZoneAreaName(zone.location_detail, language);
-  const showLocationDetail = !!locationDetail && locationDetail !== locationName;
-  const expTierLabel = uiCopy("经验等级", "EXP tier", language);
-  const lootTierLabel = uiCopy("财富等级", "Loot tier", language);
-
-  return (
-    <section data-i18n-skip className="tz-forecast-section min-w-0" aria-label={label}>
-      <div className="flex items-center justify-between gap-2">
-        <span className={current ? "font-semibold text-[var(--tz-accent)]" : "text-text-secondary"}>
-          {label}
-        </span>
-        <span className="font-medium text-text-muted tabular-nums">
-          {zone.display_time}
-        </span>
-      </div>
-
-      <div
-        className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1"
-      >
-        <span
-          className="max-w-full shrink-0 truncate text-md text-text-primary font-semibold leading-tight tracking-tight"
-          title={locationDetail}
-        >
-          {locationName}
-        </span>
-
-        <div className="flex shrink-0 items-center gap-1">
-          {zone.immunities.map((immunity) => (
-            <span
-              key={immunity.code}
-              className="inline-flex h-4 w-4 items-center justify-center rounded-[5px] text-[10px] font-semibold leading-none"
-              style={{
-                backgroundColor: immunity.color,
-                color: getImmunityTextColor(immunity.code),
-                border: "1px solid rgba(0,0,0,0.14)",
-              }}
-              title={getImmunityTitle(immunity, language)}
-            >
-              {getImmunityLabel(immunity, language)}
-            </span>
-          ))}
-        </div>
-      </div>
-
-      {showLocationDetail && (
-        <p className="mt-1 truncate text-text-muted" title={locationDetail}>
-          {locationDetail}
-        </p>
-      )}
-
-      <div
-        className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-text-secondary"
-      >
-        <span className="whitespace-nowrap">
-          {expTierLabel}:<span className="ml-0.5 text-text-primary">{zone.tier_exp}</span>
-        </span>
-        <span className="whitespace-nowrap">
-          {lootTierLabel}:<span className="ml-0.5 text-text-primary">{zone.tier_loot}</span>
-        </span>
-      </div>
-    </section>
-  );
-}
-
 export function Overlay() {
   const tw = useChineseUiCopy();
-  const overlayWindowLabel = getCurrentWindow().label;
-  const isStatsOverlay = overlayWindowLabel === "stats-overlay";
-  const supportsCompactMode = overlayWindowLabel === "overlay" || isStatsOverlay;
-  const modeStorageKey = isStatsOverlay
-    ? STATS_OVERLAY_MODE_STORAGE_KEY
-    : OVERLAY_MODE_STORAGE_KEY;
-  const expandedSizeStorageKey = isStatsOverlay
-    ? STATS_OVERLAY_EXPANDED_SIZE_STORAGE_KEY
-    : OVERLAY_EXPANDED_SIZE_STORAGE_KEY;
   const { config } = useGlobalConfig();
   const { theme } = useTheme();
   const { accounts, loadAccounts } = useAccounts();
@@ -489,9 +242,7 @@ export function Overlay() {
     return useEnglish ? label : tw(label);
   };
   const language = normalizeUiLanguage(config?.app_language);
-  const windowTitle = isStatsOverlay
-    ? uiCopy("D2RHub 统计悬浮窗", "D2RHub Statistics Overlay", language)
-    : uiCopy("D2RHub 邪恶区域悬浮窗", "D2RHub Terror Zone Overlay", language);
+  const windowTitle = uiCopy("D2RHub 统计悬浮窗", "D2RHub Statistics Overlay", language);
   useEffect(() => {
     document.title = windowTitle;
     void getCurrentWindow().setTitle(windowTitle).catch(error => {
@@ -503,20 +254,16 @@ export function Overlay() {
   const observedDropsRef = useRef(stats.currentDrops);
   const dropHighlightSequenceRef = useRef(0);
   const [displayMode, setDisplayMode] = useState<OverlayDisplayMode>(() =>
-    supportsCompactMode ? readStoredOverlayMode(modeStorageKey) : "expanded",
+    readStoredOverlayMode(STATS_OVERLAY_MODE_STORAGE_KEY),
   );
   const [isOverlayWindowVisible, setIsOverlayWindowVisible] = useState(false);
   const displayModeRef = useRef(displayMode);
-  const miniSizeRef = useRef<OverlaySize | null>(
-    isStatsOverlay ? readStoredStatsMiniOverlaySize() : readStoredMiniOverlaySize(),
-  );
+  const miniSizeRef = useRef<OverlaySize | null>(readStoredStatsMiniOverlaySize());
   const expandedSizeRef = useRef<OverlaySize>(
-    isStatsOverlay
-      ? readStoredOverlaySize(
-          STATS_OVERLAY_EXPANDED_SIZE_STORAGE_KEY,
-          normalizeStatsExpandedOverlaySize,
-        ) ?? DEFAULT_STATS_EXPANDED_OVERLAY_SIZE
-      : readStoredExpandedOverlaySize() ?? DEFAULT_EXPANDED_OVERLAY_SIZE,
+    readStoredOverlaySize(
+      STATS_OVERLAY_EXPANDED_SIZE_STORAGE_KEY,
+      normalizeStatsExpandedOverlaySize,
+    ) ?? DEFAULT_STATS_EXPANDED_OVERLAY_SIZE,
   );
   const overlaySizeSaveTimerRef = useRef<number | null>(null);
   const modeTransitionRef = useRef(false);
@@ -538,10 +285,8 @@ export function Overlay() {
   const [dockEdge, setDockEdge] = useState<OverlayDockEdge | null>(null);
   const [dockPhase, setDockPhase] = useState<OverlayDockPhase | null>(null);
 
-  const isPollerActive = isStatsOverlay
-    ? !!config?.enable_stats_overlay
-    : !!config?.enable_tz_overlay;
-  const isAudioTrackingActive = isStatsOverlay && !!config?.rune_audio_enabled;
+  const isPollerActive = !!config?.enable_stats_overlay;
+  const isAudioTrackingActive = !!config?.rune_audio_enabled;
 
 
   async function getOverlayWindowSize() {
@@ -608,12 +353,12 @@ export function Overlay() {
       };
       await Promise.all([
         invokeCommand("save_window_placement", {
-          label: isStatsOverlay ? "stats-overlay" : "overlay",
+          label: "stats-overlay",
           positionOverride: position,
           dockEdge: dockEdgeOverride ?? dockStateRef.current?.placement.edge ?? null,
           userInitiated,
         }),
-        invokeCommand(isStatsOverlay ? "save_stats_overlay_geometry" : "save_overlay_geometry", {
+        invokeCommand("save_stats_overlay_geometry", {
           geometry: legacyGeometry,
         }),
       ]);
@@ -759,7 +504,7 @@ export function Overlay() {
       programmaticDockMoveRef.current
       || modeTransitionRef.current
       || miniResizeSessionRef.current
-      || (isStatsOverlay && displayModeRef.current === "mini")
+      || displayModeRef.current === "mini"
     ) {
       return;
     }
@@ -836,7 +581,6 @@ export function Overlay() {
   }
 
   async function toggleOverlayDisplayMode() {
-    if (!supportsCompactMode) return;
     if (modeTransitionRef.current) return;
     modeTransitionRef.current = true;
     const pendingMiniResize = cancelMiniOverlayResize();
@@ -851,62 +595,36 @@ export function Overlay() {
       const { win, width, height } = await getOverlayWindowSize();
 
       if (displayModeRef.current === "expanded") {
-        const expandedSize = isStatsOverlay
-          ? normalizeStatsExpandedOverlaySize({ width, height })
-          : normalizeExpandedOverlaySize({ width, height });
+        const expandedSize = normalizeStatsExpandedOverlaySize({ width, height });
         expandedSizeRef.current = expandedSize;
-        storeOverlaySize(expandedSizeStorageKey, expandedSize);
+        storeOverlaySize(STATS_OVERLAY_EXPANDED_SIZE_STORAGE_KEY, expandedSize);
 
         displayModeRef.current = "mini";
         setDisplayMode("mini");
-        storeOverlayMode(modeStorageKey, "mini");
+        storeOverlayMode(STATS_OVERLAY_MODE_STORAGE_KEY, "mini");
 
-        if (isStatsOverlay) {
-          clearDocking();
-          const miniSize =
-            miniSizeRef.current ??
-            readStoredStatsMiniOverlaySize() ??
-            DEFAULT_STATS_MINI_OVERLAY_SIZE;
-          miniSizeRef.current = miniSize;
-          storeOverlaySize(STATS_OVERLAY_MINI_SIZE_STORAGE_KEY, miniSize);
-          await applyStatsMiniOverlaySize(win, miniSize);
-          await win.setIgnoreCursorEvents(false);
-        } else {
-          const miniSize =
-            miniSizeRef.current ??
-            readStoredMiniOverlaySize() ??
-            await resolveDefaultMiniOverlaySize();
-          miniSizeRef.current = miniSize;
-          storeMiniOverlaySize(miniSize);
-          await applyMiniOverlaySize(win, miniSize);
-        }
+        clearDocking();
+        const miniSize =
+          miniSizeRef.current ??
+          readStoredStatsMiniOverlaySize() ??
+          DEFAULT_STATS_MINI_OVERLAY_SIZE;
+        miniSizeRef.current = miniSize;
+        storeOverlaySize(STATS_OVERLAY_MINI_SIZE_STORAGE_KEY, miniSize);
+        await applyStatsMiniOverlaySize(win, miniSize);
+        await win.setIgnoreCursorEvents(false);
       } else {
-        if (isStatsOverlay) {
-          const miniSize = normalizeStatsMiniOverlaySize({ width, height });
-          miniSizeRef.current = miniSize;
-          storeOverlaySize(STATS_OVERLAY_MINI_SIZE_STORAGE_KEY, miniSize);
-          await win.setIgnoreCursorEvents(false);
-        } else {
-          const miniSize = normalizeMiniOverlaySize({ width, height });
-          miniSizeRef.current = miniSize;
-          storeMiniOverlaySize(miniSize);
-        }
+        const miniSize = normalizeStatsMiniOverlaySize({ width, height });
+        miniSizeRef.current = miniSize;
+        storeOverlaySize(STATS_OVERLAY_MINI_SIZE_STORAGE_KEY, miniSize);
+        await win.setIgnoreCursorEvents(false);
 
-        const expandedSize = expandedSizeRef.current;
         displayModeRef.current = "expanded";
         setDisplayMode("expanded");
-        storeOverlayMode(modeStorageKey, "expanded");
+        storeOverlayMode(STATS_OVERLAY_MODE_STORAGE_KEY, "expanded");
 
-        if (isStatsOverlay) {
-          await applyStatsExpandedOverlaySize(win, expandedSize);
-        } else {
-          await applyExpandedOverlaySize(win, expandedSize);
-        }
-      }
-      if (dockStateRef.current && !(isStatsOverlay && displayModeRef.current === "mini")) {
-        await refreshDockPlacementAfterResize();
-      } else if (isStatsOverlay && displayModeRef.current === "expanded") {
-        await evaluateOverlayDocking();
+        await applyStatsExpandedOverlaySize(win, expandedSizeRef.current);
+        if (dockStateRef.current) await refreshDockPlacementAfterResize();
+        else await evaluateOverlayDocking();
       }
     } catch (err) {
       reportOverlayIssue("WARN", "toggle information overlay mode failed", err);
@@ -916,7 +634,6 @@ export function Overlay() {
   }
 
   function handleOverlayDoubleClick(event: React.MouseEvent<HTMLDivElement>) {
-    if (!supportsCompactMode) return;
     const target = event.target;
     if (
       target instanceof Element
@@ -935,8 +652,6 @@ export function Overlay() {
   }
 
   useEffect(() => {
-    if (!supportsCompactMode) return;
-
     const handleOverlayWindowKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Enter" || event.repeat) return;
       const target = event.target;
@@ -955,7 +670,7 @@ export function Overlay() {
     // overlay is shown, even before any element inside the webview is focused.
     window.addEventListener("keydown", handleOverlayWindowKeyDown, true);
     return () => window.removeEventListener("keydown", handleOverlayWindowKeyDown, true);
-  }, [isStatsOverlay, supportsCompactMode]);
+  }, []);
 
   function finishCurrentTimer() {
     if (!useStats.getState().isTiming) return;
@@ -1165,7 +880,7 @@ export function Overlay() {
       session.edge,
       event.screenX - session.startScreenX,
       event.screenY - session.startScreenY,
-      isStatsOverlay ? { width: STATS_MINI_OVERLAY_MIN_WIDTH, height: STATS_MINI_OVERLAY_MIN_HEIGHT } : undefined,
+      { width: STATS_MINI_OVERLAY_MIN_WIDTH, height: STATS_MINI_OVERLAY_MIN_HEIGHT },
     );
     void flushMiniOverlayResize(session);
   }
@@ -1228,23 +943,6 @@ export function Overlay() {
       try { localStorage.setItem("d2rhub-font-scale", config.font_scale); } catch {}
     }
   }, [config?.font_scale]);
-
-  const [terrorZones, setTerrorZones] = useState<TerrorZoneSnapshot>({ current: null, next: null });
-  const [terrorZoneStatus, setTerrorZoneStatus] = useState<TerrorZoneStatus>("loading");
-
-  // Advance cached forecasts at the boundary independently of network requests.
-  useEffect(() => {
-    if (isStatsOverlay) return;
-    const boundary = Math.min(
-      terrorZones.next?.start_time ?? Infinity,
-      terrorZones.current?.end_time ?? Infinity,
-    );
-    if (!Number.isFinite(boundary)) return;
-    const timer = window.setTimeout(() => {
-      setTerrorZones((previous) => advanceTerrorZones(previous));
-    }, Math.max(0, boundary * 1000 - Date.now()));
-    return () => window.clearTimeout(timer);
-  }, [terrorZones, isStatsOverlay]);
 
   // Sync theme on startup / changes
   useEffect(() => {
@@ -1314,61 +1012,9 @@ export function Overlay() {
     };
   }, []);
 
-  useEffect(() => {
-    if (isStatsOverlay || !isPollerActive) return;
-
-    let cancelled = false;
-    let refreshTimer: number | undefined;
-
-    function queueNextLoad(snapshot: TerrorZoneSnapshot | null, fallbackDelayMs = 5 * 60 * 1000) {
-      if (refreshTimer !== undefined) {
-        window.clearTimeout(refreshTimer);
-      }
-
-      const refreshAt = snapshot?.next?.start_time ?? snapshot?.current?.end_time;
-      const delayMs = refreshAt
-        ? Math.max(
-            15 * 1000,
-            Math.min(10 * 60 * 1000, refreshAt * 1000 - Date.now() + 60 * 1000),
-          )
-        : fallbackDelayMs;
-
-      refreshTimer = window.setTimeout(loadNextTerrorZone, delayMs);
-    }
-
-    async function loadNextTerrorZone() {
-      try {
-        const snapshot = await invokeCommand<TerrorZoneSnapshot>("get_terror_zone_snapshot");
-        if (cancelled) return;
-        setTerrorZones((previous) => {
-          const cached = advanceTerrorZones(previous);
-          const fresh = advanceTerrorZones(snapshot);
-          return { current: fresh.current ?? cached.current, next: fresh.next ?? cached.next };
-        });
-        setTerrorZoneStatus(snapshot.current || snapshot.next ? "ready" : "empty");
-        queueNextLoad(advanceTerrorZones(snapshot), 60 * 1000);
-      } catch (err) {
-        reportOverlayIssue("WARN", "get_terror_zone_snapshot failed", err);
-        if (!cancelled) {
-          setTerrorZones((previous) => advanceTerrorZones(previous));
-          setTerrorZoneStatus("error");
-          queueNextLoad(null);
-        }
-      }
-    }
-
-    loadNextTerrorZone();
-    return () => {
-      cancelled = true;
-      if (refreshTimer !== undefined) {
-        window.clearTimeout(refreshTimer);
-      }
-    };
-  }, [isPollerActive]);
-
   // Set character name from monitored account
   useEffect(() => {
-    if (!isStatsOverlay || (!isPollerActive && !isAudioTrackingActive)) return;
+    if (!isPollerActive && !isAudioTrackingActive) return;
     if (config?.rune_audio_external_target) {
       const global = config.rune_audio_external_target.edition === "Global";
       stats.setCharacterName(config.app_language === "en-US" ? `Local game · ${global ? "Global" : "China"}` : `本机游戏 · ${global ? "国际服" : "国服"}`);
@@ -1378,7 +1024,7 @@ export function Overlay() {
         stats.setCharacterName(target.display_name || target.id);
       }
     }
-  }, [config?.rune_audio_target_account, config?.rune_audio_external_target, accounts, stats.setCharacterName, isAudioTrackingActive, isPollerActive, isStatsOverlay]);
+  }, [config?.rune_audio_target_account, config?.rune_audio_external_target, accounts, stats.setCharacterName, isAudioTrackingActive, isPollerActive]);
 
   // Restore position and each mode's independent preferred size. The geometry
   // file is only a migration fallback for whichever mode was active last.
@@ -1387,97 +1033,53 @@ export function Overlay() {
 
     (async () => {
       try {
-        const saved = await invokeCommand<any>(
-          isStatsOverlay ? "load_stats_overlay_geometry" : "load_overlay_geometry",
-        );
+        const saved = await invokeCommand<any>("load_stats_overlay_geometry");
         if (cancelled) return;
 
         const win = getCurrentWindow();
 
-        if (isStatsOverlay) {
-          const savedExpandedSize =
-            displayModeRef.current === "expanded"
-            && saved
-            && saved.width >= STATS_EXPANDED_OVERLAY_MIN_WIDTH
-            && saved.height >= STATS_EXPANDED_OVERLAY_MIN_HEIGHT
-              ? normalizeStatsExpandedOverlaySize({ width: saved.width, height: saved.height })
-              : null;
-          const expandedSize =
-            readStoredOverlaySize(
-              STATS_OVERLAY_EXPANDED_SIZE_STORAGE_KEY,
-              normalizeStatsExpandedOverlaySize,
-            ) ?? savedExpandedSize ?? DEFAULT_STATS_EXPANDED_OVERLAY_SIZE;
-          const savedMiniSize =
-            displayModeRef.current === "mini"
-            && saved
-            && saved.width >= STATS_MINI_OVERLAY_MIN_WIDTH
-            && saved.height >= STATS_MINI_OVERLAY_MIN_HEIGHT
-            && saved.height < STATS_EXPANDED_OVERLAY_MIN_HEIGHT
-              ? normalizeStatsMiniOverlaySize({ width: saved.width, height: saved.height })
-              : null;
-          const miniSize =
-            readStoredStatsMiniOverlaySize()
-            ?? savedMiniSize
-            ?? DEFAULT_STATS_MINI_OVERLAY_SIZE;
-          miniSizeRef.current = miniSize;
-          expandedSizeRef.current = expandedSize;
-          storeOverlaySize(STATS_OVERLAY_MINI_SIZE_STORAGE_KEY, miniSize);
-          storeOverlaySize(STATS_OVERLAY_EXPANDED_SIZE_STORAGE_KEY, expandedSize);
-
-          if (displayModeRef.current === "mini") {
-            await applyStatsMiniOverlaySize(win, miniSize);
-            await win.setIgnoreCursorEvents(false);
-          } else {
-            await win.setIgnoreCursorEvents(false);
-            await applyStatsExpandedOverlaySize(win, expandedSize);
-          }
-          await restoreWindowPlacement("stats-overlay", saved);
-          if (displayModeRef.current !== "mini") {
-            window.setTimeout(() => {
-              if (!cancelled) void evaluateOverlayDocking();
-            }, OVERLAY_DOCK_SETTLE_DELAY_MS);
-          }
-          return;
-        }
-
         const savedExpandedSize =
           displayModeRef.current === "expanded"
           && saved
-          && saved.width >= EXPANDED_OVERLAY_MIN_WIDTH
-          && saved.height >= EXPANDED_OVERLAY_MIN_HEIGHT
-            ? normalizeExpandedOverlaySize({ width: saved.width, height: saved.height })
+          && saved.width >= STATS_EXPANDED_OVERLAY_MIN_WIDTH
+          && saved.height >= STATS_EXPANDED_OVERLAY_MIN_HEIGHT
+            ? normalizeStatsExpandedOverlaySize({ width: saved.width, height: saved.height })
             : null;
+        const expandedSize =
+          readStoredOverlaySize(
+            STATS_OVERLAY_EXPANDED_SIZE_STORAGE_KEY,
+            normalizeStatsExpandedOverlaySize,
+          ) ?? savedExpandedSize ?? DEFAULT_STATS_EXPANDED_OVERLAY_SIZE;
         const savedMiniSize =
           displayModeRef.current === "mini"
           && saved
-          && saved.width > 0
-          && saved.height > 0
-            ? normalizeMiniOverlaySize({ width: saved.width, height: saved.height })
+          && saved.width >= STATS_MINI_OVERLAY_MIN_WIDTH
+          && saved.height >= STATS_MINI_OVERLAY_MIN_HEIGHT
+          && saved.height < STATS_EXPANDED_OVERLAY_MIN_HEIGHT
+            ? normalizeStatsMiniOverlaySize({ width: saved.width, height: saved.height })
             : null;
         const miniSize =
-          readStoredMiniOverlaySize() ??
-          savedMiniSize ??
-          await resolveDefaultMiniOverlaySize();
-        const expandedSize =
-          readStoredExpandedOverlaySize() ??
-          savedExpandedSize ??
-          DEFAULT_EXPANDED_OVERLAY_SIZE;
-        if (cancelled) return;
-
+          readStoredStatsMiniOverlaySize()
+          ?? savedMiniSize
+          ?? DEFAULT_STATS_MINI_OVERLAY_SIZE;
         miniSizeRef.current = miniSize;
         expandedSizeRef.current = expandedSize;
-        storeMiniOverlaySize(miniSize);
-        storeExpandedOverlaySize(expandedSize);
+        storeOverlaySize(STATS_OVERLAY_MINI_SIZE_STORAGE_KEY, miniSize);
+        storeOverlaySize(STATS_OVERLAY_EXPANDED_SIZE_STORAGE_KEY, expandedSize);
 
         if (displayModeRef.current === "mini") {
-          await applyMiniOverlaySize(win, miniSize);
+          await applyStatsMiniOverlaySize(win, miniSize);
+          await win.setIgnoreCursorEvents(false);
         } else {
-          await applyExpandedOverlaySize(win, expandedSize);
+          await win.setIgnoreCursorEvents(false);
+          await applyStatsExpandedOverlaySize(win, expandedSize);
         }
-        await restoreWindowPlacement("overlay", saved);
-        window.setTimeout(() => {
-          if (!cancelled && supportsCompactMode) void evaluateOverlayDocking();
-        }, OVERLAY_DOCK_SETTLE_DELAY_MS);
+        await restoreWindowPlacement("stats-overlay", saved);
+        if (displayModeRef.current !== "mini") {
+          window.setTimeout(() => {
+            if (!cancelled) void evaluateOverlayDocking();
+          }, OVERLAY_DOCK_SETTLE_DELAY_MS);
+        }
       } catch (err) {
         reportOverlayIssue("WARN", "restore information overlay geometry failed", err);
       }
@@ -1506,35 +1108,17 @@ export function Overlay() {
             overlaySizeSaveTimerRef.current = null;
             if (modeTransitionRef.current || displayModeRef.current !== resizedMode) return;
             try {
-              if (isStatsOverlay) {
-                const { width, height } = await getOverlayWindowSize();
-                if (resizedMode === "mini") {
-                  const miniSize = normalizeStatsMiniOverlaySize({ width, height });
-                  miniSizeRef.current = miniSize;
-                  storeOverlaySize(STATS_OVERLAY_MINI_SIZE_STORAGE_KEY, miniSize);
-                  await persistOverlayGeometry(undefined, true);
-                  return;
-                }
-                const expandedSize = normalizeStatsExpandedOverlaySize({ width, height });
-                expandedSizeRef.current = expandedSize;
-                storeOverlaySize(STATS_OVERLAY_EXPANDED_SIZE_STORAGE_KEY, expandedSize);
-                if (dockStateRef.current) {
-                  await refreshDockPlacementAfterResize(true);
-                } else {
-                  await persistOverlayGeometry(undefined, true);
-                }
-                return;
-              }
               const { width, height } = await getOverlayWindowSize();
               if (resizedMode === "mini") {
-                const miniSize = normalizeMiniOverlaySize({ width, height });
+                const miniSize = normalizeStatsMiniOverlaySize({ width, height });
                 miniSizeRef.current = miniSize;
-                storeMiniOverlaySize(miniSize);
-              } else {
-                const expandedSize = normalizeExpandedOverlaySize({ width, height });
-                expandedSizeRef.current = expandedSize;
-                storeExpandedOverlaySize(expandedSize);
+                storeOverlaySize(STATS_OVERLAY_MINI_SIZE_STORAGE_KEY, miniSize);
+                await persistOverlayGeometry(undefined, true);
+                return;
               }
+              const expandedSize = normalizeStatsExpandedOverlaySize({ width, height });
+              expandedSizeRef.current = expandedSize;
+              storeOverlaySize(STATS_OVERLAY_EXPANDED_SIZE_STORAGE_KEY, expandedSize);
               if (dockStateRef.current) {
                 await refreshDockPlacementAfterResize(true);
               } else {
@@ -1579,7 +1163,7 @@ export function Overlay() {
           ) {
             return;
           }
-          if (isStatsOverlay && displayModeRef.current === "mini") {
+          if (displayModeRef.current === "mini") {
             clearDockMoveTimer();
             dockMoveTimerRef.current = window.setTimeout(() => {
               dockMoveTimerRef.current = null;
@@ -1658,7 +1242,7 @@ export function Overlay() {
 
   // ── 计时器 tick (100ms → 0.1s 精度) ──
   useEffect(() => {
-    if (!isStatsOverlay || !isPollerActive || !isOverlayWindowVisible) return;
+    if (!isPollerActive || !isOverlayWindowVisible) return;
     const tick = () => useStats.getState().tick();
     tick();
     const interval = setInterval(tick, 100);
@@ -1669,8 +1253,6 @@ export function Overlay() {
     const previousDrops = observedDropsRef.current;
     const currentDrops = stats.currentDrops;
     observedDropsRef.current = currentDrops;
-    if (!isStatsOverlay) return;
-
     const addedDrops = getAppendedOverlayDrops(previousDrops, currentDrops);
     if (addedDrops.length === 0) return;
     const now = Date.now();
@@ -1698,7 +1280,7 @@ export function Overlay() {
         ...active.filter((highlight) => !addedKeys.has(highlight.key)),
       ];
     });
-  }, [isStatsOverlay, stats.currentDrops, useEnglish]);
+  }, [stats.currentDrops, useEnglish]);
 
   useEffect(() => {
     if (recentDropHighlights.length === 0) return;
@@ -1754,39 +1336,18 @@ export function Overlay() {
   const sceneElapsed = formatCombatTime(stats.sceneVisitElapsedMs, config?.combat_time_format, language);
   const formattedTime = formatCombatTime(stats.elapsedMs, config?.combat_time_format, language);
   const canFinishTimer = stats.isTiming && !activityMode;
-  const currentTerrorZone = terrorZones.current;
-  const nextTerrorZone = terrorZones.next;
-  const hasTerrorZoneData = !!(currentTerrorZone || nextTerrorZone);
-  const currentTerrorZoneLabel = useEnglish ? "Current" : tw("当前");
-  const nextTerrorZoneLabel = useEnglish ? "Next" : tw("下一个");
-  const miniNextTerrorZoneLabel = useEnglish ? "Next TZ" : tw("下一个 TZ");
-  const miniNextTerrorZoneName = nextTerrorZone
-    ? translateTerrorZoneAreaName(nextTerrorZone.location_name, language)
-    : currentTerrorZone
-      ? (useEnglish ? "Terror is spreading" : tw("恐惧正在蔓延"))
-      : terrorZoneStatus === "error"
-        ? (useEnglish ? "Unavailable" : tw("暂不可用"))
-        : terrorZoneStatus === "empty"
-          ? (useEnglish ? "Awaiting forecast" : tw("等待预报"))
-          : (useEnglish ? "Syncing" : tw("同步中"));
-  const overlayRegionLabel = isStatsOverlay
-    ? displayMode === "mini"
-      ? (useEnglish
-          ? "Statistics overlay, resizable mini mode"
-          : tw("统计悬浮窗，可缩放的迷你模式"))
-      : (useEnglish ? "Statistics overlay" : tw("统计悬浮窗"))
-    : (useEnglish ? "Terror Zone broadcast overlay" : tw("TZ 播报悬浮窗"));
+  const overlayRegionLabel = displayMode === "mini"
+    ? (useEnglish
+        ? "Statistics overlay, resizable mini mode"
+        : tw("统计悬浮窗，可缩放的迷你模式"))
+    : (useEnglish ? "Statistics overlay" : tw("统计悬浮窗"));
   const overlayModeTitle = displayMode === "mini"
-    ? isStatsOverlay
-      ? (useEnglish
-          ? "Drag to move · Drag an edge to resize · Double-click or press Enter for normal mode"
-          : tw("拖动位置 · 拖拽边缘调节大小 · 双击或按 Enter 返回正常模式"))
-      : (useEnglish ? "Double-click anywhere or press Enter to expand" : tw("双击任意位置或按 Enter 展开"))
-    : isStatsOverlay
-      ? (useEnglish
-          ? "Double-click an empty area or press Enter for mini mode"
-          : tw("双击空白区域或按 Enter 切换迷你模式"))
-      : (useEnglish ? "Double-click anywhere or press Enter for mini mode" : tw("双击任意位置或按 Enter 切换迷你模式"));
+    ? (useEnglish
+        ? "Drag to move · Drag an edge to resize · Double-click or press Enter for normal mode"
+        : tw("拖动位置 · 拖拽边缘调节大小 · 双击或按 Enter 返回正常模式"))
+    : (useEnglish
+        ? "Double-click an empty area or press Enter for mini mode"
+        : tw("双击空白区域或按 Enter 切换迷你模式"));
   const timerActionTitle = stats.currentRunKey === "activity" ? (useEnglish ? "Accumulated combat time" : tw("累计战斗时间")) : stats.isTiming
     ? (useEnglish ? "Double-click to end and save this run" : tw("双击结束当前计时并保存"))
     : (useEnglish ? "No active timer" : tw("当前没有正在进行的计时"));
@@ -1798,12 +1359,6 @@ export function Overlay() {
     ? `${aggregatedDrops.length} types`
     : tw("{0} 种", { "0": aggregatedDrops.length });
   const deleteDropTitle = useEnglish ? "Remove the latest occurrence" : tw("移除最近一次掉落");
-  const terrorZoneTitle = useEnglish ? "Terror Zone" : tw("邪恶区域");
-  const terrorZoneEmptyMessage = terrorZoneStatus === "error"
-    ? (useEnglish ? "Forecast unavailable" : tw("预报暂不可用"))
-    : terrorZoneStatus === "empty"
-      ? (useEnglish ? "Waiting for next forecast" : tw("等待下一条预报"))
-      : (useEnglish ? "Syncing forecast" : tw("正在同步预报"));
 
   function handleDockPointerEnter() {
     pointerInsideDockRef.current = true;
@@ -1821,16 +1376,16 @@ export function Overlay() {
       style={{
         ...surfaceOpacityVars(config?.overlay_opacity, theme),
       }}
-      data-overlay-kind={isStatsOverlay ? "stats" : "tz"}
+      data-overlay-kind="stats"
       data-overlay-mode={displayMode}
       data-dock-edge={dockEdge ?? undefined}
       data-dock-phase={dockPhase ?? undefined}
       role="region"
-      tabIndex={supportsCompactMode ? 0 : undefined}
+      tabIndex={0}
       aria-label={overlayRegionLabel}
-      aria-keyshortcuts={supportsCompactMode ? "Enter" : undefined}
-      title={supportsCompactMode ? overlayModeTitle : undefined}
-      onDoubleClickCapture={supportsCompactMode ? handleOverlayDoubleClick : undefined}
+      aria-keyshortcuts="Enter"
+      title={overlayModeTitle}
+      onDoubleClickCapture={handleOverlayDoubleClick}
       onPointerDownCapture={handleOverlayWindowPointerDownCapture}
       onPointerMoveCapture={handleOverlayWindowPointerMoveCapture}
       onPointerUpCapture={finishOverlayWindowPointerGesture}
@@ -1867,7 +1422,7 @@ export function Overlay() {
       {/* ═══════════════════════════════════════════
           1. 账号胶囊（现有）
           ═══════════════════════════════════════════ */}
-      {isStatsOverlay && displayMode === "mini" ? (
+      {displayMode === "mini" ? (
         <div className="combat-mini combat-arrival">
           <div className="combat-mini-clock">
             <small>{timerLabel}</small>
@@ -1882,25 +1437,9 @@ export function Overlay() {
               : `${dropsLabel} ${stats.currentDrops.length}`}</small>
           </div>
         </div>
-      ) : !isStatsOverlay && displayMode === "mini" ? (
-          <div
-            className="overlay-mini-terror-zone flex min-h-0 items-center gap-1.5"
-            title={`${miniNextTerrorZoneLabel}: ${miniNextTerrorZoneName}`}
-          >
-            <span className="overlay-mini-terror-zone-text shrink-0 text-2xs font-semibold text-text-muted">
-              {miniNextTerrorZoneLabel}
-            </span>
-            <span
-              className="overlay-mini-terror-zone-text min-w-0 truncate text-xs font-semibold text-[var(--tz-accent)]"
-            >
-              {miniNextTerrorZoneName}
-            </span>
-          </div>
       ) : (
-      <div className={`flex min-h-0 flex-1 flex-col gap-2 ${isStatsOverlay ? "combat-expanded combat-arrival" : ""}`}>
+      <div className="flex min-h-0 flex-1 flex-col gap-2 combat-expanded combat-arrival">
 
-        {isStatsOverlay && (
-          <>
         <section className="combat-summary" aria-label={timerLabel}>
           {(!visit || stats.sceneVisitStart == null) && <div className="combat-caption">
             <span key={sceneLabel} className="combat-context" data-running={stats.isTiming} title={sceneLabel}>{sceneLabel}</span>
@@ -1991,55 +1530,6 @@ export function Overlay() {
             )}
           </div>
         </div>
-
-          </>
-        )}
-        {!isStatsOverlay && (
-          <section className="tz-expanded-layout flex min-h-0 flex-1 flex-col" aria-labelledby="tz-overlay-heading">
-            <header className="shrink-0 pb-2">
-              <h2 id="tz-overlay-heading" className="text-xs font-semibold text-text-secondary">
-                {terrorZoneTitle}
-              </h2>
-            </header>
-
-            {hasTerrorZoneData ? (
-              <div className="tz-forecast-list min-h-0 flex-1 overflow-y-auto">
-                {currentTerrorZone && (
-                  <TerrorZoneInfo
-                    current
-                    label={currentTerrorZoneLabel}
-                    zone={currentTerrorZone}
-                    language={language}
-                  />
-                )}
-                {currentTerrorZone && nextTerrorZone && (
-                  <div className="tz-forecast-divider" aria-hidden="true" />
-                )}
-                {nextTerrorZone && (
-                  <TerrorZoneInfo
-                    label={nextTerrorZoneLabel}
-                    zone={nextTerrorZone}
-                    language={language}
-                  />
-                )}
-                {currentTerrorZone && !nextTerrorZone && (
-                  <>
-                    <div className="tz-forecast-divider" aria-hidden="true" />
-                    <div className="px-3 py-2 text-xs text-text-muted">
-                      {nextTerrorZoneLabel} · {useEnglish ? "Terror is spreading" : tw("恐惧正在蔓延")}
-                    </div>
-                  </>
-                )}
-              </div>
-            ) : (
-              <div className="flex min-h-0 flex-1 items-center justify-center px-3 text-center">
-                <span className="text-xs font-medium text-text-muted">
-                  {terrorZoneEmptyMessage}
-                </span>
-              </div>
-            )}
-          </section>
-        )}
       </div>
       )}
       </div>

@@ -10,31 +10,12 @@ export interface MiniOverlayResizeBounds extends OverlaySize {
   offsetY: number;
 }
 
-export const MINI_OVERLAY_MIN_WIDTH = 220;
-export const MINI_OVERLAY_MIN_HEIGHT = 28;
-
-const MINI_OVERLAY_WIDTH_RATIO = 0.18;
-
-export function calculateMiniOverlaySize(workArea: OverlaySize): OverlaySize {
-  return {
-    width: Math.max(MINI_OVERLAY_MIN_WIDTH, Math.round(workArea.width * MINI_OVERLAY_WIDTH_RATIO)),
-    height: MINI_OVERLAY_MIN_HEIGHT,
-  };
-}
-
-export function normalizeMiniOverlaySize(size: OverlaySize): OverlaySize {
-  return {
-    width: Math.max(MINI_OVERLAY_MIN_WIDTH, Math.round(size.width)),
-    height: Math.max(MINI_OVERLAY_MIN_HEIGHT, Math.round(size.height)),
-  };
-}
-
 export function calculateMiniOverlayResizeBounds(
   startSize: OverlaySize,
   edge: MiniOverlayResizeEdge,
   deltaX: number,
   deltaY: number,
-  minimum: OverlaySize = { width: MINI_OVERLAY_MIN_WIDTH, height: MINI_OVERLAY_MIN_HEIGHT },
+  minimum: OverlaySize,
 ): MiniOverlayResizeBounds {
   const resizeWest = edge.includes("w");
   const resizeEast = edge.includes("e");

@@ -80,12 +80,12 @@ const MODULE_COPY: Record<SettingsLanguage, Record<OptionalModuleTabId, Omit<Dis
       sections: [
         {
           title: "功能与原理",
-          body: "本模块通过 D2RHub 自身的置顶窗口显示当前及下一轮邪恶区域、场景统计等信息。邪恶区域数据来自公开网络接口，统计数据来自本机 D2RHub；悬浮窗不会注入游戏或读取游戏内存。",
+          body: "本模块通过 D2RHub 自身的置顶窗口显示场景统计，数据来自本机 D2RHub；悬浮窗不会注入游戏或读取游戏内存。",
         },
         {
           title: "风险与免责",
           tone: "warning",
-          body: "网络接口或本地统计可能延迟、中断或出现误差；置顶、贴边、鼠标穿透及窗口定位也可能在部分显示环境下工作异常。请以游戏内实际信息为准。在法律允许范围内，因信息错误、功能不可用或窗口行为造成的后果与损失由使用者自行承担。",
+          body: "本地统计可能延迟、中断或出现误差；置顶、贴边、鼠标穿透及窗口定位也可能在部分显示环境下工作异常。请以游戏内实际信息为准。在法律允许范围内，因信息错误、功能不可用或窗口行为造成的后果与损失由使用者自行承担。",
         },
       ],
       cancel: "暂不添加",
@@ -112,7 +112,7 @@ const MODULE_COPY: Record<SettingsLanguage, Record<OptionalModuleTabId, Omit<Dis
     },
     automation: {
       title: "添加“识别与统计”前请了解",
-      summary: "添加本模块时会同时添加“桌面悬浮窗”，并开启场景统计与邪恶区域播报。",
+      summary: "添加本模块时会同时添加“桌面悬浮窗”，并开启场景统计。",
       sections: [
         {
           title: "功能与原理",
@@ -172,12 +172,12 @@ const MODULE_COPY: Record<SettingsLanguage, Record<OptionalModuleTabId, Omit<Dis
       sections: [
         {
           title: "What it does",
-          body: "This module uses D2RHub's own always-on-top windows to show current and upcoming Terror Zones and local run statistics. Terror Zone data comes from a public network service, while statistics come from local D2RHub data. The overlays do not inject into the game or read game memory.",
+          body: "This module uses D2RHub's own always-on-top windows to show run statistics from local D2RHub data. The overlays do not inject into the game or read game memory.",
         },
         {
           title: "Risks and disclaimer",
           tone: "warning",
-          body: "Network and local statistics may be delayed, unavailable, or inaccurate. Always-on-top, edge docking, click-through, and window placement may also behave unexpectedly on some displays. Treat the game as the source of truth. To the extent permitted by law, you accept consequences and losses caused by inaccurate data, unavailable features, or window behavior.",
+          body: "Local statistics may be delayed, unavailable, or inaccurate. Always-on-top, edge docking, click-through, and window placement may also behave unexpectedly on some displays. Treat the game as the source of truth. To the extent permitted by law, you accept consequences and losses caused by inaccurate data, unavailable features, or window behavior.",
         },
       ],
       cancel: "Not now",
@@ -204,7 +204,7 @@ const MODULE_COPY: Record<SettingsLanguage, Record<OptionalModuleTabId, Omit<Dis
     },
     automation: {
       title: "Before adding Recognition & Stats",
-      summary: "Adding this module also adds Desktop Overlays and turns on statistics and Terror Zone reporting.",
+      summary: "Adding this module also adds Desktop Overlays and turns on statistics.",
       sections: [
         {
           title: "What it does",

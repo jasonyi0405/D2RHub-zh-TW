@@ -38,7 +38,6 @@ use tauri::Manager;
 
 pub(crate) const DESKTOP_PET_ID: CapabilityId = CapabilityId::new("desktop-pet");
 pub(crate) const RUNE_AUDIO_ID: CapabilityId = CapabilityId::new("audio-telemetry");
-pub(crate) const TERROR_ZONE_OVERLAY_ID: CapabilityId = CapabilityId::new("terror-zone-overlay");
 pub(crate) const STATS_OVERLAY_ID: CapabilityId = CapabilityId::new("statistics-overlay");
 
 struct UnavailableCapability {
@@ -92,11 +91,6 @@ pub(crate) fn install(app: &tauri::AppHandle) {
             failure: CapabilityFailure::new("vision-config", error),
         }),
     };
-    let terror_zone_overlay_driver: Arc<dyn CapabilityDriver> =
-        overlay_windows::OverlayWindowCapability::install(
-            app,
-            crate::auxiliary_windows::TERROR_ZONE_OVERLAY_LABEL,
-        );
     let stats_overlay_driver: Arc<dyn CapabilityDriver> =
         overlay_windows::OverlayWindowCapability::install(
             app,
@@ -186,17 +180,6 @@ pub(crate) fn install(app: &tauri::AppHandle) {
                 ],
             ),
             driver: rune_audio_driver,
-        },
-        CapabilityRegistration {
-            descriptor: CapabilityDescriptor::first_party(
-                TERROR_ZONE_OVERLAY_ID,
-                CapabilityCategory::Overlay,
-                CURRENT_CONFIG_VERSION,
-                "overlays",
-                &["set_auxiliary_window_visible", "recover_auxiliary_windows"],
-                &[],
-            ),
-            driver: terror_zone_overlay_driver,
         },
         CapabilityRegistration {
             descriptor: CapabilityDescriptor::first_party(
@@ -415,7 +398,7 @@ pub(crate) fn apply_configuration(
     }
 }
 
-fn configured_capabilities(config: &GlobalConfig) -> [(CapabilityId, bool, &'static str); 5] {
+fn configured_capabilities(config: &GlobalConfig) -> [(CapabilityId, bool, &'static str); 4] {
     let overlays_installed = config.optional_module_runtime_allowed(OPTIONAL_MODULE_OVERLAYS);
     let automation_installed = config.optional_module_runtime_allowed(OPTIONAL_MODULE_AUTOMATION);
     [
@@ -429,11 +412,6 @@ fn configured_capabilities(config: &GlobalConfig) -> [(CapabilityId, bool, &'sta
             automation_installed
                 && (config.rune_audio_enabled || config.hostile_auto_restart_enabled),
             "声纹识别",
-        ),
-        (
-            TERROR_ZONE_OVERLAY_ID,
-            overlays_installed && config.enable_tz_overlay,
-            "恐怖区域悬浮窗",
         ),
         (
             STATS_OVERLAY_ID,
@@ -532,7 +510,6 @@ mod tests {
             [
                 ("desktop-pet", true),
                 ("audio-telemetry", false),
-                ("terror-zone-overlay", true),
                 ("statistics-overlay", false),
                 ("runeword-tracker", true),
             ]

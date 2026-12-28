@@ -753,12 +753,6 @@
           "markdownDescription": "Enables the get_mod_waypoints command without any pre-configured scope."
         },
         {
-          "description": "Enables the get_next_terror_zone command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-get-next-terror-zone",
-          "markdownDescription": "Enables the get_next_terror_zone command without any pre-configured scope."
-        },
-        {
           "description": "Enables the get_rune_audio_status command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-rune-audio-status",
@@ -829,12 +823,6 @@
           "type": "string",
           "const": "allow-get-tasks",
           "markdownDescription": "Enables the get_tasks command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the get_terror_zone_snapshot command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-get-terror-zone-snapshot",
-          "markdownDescription": "Enables the get_terror_zone_snapshot command without any pre-configured scope."
         },
         {
           "description": "Enables the hide_main_window command without any pre-configured scope.",
@@ -925,12 +913,6 @@
           "type": "string",
           "const": "allow-list-accounts",
           "markdownDescription": "Enables the list_accounts command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the load_overlay_geometry command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-load-overlay-geometry",
-          "markdownDescription": "Enables the load_overlay_geometry command without any pre-configured scope."
         },
         {
           "description": "Enables the load_stats_overlay_geometry command without any pre-configured scope.",
@@ -1249,12 +1231,6 @@
           "type": "string",
           "const": "allow-save-mod-waypoints",
           "markdownDescription": "Enables the save_mod_waypoints command without any pre-configured scope."
-        },
-        {
-          "description": "Enables the save_overlay_geometry command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-save-overlay-geometry",
-          "markdownDescription": "Enables the save_overlay_geometry command without any pre-configured scope."
         },
         {
           "description": "Enables the save_scene_record command without any pre-configured scope.",
@@ -1935,12 +1911,6 @@
           "markdownDescription": "Denies the get_mod_waypoints command without any pre-configured scope."
         },
         {
-          "description": "Denies the get_next_terror_zone command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-get-next-terror-zone",
-          "markdownDescription": "Denies the get_next_terror_zone command without any pre-configured scope."
-        },
-        {
           "description": "Denies the get_rune_audio_status command without any pre-configured scope.",
           "type": "string",
           "const": "deny-get-rune-audio-status",
@@ -2011,12 +1981,6 @@
           "type": "string",
           "const": "deny-get-tasks",
           "markdownDescription": "Denies the get_tasks command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the get_terror_zone_snapshot command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-get-terror-zone-snapshot",
-          "markdownDescription": "Denies the get_terror_zone_snapshot command without any pre-configured scope."
         },
         {
           "description": "Denies the hide_main_window command without any pre-configured scope.",
@@ -2107,12 +2071,6 @@
           "type": "string",
           "const": "deny-list-accounts",
           "markdownDescription": "Denies the list_accounts command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the load_overlay_geometry command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-load-overlay-geometry",
-          "markdownDescription": "Denies the load_overlay_geometry command without any pre-configured scope."
         },
         {
           "description": "Denies the load_stats_overlay_geometry command without any pre-configured scope.",
@@ -2431,12 +2389,6 @@
           "type": "string",
           "const": "deny-save-mod-waypoints",
           "markdownDescription": "Denies the save_mod_waypoints command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the save_overlay_geometry command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-save-overlay-geometry",
-          "markdownDescription": "Denies the save_overlay_geometry command without any pre-configured scope."
         },
         {
           "description": "Denies the save_scene_record command without any pre-configured scope.",
@@ -2773,12 +2725,6 @@
           "type": "string",
           "const": "statistics-overlay-commands",
           "markdownDescription": "Allows the statistics overlay to operate telemetry and window focus without administrative account or process commands."
-        },
-        {
-          "description": "Allows the Terror Zone overlay to read configuration and forecast data and persist only its own placement.",
-          "type": "string",
-          "const": "terror-zone-overlay-commands",
-          "markdownDescription": "Allows the Terror Zone overlay to read configuration and forecast data and persist only its own placement."
         },
         {
           "description": "No features are enabled by default, as we believe\nthe clipboard can be inherently dangerous and it is \napplication specific if read and/or write access is needed.\n\nClipboard interaction needs to be explicitly enabled.\n",

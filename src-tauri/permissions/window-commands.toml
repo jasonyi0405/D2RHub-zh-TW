@@ -25,7 +25,7 @@ commands.allow = [
   "runeword_get_progress", "runeword_set_completed", "runeword_replace_completed",
   "runeword_set_wanted", "runeword_add_runes", "runeword_set_always_on_top", "runeword_open_window", "runeword_export_progress",
   "save_window_geometry", "load_window_geometry",
-  "save_overlay_geometry", "load_overlay_geometry", "save_stats_overlay_geometry", "load_stats_overlay_geometry",
+  "save_stats_overlay_geometry", "load_stats_overlay_geometry",
   "restore_window_placement", "save_window_placement", "set_auxiliary_window_visible",
   "recover_auxiliary_windows", "save_theme", "detect_saved_games_path", "detect_global_saved_games_path",
     "get_steam_installation",
@@ -51,7 +51,6 @@ commands.allow = [
   "snapshot_processes", "wait_for_new_process", "exit_app", "open_logs_dir", "open_user_guide",
   "activate_application_runtime",
   "get_application_disclosure_acceptance", "accept_application_disclosure",
-  "get_terror_zone_snapshot", "get_next_terror_zone",
   "get_audio_mod_setup_state", "get_mod_capsule_pool", "scan_mod_capsule_pool", "unpack_mod_capsule", "open_mods_directory",
   "set_mod_auto_exit_on_death_enabled",
   "get_mod_waypoints", "save_mod_waypoints",
@@ -65,15 +64,6 @@ commands.allow = [
   "save_stats_page_preferences", "get_scene_avg_time", "get_scene_stats", "delete_scene_record", "open_stats_page",
   "get_app_version", "install_update", "check_cloud_version", "check_path_exists", "write_log",
   "set_bongo_cat_input_visible", "set_shortcut_capture_active", "validate_shortcut_availability"
-]
-
-[[permission]]
-identifier = "terror-zone-overlay-commands"
-description = "Allows the Terror Zone overlay to read configuration and forecast data and persist only its own placement."
-commands.allow = [
-  "get_global_config", "list_accounts", "get_terror_zone_snapshot",
-  "load_overlay_geometry", "save_overlay_geometry", "restore_window_placement", "save_window_placement",
-  "write_log"
 ]
 
 [[permission]]

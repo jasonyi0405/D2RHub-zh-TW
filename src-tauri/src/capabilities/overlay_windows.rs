@@ -3,7 +3,6 @@ use crate::{domain::config::GlobalConfig, state::SharedState, window_placement};
 use std::sync::Arc;
 use tauri::Manager;
 
-const TERROR_ZONE_OVERLAY_LABEL: &str = "overlay";
 const STATS_OVERLAY_LABEL: &str = "stats-overlay";
 const PRESERVE_PLACEMENT_MODE: &str = "preserve";
 
@@ -115,33 +114,13 @@ fn show_overlay_without_blocking(app: tauri::AppHandle, label: &'static str) {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct OverlayVisibility {
-    terror_zone: bool,
-    stats: bool,
-}
-
-impl OverlayVisibility {
-    fn from_config(config: Option<&GlobalConfig>) -> Self {
-        Self {
-            terror_zone: config
-                .map(|config| {
-                    config.optional_module_runtime_allowed(
-                        crate::domain::config::OPTIONAL_MODULE_OVERLAYS,
-                    ) && config.enable_tz_overlay
-                })
-                .unwrap_or(false),
-            stats: config
-                .map(|config| {
-                    config.optional_module_runtime_allowed(
-                        crate::domain::config::OPTIONAL_MODULE_OVERLAYS,
-                    ) && config.optional_module_runtime_allowed(
-                        crate::domain::config::OPTIONAL_MODULE_AUTOMATION,
-                    ) && config.enable_stats_overlay
-                })
-                .unwrap_or(false),
-        }
-    }
+fn stats_overlay_wanted(config: Option<&GlobalConfig>) -> bool {
+    config.is_some_and(|config| {
+        config.optional_module_runtime_allowed(crate::domain::config::OPTIONAL_MODULE_OVERLAYS)
+            && config
+                .optional_module_runtime_allowed(crate::domain::config::OPTIONAL_MODULE_AUTOMATION)
+            && config.enable_stats_overlay
+    })
 }
 
 pub(crate) fn restore_after_main_hidden(app: &tauri::AppHandle) {
@@ -149,11 +128,7 @@ pub(crate) fn restore_after_main_hidden(app: &tauri::AppHandle) {
         .try_state::<SharedState>()
         .filter(|state| state.optional_runtime_ready())
         .and_then(|state| state.configuration().snapshot());
-    let visibility = OverlayVisibility::from_config(config.as_ref());
-    if visibility.terror_zone {
-        show_overlay_without_blocking(app.clone(), TERROR_ZONE_OVERLAY_LABEL);
-    }
-    if visibility.stats {
+    if stats_overlay_wanted(config.as_ref()) {
         show_overlay_without_blocking(app.clone(), STATS_OVERLAY_LABEL);
     }
 }
@@ -163,46 +138,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn missing_config_keeps_both_overlays_hidden() {
-        assert_eq!(
-            OverlayVisibility::from_config(None),
-            OverlayVisibility {
-                terror_zone: false,
-                stats: false,
-            }
-        );
+    fn missing_config_keeps_the_overlay_hidden() {
+        assert!(!stats_overlay_wanted(None));
     }
 
     #[test]
-    fn overlay_switches_are_evaluated_independently() {
-        let mut config = GlobalConfig {
-            feature_profile_prompt_revision:
-                crate::domain::config::CURRENT_FEATURE_PROFILE_PROMPT_REVISION,
-            enable_tz_overlay: false,
-            enable_stats_overlay: true,
-            installed_optional_modules: vec![
-                crate::domain::config::OPTIONAL_MODULE_OVERLAYS.to_string(),
-                crate::domain::config::OPTIONAL_MODULE_AUTOMATION.to_string(),
-            ],
-            ..GlobalConfig::default()
-        };
-
-        assert_eq!(
-            OverlayVisibility::from_config(Some(&config)),
-            OverlayVisibility {
-                terror_zone: false,
-                stats: true,
-            }
-        );
-
-        config.enable_tz_overlay = true;
-        config.enable_stats_overlay = false;
-        assert_eq!(
-            OverlayVisibility::from_config(Some(&config)),
-            OverlayVisibility {
-                terror_zone: true,
-                stats: false,
-            }
-        );
+    fn only_the_statistics_switch_decides() {
+        for (terror_zone, stats) in [(false, true), (true, false), (true, true), (false, false)] {
+            let config = GlobalConfig {
+                feature_profile_prompt_revision:
+                    crate::domain::config::CURRENT_FEATURE_PROFILE_PROMPT_REVISION,
+                enable_tz_overlay: terror_zone,
+                enable_stats_overlay: stats,
+                installed_optional_modules: vec![
+                    crate::domain::config::OPTIONAL_MODULE_OVERLAYS.to_string(),
+                    crate::domain::config::OPTIONAL_MODULE_AUTOMATION.to_string(),
+                ],
+                ..GlobalConfig::default()
+            };
+            assert_eq!(stats_overlay_wanted(Some(&config)), stats);
+        }
     }
 }

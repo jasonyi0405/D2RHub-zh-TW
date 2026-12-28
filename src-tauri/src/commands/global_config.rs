@@ -1387,6 +1387,53 @@ mod validation_tests {
         }
     }
 
+    /// The Terror Zone window is gone, but going back to an older version must find its switch.
+    #[test]
+    fn the_old_terror_zone_switch_is_kept_and_decides_nothing() {
+        for (switch, stats, installed) in [
+            (true, true, true),
+            (true, false, true),
+            (true, false, false),
+            (false, true, true),
+            (false, false, true),
+            (false, false, false),
+        ] {
+            let root = temp_dir(&format!("old_tz_switch_{switch}_{stats}_{installed}"));
+            let path = root.join("global_config.json");
+            let modules = if installed {
+                vec![
+                    OPTIONAL_MODULE_OVERLAYS.to_string(),
+                    OPTIONAL_MODULE_AUTOMATION.to_string(),
+                ]
+            } else {
+                Vec::new()
+            };
+            let mut file = serde_json::to_value(GlobalConfig {
+                enable_tz_overlay: switch,
+                enable_stats_overlay: stats,
+                installed_optional_modules: modules.clone(),
+                ..GlobalConfig::default()
+            })
+            .unwrap();
+            // What the previous version wrote: on when either window was.
+            file["enable_overlay"] = serde_json::json!(switch || stats);
+            std::fs::write(&path, serde_json::to_vec_pretty(&file).unwrap()).unwrap();
+
+            for _ in 0..2 {
+                let config = GlobalConfig::load(root.to_str().unwrap()).unwrap();
+                assert_eq!(config.enable_tz_overlay, switch);
+                assert_eq!(config.enable_stats_overlay, stats);
+                assert_eq!(config.enable_overlay, stats);
+                assert_eq!(config.installed_optional_modules, modules);
+                let saved: serde_json::Value =
+                    serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+                assert_eq!(saved["enable_tz_overlay"], switch);
+                assert_eq!(saved["enable_overlay"], stats);
+            }
+            let _ = std::fs::remove_dir_all(root);
+        }
+    }
+
     #[test]
     fn legacy_paths_are_migrated_to_the_detected_edition() {
         let root = temp_dir("legacy_region_path_migration");
@@ -2856,10 +2903,6 @@ impl GlobalConfig {
             .get("enable_overlay")
             .and_then(serde_json::Value::as_bool)
             .unwrap_or_else(default_enable_overlay);
-        let legacy_tz_overlay_enabled = value
-            .get("enable_tz_overlay")
-            .and_then(serde_json::Value::as_bool)
-            .unwrap_or(legacy_combined_overlay_enabled);
         let legacy_stats_overlay_enabled = value
             .get("enable_stats_overlay")
             .and_then(serde_json::Value::as_bool)
@@ -3035,9 +3078,8 @@ impl GlobalConfig {
             // that a user had opted into an optional capability. Promote those
             // active features to installed modules instead of hiding their UI.
             let recognition_installed = legacy_audio_enabled || legacy_stats_overlay_enabled;
-            let overlays_installed = legacy_tz_overlay_enabled || recognition_installed;
             config.installed_optional_modules = [
-                overlays_installed.then_some(OPTIONAL_MODULE_OVERLAYS),
+                recognition_installed.then_some(OPTIONAL_MODULE_OVERLAYS),
                 legacy_pet_enabled.then_some(OPTIONAL_MODULE_PET),
                 recognition_installed.then_some(OPTIONAL_MODULE_AUTOMATION),
                 legacy_room_automation_enabled.then_some(OPTIONAL_MODULE_ROOM_AUTOMATION),
@@ -3051,9 +3093,9 @@ impl GlobalConfig {
         if config.normalize_optional_module_configuration() {
             migrated = true;
         }
-        let combined_overlay_enabled = config.enable_tz_overlay || config.enable_stats_overlay;
-        if config.enable_overlay != combined_overlay_enabled {
-            config.enable_overlay = combined_overlay_enabled;
+        // The value of the removed Terror Zone window is kept, but decides nothing.
+        if config.enable_overlay != config.enable_stats_overlay {
+            config.enable_overlay = config.enable_stats_overlay;
             migrated = true;
         }
 
@@ -3448,37 +3490,8 @@ impl GlobalConfig {
         serde_json::from_str::<WindowGeometry>(&content).ok()
     }
 
-    fn overlay_geometry_path(app_data_dir: &str) -> PathBuf {
-        Path::new(app_data_dir).join("overlay_geometry.json")
-    }
-
     fn stats_overlay_geometry_path(app_data_dir: &str) -> PathBuf {
         Path::new(app_data_dir).join("stats_overlay_geometry.json")
-    }
-
-    /// 保存悬浮窗几何
-    pub fn save_overlay_geometry_fn(
-        app_data_dir: &str,
-        geo: &WindowGeometry,
-    ) -> Result<(), AppError> {
-        let dir = Path::new(app_data_dir);
-        if !dir.exists() {
-            std::fs::create_dir_all(dir).map_err(|e| AppError::ConfigWriteError(e.to_string()))?;
-        }
-        let path = Self::overlay_geometry_path(app_data_dir);
-        let content = serde_json::to_string_pretty(geo)?;
-        std::fs::write(&path, content).map_err(|e| AppError::ConfigWriteError(e.to_string()))?;
-        Ok(())
-    }
-
-    /// 加载悬浮窗几何
-    pub fn load_overlay_geometry_fn(app_data_dir: &str) -> Option<WindowGeometry> {
-        let path = Self::overlay_geometry_path(app_data_dir);
-        if !path.exists() {
-            return None;
-        }
-        let content = std::fs::read_to_string(&path).ok()?;
-        serde_json::from_str::<WindowGeometry>(&content).ok()
     }
 
     pub fn save_stats_overlay_geometry_fn(
@@ -3818,7 +3831,6 @@ pub fn switch_feature_profile(
         })?;
     crate::stats::stop_stats_api_and_wait().map_err(AppError::ConfigWriteError)?;
     for label in [
-        crate::auxiliary_windows::TERROR_ZONE_OVERLAY_LABEL,
         crate::auxiliary_windows::STATS_OVERLAY_LABEL,
         crate::auxiliary_windows::DESKTOP_PET_LABEL,
     ] {
@@ -4168,30 +4180,6 @@ pub fn load_window_geometry(
     Ok(GlobalConfig::load_geometry(&state.app_data_dir))
 }
 
-/// 保存悬浮窗几何信息（位置+尺寸）
-#[tauri::command(async)]
-pub fn save_overlay_geometry(
-    state: tauri::State<'_, SharedState>,
-    geometry: WindowGeometry,
-) -> Result<(), AppError> {
-    let _geometry = state.window_placement_io.lock();
-    if state
-        .window_writes_suspended
-        .load(std::sync::atomic::Ordering::Acquire)
-    {
-        return Ok(());
-    }
-    GlobalConfig::save_overlay_geometry_fn(&state.app_data_dir, &geometry)
-}
-
-/// 加载悬浮窗几何信息
-#[tauri::command]
-pub fn load_overlay_geometry(
-    state: tauri::State<'_, SharedState>,
-) -> Result<Option<WindowGeometry>, AppError> {
-    Ok(GlobalConfig::load_overlay_geometry_fn(&state.app_data_dir))
-}
-
 #[tauri::command(async)]
 pub fn save_stats_overlay_geometry(
     state: tauri::State<'_, SharedState>,
@@ -4223,7 +4211,7 @@ pub fn save_theme(
     theme: String,
     window: tauri::Window,
 ) -> Result<(), AppError> {
-    let is_overlay = window.label() == "overlay";
+    let is_overlay = window.label() == crate::auxiliary_windows::STATS_OVERLAY_LABEL;
     let _ = mutate_loaded_global_config(state.inner(), window.app_handle(), move |cfg| {
         if is_overlay {
             cfg.theme_overlay = theme;

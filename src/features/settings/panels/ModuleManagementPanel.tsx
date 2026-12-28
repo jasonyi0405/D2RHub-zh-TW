@@ -15,7 +15,7 @@ interface ModuleManagementPanelProps {
 }
 
 const MODULES: readonly { id: OptionalModuleTabId; icon: LucideIcon; benefit: string; enBenefit: string }[] = [
-  { id: "overlays", icon: Monitor, benefit: "在游戏旁查看恐怖区域和本局统计。", enBenefit: "Keep Terror Zones and run statistics beside your game." },
+  { id: "overlays", icon: Monitor, benefit: "在游戏旁查看本局统计。", enBenefit: "Keep run statistics beside your game." },
   { id: "automation", icon: ScanEye, benefit: "自动识别场景和掉落，记录每一轮刷图。", enBenefit: "Recognize scenes and drops, and keep a history of your runs." },
   { id: "room-automation", icon: Route, benefit: "主账号创建房间，其他账号按顺序跟随。", enBenefit: "Create a room on the primary account and bring the others along." },
   { id: "pet", icon: Cat, benefit: "用桌面角色呈现输入反馈与运行状态。", enBenefit: "A desktop companion with input reactions and status feedback." },
@@ -53,8 +53,8 @@ export function ModuleManagementPanel({ config, installedModules, onInstall, onU
     }
     if (module === "automation") {
       return en
-        ? "Recognition and statistics will stop. The independent Terror Zone window keeps its current setting."
-        : "识别与场景统计将停止，独立的恐怖区域窗口保持当前设置。";
+        ? "Recognition and statistics will stop."
+        : "识别与场景统计将停止。";
     }
     return en ? "This feature will stop. Your preferences are kept for later." : "此功能将停止运行，已有配置会保留。";
   };
@@ -77,11 +77,11 @@ export function ModuleManagementPanel({ config, installedModules, onInstall, onU
                 <div className="extension-title"><h3>{name}</h3><span>{installed ? (en ? "Added" : "已添加") : (en ? "Not added" : "未添加")}</span></div>
                 <p>{en ? enBenefit : benefit}</p>
                 {!installed && id === "automation" && <small>{en
-                  ? "Also adds Desktop Overlays and turns on statistics and Terror Zone windows."
-                  : "同时添加桌面悬浮窗，并开启统计与恐怖区域窗口。"}</small>}
+                  ? "Also adds Desktop Overlays and turns on the statistics window."
+                  : "同时添加桌面悬浮窗，并开启统计窗口。"}</small>}
                 {!installed && id === "overlays" && <small>{en
-                  ? "Starts with the Terror Zone window."
-                  : "添加后默认开启恐怖区域窗口。"}</small>}
+                  ? "The statistics window also needs Recognition & Stats."
+                  : "统计窗口还需要添加“识别与统计”。"}</small>}
               </div>
               <div className="extension-actions">
                 {installed ? <>

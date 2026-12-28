@@ -1,4 +1,4 @@
-import { MINI_OVERLAY_MIN_HEIGHT } from "./overlaySizing";
+export {};
 
 const g = globalThis as any;
 const fs = g.process.getBuiltinModule("fs");
@@ -34,26 +34,21 @@ const tauriConfig = JSON.parse(fs.readFileSync(tauriConfigPath, "utf8")) as {
 const permissions = new Set(capability.permissions ?? []);
 
 assert(
-  capability.windows?.includes("overlay") === true,
-  "the TZ overlay window is covered by the default capability",
+  !capability.windows?.includes("overlay")
+    && !tauriConfig.app?.windows?.some((window) => window.label === "overlay")
+    && !fs.existsSync(path.join(path.dirname(capabilityPath), "overlay.json")),
+  "the removed Terror Zone window has no native window or permissions left",
 );
 assert(
   capability.windows?.includes("stats-overlay") === true,
   "the statistics overlay window is covered by the default capability",
 );
 const auxiliaryWindows = tauriConfig.app?.windows?.filter((window) =>
-  ["overlay", "stats-overlay", "bongo-cat"].includes(window.label ?? ""));
+  ["stats-overlay", "bongo-cat"].includes(window.label ?? ""));
 assert(
-  auxiliaryWindows?.length === 3
+  auxiliaryWindows?.length === 2
     && auxiliaryWindows.every((window) => window.create === false),
   "all auxiliary WebViews are declared as lazy native windows",
-);
-assert(
-  tauriConfig.app?.windows?.find((window) => window.label === "overlay")?.minHeight
-    === MINI_OVERLAY_MIN_HEIGHT
-    && tauriConfig.app?.windows?.find((window) => window.label === "overlay")?.minWidth
-      === 220,
-  "the native TZ overlay minimums match its one-row content and horizontal floor",
 );
 const statsWindow = tauriConfig.app?.windows?.find((window) => window.label === "stats-overlay");
 assert(

@@ -11,8 +11,8 @@ export function useAuxiliaryWindowActions(language?: string) {
 
   const locateWindow = async (label: AuxiliaryWindowLabel) => {
     const names = language === "en-US"
-      ? { overlay: "Terror Zone Broadcast", "stats-overlay": "Run Statistics", "bongo-cat": "Cat Overlay" }
-      : { overlay: "邪恶区域播报窗口", "stats-overlay": "场景统计窗口", "bongo-cat": "猫咪悬浮窗" };
+      ? { "stats-overlay": "Run Statistics", "bongo-cat": "Cat Overlay" }
+      : { "stats-overlay": "场景统计窗口", "bongo-cat": "猫咪悬浮窗" };
     const name = names[label];
     setWindowPlacementBusy(label);
     try {

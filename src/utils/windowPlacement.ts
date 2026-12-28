@@ -1,6 +1,6 @@
 import { invokeCommand } from "../platform/tauri";
 
-export type AuxiliaryWindowLabel = "overlay" | "stats-overlay" | "bongo-cat";
+export type AuxiliaryWindowLabel = "stats-overlay" | "bongo-cat";
 export type WindowPlacementTarget = "preserve" | "main" | "cursor" | "primary";
 
 export interface WindowPlacementOutcome {
