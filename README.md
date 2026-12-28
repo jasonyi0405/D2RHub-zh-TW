@@ -1,3 +1,24 @@
+> [!IMPORTANT]
+> **這是個人修改版，不是官方版本。** 以作者 gjy991229 的 [D2RHub](https://github.com/gjy991229/D2RHub) 1.0.5 為底修改，修訂標示是 `zh-TW-r21`。
+> 要用官方版本，請到[作者的儲存庫](https://github.com/gjy991229/D2RHub/releases/latest)下載。這個版本的問題請不要回報給作者。
+
+這個版本改了什麼：
+
+- **繁體中文**：介面、提示、安裝程式、使用手冊和統計頁都有繁體中文，原本的簡體中文和英文保留。
+- **TZ 追蹤條**：直接顯示在遊戲視窗上的威脅區域資訊，取代原來的 TZ 播報視窗。
+- **技能倒數**：按下技能鍵後，在遊戲視窗上顯示圖示和剩餘時間，每個帳號可以用自己的配置。
+- **開新房浮動按鈕**：主號遊戲畫面上的按鈕，連按兩下建立新房間。
+- **符文之語追蹤器**：每個帳號分開記錄完成進度、想做的和手上的符文。
+- **Mod 加工**：雙擊 Esc 退回大廳、敵對時只退房、可以保留原 Mod 的暫停選單、可以使用自己的 D2RNav 資料夾，導航加工前逐項核對遊戲原版檔案。
+- **啟動**：六組常用方案和快捷鍵、每個方案自己的 FPS 上限、登入網頁用無痕視窗開啟。
+- **更新**：有官方新版時只顯示提示，不會下載或安裝，避免蓋掉這個版本。
+
+加工器也是修改版，原作在 [d2r-audio-mod](https://github.com/gjy991229/d2r-audio-mod)。維護、合併新版和建置方法見[繁中維護說明](docs/zh-TW-maintenance.md)。授權和署名沿用作者的 [MIT License](LICENSE) 與[第三方聲明](THIRD_PARTY_NOTICES.md)。
+
+以下是作者原本的說明。
+
+---
+
 <div align="center">
   <img src="public/logo.png" alt="D2RHub" width="96" />
   <h1>D2RHub</h1>
@@ -40,7 +61,3 @@ D2RHub is a local Windows tool for managing multiple Diablo II: Resurrected acco
 项目有权授权的源码与原创素材采用 [MIT License](LICENSE)，第三方素材与商标见 [第三方声明](THIRD_PARTY_NOTICES.md)。D2RHub 是非官方第三方项目，与 Blizzard Entertainment 无隶属、授权或背书关系。
 
 [报告问题](https://github.com/gjy991229/D2RHub/issues) · [参与讨论](https://github.com/gjy991229/D2RHub/discussions)
-
-## 本機繁中修訂
-
-本機 `zh-TW-r3` 以 v0.9.123 為基準，補齊設定中心、帳號頁籤、快捷鍵欄位與 Mod 加工進度訊息的繁中入口；星號常用方案與啟動方案快捷鍵皆支援 6 組。保留 TZ 繁中、帳號 Mod 指派背景執行及雙擊 Esc／敵對返回遊戲大廳客製。官方簡中、英文及來源版本保留；操作、固定來源、驗證限制與再次建置請見 [繁中維護說明](docs/zh-TW-maintenance.md)。
