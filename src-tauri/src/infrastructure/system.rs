@@ -5,12 +5,18 @@ use tauri::Manager;
 
 use crate::application::multi_instance::{GameWindowIdentity, GameWindowPort, WindowPosition};
 use crate::error::AppError;
-use crate::infrastructure::process::{kill_processes_by_name, shared_system, silent_cmd};
+use crate::infrastructure::process::{shared_system, silent_cmd};
 use crate::launch_context::paths_have_same_identity;
+
+tokio::task_local! {
+    static LAUNCH_TASK_ID: u64;
+}
 
 /// 启动进度事件（通过 Tauri event 推送到前端）
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LaunchProgress {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task_id: Option<u64>,
     pub account_id: String,
     pub step: String,
     pub status: String, // "pending" | "running" | "ok" | "error"
@@ -18,8 +24,13 @@ pub struct LaunchProgress {
 }
 
 impl LaunchProgress {
+    pub(crate) async fn in_task<F: std::future::Future>(id: u64, future: F) -> F::Output {
+        LAUNCH_TASK_ID.scope(id, future).await
+    }
+
     pub fn new(account_id: &str, step: &str, status: &str, message: &str) -> Self {
         Self {
+            task_id: LAUNCH_TASK_ID.try_with(|id| *id).ok(),
             account_id: account_id.to_string(),
             step: step.to_string(),
             status: status.to_string(),
@@ -251,24 +262,17 @@ pub fn kill_all_d2r_processes() -> Result<(), AppError> {
     Ok(())
 }
 
-/// 优雅关闭战网（战网默认会拦截关闭信号最小化到托盘，无法正常关闭）
-/// 缓冲 1.5 秒让 Battle.net.exe 将认证状态持久化到注册表，然后强杀。
-/// Agent.exe 不参与 token 管理——此处杀 Agent 仅为多开管理需要。
-pub fn graceful_kill_bnet(_timeout_secs: u64) -> bool {
-    // 缓冲 1.5 秒，让 Battle.net.exe 有足够时间将 token 写入注册表
-    std::thread::sleep(std::time::Duration::from_millis(1500));
-
-    // 只有确认进程退出才报告成功；调用方可据此决定是否安全回写账号状态。
-    kill_processes_by_name(&["Battle.net.exe", "Agent.exe"]).is_ok()
+fn process_name_matches(actual: &std::ffi::OsStr, expected: &str) -> bool {
+    actual.eq_ignore_ascii_case(expected)
 }
 
-/// 记录进程快照（用于后续对比判断新进程）
+/// Use the same Windows name comparison as the subsequent launch polls.
 pub fn snapshot_processes(process_name: String) -> Vec<u32> {
     let mut pids = vec![];
     let mut sys = shared_system().lock().unwrap_or_else(|e| e.into_inner());
     sys.refresh_processes(sysinfo::ProcessesToUpdate::All);
     for (pid, proc) in sys.processes() {
-        if proc.name().to_string_lossy() == process_name {
+        if process_name_matches(proc.name(), &process_name) {
             pids.push(pid.as_u32());
         }
     }
@@ -603,28 +607,6 @@ pub fn close_handle(pid: u32, hid: &str) -> Result<(), AppError> {
 
 pub(crate) fn executable_paths_match(actual: &std::path::Path, expected: &std::path::Path) -> bool {
     paths_have_same_identity(actual, expected)
-}
-
-fn count_bnet_in_for_path(sys: &System, battle_net_path: &str) -> usize {
-    let expected = std::path::Path::new(battle_net_path);
-    sys.processes()
-        .values()
-        .filter(|process| {
-            process
-                .name()
-                .to_string_lossy()
-                .eq_ignore_ascii_case("Battle.net.exe")
-                && process
-                    .exe()
-                    .is_some_and(|actual| executable_paths_match(actual, expected))
-        })
-        .count()
-}
-
-pub fn count_bnet_processes_for_path(battle_net_path: &str) -> usize {
-    let mut sys = shared_system().lock().unwrap_or_else(|e| e.into_inner());
-    sys.refresh_processes(ProcessesToUpdate::All);
-    count_bnet_in_for_path(&sys, battle_net_path)
 }
 
 // ── Windows API 按键模拟与窗口控制（纯 Rust，零外部进程）──
@@ -2012,6 +1994,23 @@ pub fn get_visible_window_position(hwnd: isize) -> Option<(i32, i32)> {
 
 #[cfg(test)]
 mod region_process_tests {
+    #[test]
+    fn process_baseline_includes_mixed_case_names_but_not_other_executables() {
+        use std::ffi::OsStr;
+        assert!(super::process_name_matches(
+            OsStr::new("d2r.exe"),
+            "D2R.exe"
+        ));
+        assert!(super::process_name_matches(
+            OsStr::new("D2R.EXE"),
+            "D2R.exe"
+        ));
+        assert!(!super::process_name_matches(
+            OsStr::new("D2R.exe.old"),
+            "D2R.exe"
+        ));
+    }
+
     #[test]
     fn runtime_directory_comes_from_the_game_executable_and_rejects_other_processes() {
         let actual = std::path::Path::new("actual-install/D2R.exe");

@@ -33,6 +33,7 @@ pub(crate) fn render_stats_template(
     api_token: &str,
     theme: &str,
     language: &str,
+    reduced_motion: bool,
 ) -> String {
     let port = api_port.to_string();
     let language = match language {
@@ -58,6 +59,8 @@ pub(crate) fn render_stats_template(
             "{{STATS_API_PORT}}" => &port,
             "{{STATS_API_TOKEN}}" => api_token,
             "{{STATS_THEME}}" => normalize_stats_theme(theme),
+            "{{STATS_MOTION}}" if reduced_motion => "reduced",
+            "{{STATS_MOTION}}" => "full",
             "{{UI_LANGUAGE}}" => language,
             _ => marker,
         });
@@ -82,6 +85,7 @@ mod tests {
             "test-token",
             "sand",
             "zh-TW",
+            true,
         );
 
         assert!(rendered.contains("<html lang=\"zh-CN\" data-theme=\"sand\">"));
@@ -90,6 +94,7 @@ mod tests {
         assert!(!rendered.contains("{{STATS_API_PORT}}"));
         assert!(!rendered.contains("{{STATS_API_TOKEN}}"));
         assert!(!rendered.contains("{{STATS_THEME}}"));
+        assert!(rendered.contains("data-motion=\"reduced\""));
         assert!(!rendered.contains("{{STATS_PREFERENCES}}"));
         assert!(rendered.contains("preset-countess"));
         assert!(rendered.contains("content=\"zh-TW\""));
@@ -116,12 +121,20 @@ mod tests {
         let preferences = r#"{"filter":"{{STATS_DATA}}"}"#;
         let token = "literal-{{STATS_API_PORT}}";
         let template =
-            "{{UI_LANGUAGE}} {{STATS_DATA}} {{STATS_PREFERENCES}} {{STATS_API_TOKEN}} {{UNKNOWN}}";
-        let rendered =
-            render_stats_template(template, data, preferences, 1234, token, "light", "zh-TW");
+            "{{UI_LANGUAGE}} {{STATS_DATA}} {{STATS_PREFERENCES}} {{STATS_API_TOKEN}} {{UNKNOWN}} {{STATS_MOTION}}";
+        let rendered = render_stats_template(
+            template,
+            data,
+            preferences,
+            1234,
+            token,
+            "light",
+            "zh-TW",
+            true,
+        );
         assert_eq!(
             rendered,
-            format!("zh-TW {data} {preferences} {token} {{{{UNKNOWN}}}}")
+            format!("zh-TW {data} {preferences} {token} {{{{UNKNOWN}}}} reduced")
         );
     }
 

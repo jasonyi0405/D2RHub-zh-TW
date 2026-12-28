@@ -144,6 +144,15 @@ struct ScannedMod {
     issue: Option<String>,
 }
 
+fn references_backup(config: &GlobalConfig, edition: &str, arguments: &str) -> bool {
+    let Ok(Some(name)) = active_mod_name(arguments) else {
+        return false;
+    };
+    crate::audio_mod::backup_original_name(&name).is_some()
+        && crate::lightweight_mod::installation_root(config, edition)
+            .is_ok_and(|game| crate::audio_mod::is_source_only_backup(&game.join("mods"), &name))
+}
+
 fn scan_installations(config: &GlobalConfig) -> Vec<ScannedMod> {
     let mut scanned = Vec::new();
     for edition in ["CN", "Global", "Steam"] {
@@ -155,6 +164,9 @@ fn scan_installations(config: &GlobalConfig) -> Vec<ScannedMod> {
             continue;
         }
         for installed in installed_mods(&mods) {
+            if installed.source_only {
+                continue;
+            }
             let light = if !installed.requires_unpack
                 && installed.feature_groups.is_empty()
                 && !installed.update_required
@@ -358,7 +370,9 @@ fn merge_legacy_entries(
         .collect::<HashSet<_>>();
     let mut changed = false;
     for (edition, arguments) in legacy_arguments(config) {
-        if known.insert((edition.clone(), arguments.clone())) {
+        if !references_backup(config, &edition, &arguments)
+            && known.insert((edition.clone(), arguments.clone()))
+        {
             payload.custom_entries.push(CustomModEntry {
                 id: format!("custom:{}", uuid::Uuid::new_v4().simple()),
                 edition,
@@ -444,6 +458,12 @@ fn build_pool(
             let processed =
                 !entry.installed.feature_groups.is_empty() || entry.installed.update_required;
             ModCapsule {
+                nav_version: entry.installed.nav_version.clone(),
+                nav_latest: entry
+                    .installed
+                    .nav_version
+                    .as_ref()
+                    .map(|_| crate::audio_mod::nav_catalog::latest()),
                 id: entry.id.clone(),
                 edition: entry.edition.clone(),
                 name: entry.installed.name.clone(),
@@ -470,7 +490,11 @@ fn build_pool(
             }
         })
         .collect::<Vec<_>>();
-    capsules.extend(payload.custom_entries.iter().map(|entry| {
+    capsules.extend(payload.custom_entries.iter().filter_map(|entry| {
+        // Existing custom presets can still point at backups from earlier Hub versions.
+        if references_backup(config, &entry.edition, &entry.launch_arguments) {
+            return None;
+        }
         let (
             feature_groups,
             source_mod_name,
@@ -487,7 +511,14 @@ fn build_pool(
                     m.edition == entry.edition && m.installed.name.eq_ignore_ascii_case(&name)
                 })
             });
-        ModCapsule {
+        Some(ModCapsule {
+            nav_version: linked.and_then(|m| m.installed.nav_version.clone()),
+            nav_latest: linked.and_then(|m| {
+                m.installed
+                    .nav_version
+                    .as_ref()
+                    .map(|_| crate::audio_mod::nav_catalog::latest())
+            }),
             requires_unpack: linked.is_some_and(|m| m.installed.requires_unpack),
             unpack_recovery_required: linked.is_some_and(|m| m.installed.unpack_recovery_required),
             id: entry.id.clone(),
@@ -507,7 +538,7 @@ fn build_pool(
             ready: !linked.is_some_and(|m| m.installed.unpack_recovery_required),
             deletable: true,
             assigned_account_ids: Vec::new(),
-        }
+        })
     }));
     capsules.sort_by(|left, right| {
         left.edition
@@ -592,13 +623,67 @@ fn scan_pool_locked(state: &SharedState, app: &tauri::AppHandle) -> Result<ModCa
     Ok(build_pool(&config, generation, &payload, &scanned))
 }
 
+/// Resolve selections from the live catalog without assigning them to accounts.
+pub(crate) fn launch_mod_choices(
+    state: &SharedState,
+    app: &tauri::AppHandle,
+    choices: &HashMap<String, Option<String>>,
+) -> Result<HashMap<String, String>, String> {
+    if choices.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let _guard = lock_catalog()?;
+    let pool = scan_pool_locked(state, app)?;
+    choices
+        .iter()
+        .map(|(account, id)| {
+            let args = match id {
+                None => String::new(),
+                Some(id) => {
+                    let edition = pool
+                        .accounts
+                        .iter()
+                        .find(|a| a.account_id == *account)
+                        .and_then(|a| a.edition.as_deref())
+                        .ok_or("账号未关联游戏版本")?;
+                    pool.capsules
+                        .iter()
+                        .find(|m| {
+                            m.id == *id
+                                && m.edition == edition
+                                && m.ready
+                                && !m.requires_unpack
+                                && !m.unpack_recovery_required
+                        })
+                        .ok_or("临时 Mod 不可用，请重新选择")?
+                        .launch_arguments
+                        .clone()
+                }
+            };
+            Ok((account.clone(), args))
+        })
+        .collect()
+}
+
 #[tauri::command]
 pub async fn get_mod_capsule_pool(
     app: tauri::AppHandle,
     state: tauri::State<'_, SharedState>,
 ) -> Result<ModCapsulePool, String> {
     let shared = state.inner().clone();
-    run_catalog_task(move || scan_pool_locked(&shared, &app)).await
+    let mut pool = run_catalog_task(move || scan_pool_locked(&shared, &app)).await?;
+    if pool.capsules.iter().any(|c| c.nav_version.is_some()) {
+        // Never hold the catalog lock during a network request.
+        crate::audio_mod::nav_catalog::refresh().await;
+        let latest = crate::audio_mod::nav_catalog::latest();
+        for capsule in &mut pool.capsules {
+            if let Some(version) = &capsule.nav_version {
+                capsule.update_required |= crate::downloads::version_newer(&latest, version);
+                capsule.nav_latest = Some(latest.clone());
+            }
+        }
+    }
+    Ok(pool)
 }
 
 #[tauri::command]
@@ -606,6 +691,7 @@ pub async fn scan_mod_capsule_pool(
     app: tauri::AppHandle,
     state: tauri::State<'_, SharedState>,
 ) -> Result<ModCapsulePool, String> {
+    crate::audio_mod::nav_catalog::refresh().await;
     get_mod_capsule_pool(app, state).await
 }
 
@@ -708,6 +794,9 @@ pub fn add_mod_capsule(
         load_payload_with_recovery(state.inner(), &app, &config, &scanned)?;
     let config = state.configuration().snapshot().unwrap_or(config);
     let pool = build_pool(&config, generation, &payload, &scanned);
+    if references_backup(&config, &edition, &launch_arguments) {
+        return Err("源 Mod 备份只能用于加工，不能作为启动预设".into());
+    }
     if pool
         .capsules
         .iter()
@@ -747,6 +836,9 @@ pub fn update_mod_capsule(
         .find(|capsule| capsule.id == capsule_id)
         .cloned()
         .ok_or_else(|| "要编辑的 Mod 胶囊已不存在".to_string())?;
+    if references_backup(&config, &current.edition, &launch_arguments) {
+        return Err("源 Mod 备份只能用于加工，不能作为启动预设".into());
+    }
     if pool.capsules.iter().any(|capsule| {
         capsule.id != current.id
             && capsule.edition == current.edition
@@ -1142,6 +1234,8 @@ mod tests {
 
     fn sample_capsule(edition: &str, origin: &str) -> ModCapsule {
         ModCapsule {
+            nav_version: None,
+            nav_latest: None,
             requires_unpack: false,
             unpack_recovery_required: false,
             id: scanned_capsule_id(edition, "Sample"),
@@ -1327,11 +1421,51 @@ mod tests {
     }
 
     #[test]
+    fn same_name_backups_are_available_only_as_processing_sources() {
+        let fixture = CatalogFixture::new();
+        let name = format!("Sample_backup_{}", "a".repeat(32));
+        let mods = fixture.root.join("cn-game/mods");
+        std::fs::create_dir_all(mods.join(&name).join("Sample.mpq")).unwrap();
+        std::fs::create_dir_all(mods.join("Sample/Sample.mpq")).unwrap();
+        let other = fixture.root.join("global-game/mods").join(&name);
+        std::fs::create_dir_all(other.join(format!("{name}.mpq"))).unwrap();
+        let source = installed_mods(&mods)
+            .into_iter()
+            .find(|entry| entry.name == name)
+            .unwrap();
+        assert!(source.source_only && source.source_eligible);
+        let arguments = format!("-mod {name} -txt");
+        fixture.account("acount1", Some("CN"), &arguments);
+        let scanned = scan_installations(&fixture.config);
+        let mut payload = ModCatalogPayload::default();
+        assert!(!merge_legacy_entries(
+            &fixture.config,
+            &scanned,
+            &mut payload
+        ));
+        payload.custom_entries.push(CustomModEntry {
+            id: "custom:backup".into(),
+            edition: "CN".into(),
+            launch_arguments: arguments,
+        });
+        let pool = build_pool(&fixture.config, 1, &payload, &scanned);
+        assert!(pool.capsules.iter().all(|capsule| {
+            capsule.edition != "CN" || (capsule.name == "Sample" && capsule.ready)
+        }));
+        assert!(pool.capsules.iter().any(|capsule| {
+            capsule.edition == "Global" && capsule.name == name && capsule.ready
+        }));
+        assert!(pool.accounts[0].selected_capsule_id.is_none());
+    }
+
+    #[test]
     fn legacy_arguments_become_custom_only_when_they_do_not_match_a_scan_preset() {
         let scanned = ScannedMod {
             id: scanned_capsule_id("CN", "Sample"),
             edition: "CN".to_string(),
             installed: InstalledMod {
+                source_only: false,
+                nav_version: None,
                 requires_unpack: false,
                 unpack_recovery_required: false,
                 name: "Sample".to_string(),

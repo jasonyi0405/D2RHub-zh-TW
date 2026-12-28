@@ -62,14 +62,17 @@ describe("Modal focus management", () => {
     expect(closeSettings).not.toHaveBeenCalled();
   });
 
-  it("ignores backdrop clicks while supporting the dialog's context action and Escape", () => {
+  it("ignores backdrop clicks while supporting right click outside the dialog and Escape", () => {
     const close = vi.fn();
-    render(<Modal open onClose={close} title="Settings" closeOnContextMenu><p>Settings content</p></Modal>);
+    render(<Modal open onClose={close} title="Settings" closeOnContextMenu>
+      <input aria-label="Nickname" />
+    </Modal>);
     const dialog = screen.getByRole("dialog");
     fireEvent.click(dialog);
-    fireEvent.contextMenu(dialog);
+    expect(fireEvent.contextMenu(screen.getByLabelText("Nickname"))).toBe(true);
+    fireEvent.contextMenu(screen.getByRole("heading", { name: "Settings" }));
     expect(close).not.toHaveBeenCalled();
-    fireEvent.contextMenu(screen.getByText("Settings content"));
+    fireEvent.contextMenu(dialog);
     fireEvent.keyDown(window, { key: "Escape" });
     expect(close).toHaveBeenCalledTimes(2);
   });

@@ -1,5 +1,5 @@
-import { prefersReducedMotion } from "../../store/motionPreference";
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { useExitPresence } from "../../hooks/useExitPresence";
+import { type ReactNode, type RefObject, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
@@ -38,8 +38,8 @@ export function Modal({
   const backdropRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const dialogId = useRef(Symbol("dialog"));
-  const [mounted, setMounted] = useState(open);
-  const [closing, setClosing] = useState(false);
+  const mounted = useExitPresence(open, backdropRef);
+  const closing = !open;
 
   useEffect(() => {
     if (!open) return;
@@ -50,27 +50,6 @@ export function Modal({
       if (index !== -1) openDialogs.splice(index, 1);
     };
   }, [open]);
-
-  useEffect(() => {
-    if (open) {
-      setMounted(true);
-      setClosing(false);
-      return;
-    }
-
-    if (!mounted) return;
-    if (prefersReducedMotion()) {
-      setMounted(false);
-      setClosing(false);
-      return;
-    }
-    setClosing(true);
-    const timer = window.setTimeout(() => {
-      setMounted(false);
-      setClosing(false);
-    }, 180);
-    return () => window.clearTimeout(timer);
-  }, [open, mounted]);
 
   useEffect(() => {
     if (!open) return;
@@ -141,6 +120,8 @@ export function Modal({
   return createPortal(
     <div
       ref={backdropRef}
+      inert={closing}
+      aria-hidden={closing || undefined}
       role="dialog"
       aria-modal="true"
       aria-label={title || "对话框"}
@@ -154,7 +135,7 @@ export function Modal({
         if (dismissible && closeOnBackdropClick && open && e.target === backdropRef.current) onClose();
       }}
       onContextMenu={(e) => {
-        if (!dismissible || !closeOnContextMenu || e.target === backdropRef.current) return;
+        if (!dismissible || !closeOnContextMenu || e.target !== backdropRef.current) return;
         e.preventDefault();
         if (open) onClose();
       }}

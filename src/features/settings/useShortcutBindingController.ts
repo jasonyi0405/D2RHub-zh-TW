@@ -133,7 +133,7 @@ export function useShortcutBindingController({
             c.shortcut_bindings_json = JSON.stringify(bindings);
           }
         });
-        showToast("success", isEnglish ? `Shortcut available: ${combo}. Save settings to apply.` : tw("快捷键 {0} 可用，保存设置后生效", { "0": combo }));
+        showToast("success", isEnglish ? `Shortcut ${combo} is available. It will apply when you switch sections or close Settings.` : tw("快捷键 {0} 可用，切换分类或关闭设置时自动保存并生效", { "0": combo }));
       } catch (error) {
         if (request === shortcutRequest.current) {
           rejectShortcut(error instanceof Error ? error.message : String(error));

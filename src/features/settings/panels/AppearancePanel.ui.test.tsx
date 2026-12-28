@@ -30,7 +30,7 @@ it("renders the screenshot's appearance descriptions and live draft language wit
   expect(screen.getByRole("heading", { name: "主程式視窗主題" })).toBeTruthy();
   expect(screen.getByText("選擇適合當前使用環境的明暗層級。")).toBeTruthy();
   expect(screen.getByText("只影響 D2RHub 介面，不改變遊戲內容和符文名稱。")).toBeTruthy();
-  expect(screen.getByText("純黑分層，高對比")).toBeTruthy();
+  expect(screen.getByText("墨黑分層，高對比")).toBeTruthy();
   expect(screen.getByText("僅調整背景層，文字和控制項保持清晰。")).toBeTruthy();
   expect(screen.getByRole("heading", { name: "字型大小" })).toBeTruthy();
   expect(screen.getByText("預設")).toBeTruthy();

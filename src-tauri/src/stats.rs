@@ -1773,10 +1773,6 @@ pub fn open_stats_page(
         .map_err(|error| format!("序列化统计页偏好失败: {error}"))?
         .unwrap_or_else(|| "null".to_string());
     let preferences_json = escape_json_for_html_script(&preferences_json);
-    let config = state.configuration().snapshot();
-    let language = config
-        .as_ref()
-        .map_or("zh-CN", |config| config.app_language.as_str());
     let html = render_stats_template(
         &template,
         &stats_json,
@@ -1784,7 +1780,8 @@ pub fn open_stats_page(
         api_port,
         &api_token,
         "sand",
-        language,
+        config.app_language.as_str(),
+        config.ui_motion == crate::domain::config::UiMotion::Reduced,
     );
 
     // 4. 写入 stateData/stats.html（使相对路径 img/ 可用）

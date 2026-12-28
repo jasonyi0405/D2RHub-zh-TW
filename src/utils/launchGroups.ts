@@ -1,4 +1,4 @@
-import { uiCopy } from "../localization/locale";
+import { normalizeUiLanguage, uiCopy } from "../localization/locale";
 import type {
   AccountMeta,
   GlobalConfig,
@@ -34,17 +34,21 @@ export interface LaunchGroupAvailability {
 export const MAX_FAVORITE_LAUNCH_GROUPS = 6;
 export const MAX_LAUNCH_SCHEME_SHORTCUTS = 6;
 
-export function launchGroupIssueReason(issue: LaunchGroupMemberIssue): string {
-  if (issue.reason === "missing") return "账号已删除";
-  if (issue.reason === "not_initialized") return "尚未初始化";
-  if (issue.reason === "token_migration") return "需要迁移 Token";
-  if (issue.reason === "missing_mod") return "Mod 已删除";
-  if (issue.reason === "missing_layout") return "请调整窗口布局绑定";
-  return "位置已删除";
+/** Without a language the source text is returned; the interface translates it as a whole. */
+export function launchGroupIssueReason(issue: LaunchGroupMemberIssue, language?: string | null): string {
+  const reason = (chinese: string, english: string) => uiCopy(chinese, english, language);
+  if (issue.reason === "missing") return reason("账号已删除", "Account deleted");
+  if (issue.reason === "not_initialized") return reason("尚未初始化", "Not initialized");
+  if (issue.reason === "token_migration") return reason("需要迁移 Token", "Token migration required");
+  if (issue.reason === "missing_mod") return reason("Mod 已删除", "Mod deleted");
+  if (issue.reason === "missing_layout") return reason("请调整窗口布局绑定", "Adjust the window layout bindings");
+  return reason("位置已删除", "Position deleted");
 }
 
-export function launchGroupIssueDetails(issues: readonly LaunchGroupMemberIssue[]): string {
-  return issues.map(issue => `${issue.account_name}：${launchGroupIssueReason(issue)}`).join("；");
+export function launchGroupIssueDetails(issues: readonly LaunchGroupMemberIssue[], language?: string | null): string {
+  const english = normalizeUiLanguage(language) === "en-US";
+  return issues.map(issue => `${issue.account_name}${english ? ": " : "："}${launchGroupIssueReason(issue, language)}`)
+    .join(english ? "; " : "；");
 }
 
 export function normalizeFavoriteLaunchGroupIds(
@@ -99,6 +103,11 @@ export function launchGroupAccountIds(group: LaunchGroup): string[] {
  * mod_list can contain additional flags, so availability must be based on
  * the selected Mod rather than the whole command line.
  */
+export function launchModLabel(argumentsValue: string, fallback: string): string {
+  const match = /(?:^|\s)-mod(?:=|\s+)(?:"([^"]+)"|'([^']+)'|([^\s]+))/i.exec(argumentsValue);
+  return match?.[1] || match?.[2] || match?.[3] || fallback;
+}
+
 function launchModName(argumentsText: string | null | undefined): string | null {
   const value = argumentsText?.trim() ?? "";
   if (!value) return null;

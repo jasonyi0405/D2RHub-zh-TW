@@ -93,6 +93,36 @@ pub(crate) fn esc_starts_next_game(groups: &[GeneratorFeatureGroup]) -> bool {
     })
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum NavMode {
+    Full,
+    Map,
+    Head,
+    Feet,
+    Off,
+}
+impl NavMode {
+    pub(crate) fn version(self, fingerprint: &str) -> Option<&str> {
+        fingerprint
+            .strip_suffix(&format!("-zhCN-{self:?}"))
+            .filter(|s| !s.is_empty())
+    }
+    pub(crate) fn id(self) -> &'static str {
+        match self {
+            Self::Full => "d2rnav_full",
+            Self::Map => "d2rnav_map",
+            Self::Head => "d2rnav_head",
+            Self::Feet => "d2rnav_feet",
+            Self::Off => "",
+        }
+    }
+    pub(crate) fn from_id(id: &str) -> Option<Self> {
+        [Self::Full, Self::Map, Self::Head, Self::Feet]
+            .into_iter()
+            .find(|mode| mode.id() == id)
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct RequestedFeatureGroups {
     pub(crate) audio_telemetry: bool,
@@ -100,6 +130,7 @@ pub(crate) struct RequestedFeatureGroups {
     pub(crate) esc_next_game: bool,
     pub(crate) scene_shortcuts: bool,
     pub(crate) party_loot: bool,
+    pub(crate) nav_mode: Option<NavMode>,
     pub(crate) jcy_inventory: bool,
     pub(crate) hostile_auto_restart: bool,
     pub(crate) auto_exit_on_death: bool,
@@ -107,7 +138,7 @@ pub(crate) struct RequestedFeatureGroups {
 
 impl RequestedFeatureGroups {
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn from_options(
+    pub(crate) fn with_navigation(
         audio_telemetry: Option<bool>,
         room_tools: Option<bool>,
         esc_next_game: Option<bool>,
@@ -116,9 +147,11 @@ impl RequestedFeatureGroups {
         hostile_auto_restart: Option<bool>,
         auto_exit_on_death: Option<bool>,
         jcy_inventory: Option<bool>,
+        nav_mode: Option<NavMode>,
     ) -> Result<Self, String> {
         // Missing fields preserve the pre-r22 command contract used by older D2RHub frontends.
         let requested = Self {
+            nav_mode,
             audio_telemetry: audio_telemetry.unwrap_or(true),
             room_tools: room_tools.unwrap_or(false),
             esc_next_game: esc_next_game.unwrap_or(false) || hostile_auto_restart.unwrap_or(false),
@@ -128,7 +161,8 @@ impl RequestedFeatureGroups {
             hostile_auto_restart: hostile_auto_restart.unwrap_or(false),
             auto_exit_on_death: auto_exit_on_death.unwrap_or(false),
         };
-        if !requested.audio_telemetry
+        if nav_mode.is_none_or(|m| m == NavMode::Off)
+            && !requested.audio_telemetry
             && !requested.room_tools
             && !requested.party_loot
             && !requested.jcy_inventory
@@ -164,17 +198,31 @@ impl RequestedFeatureGroups {
         if self.auto_exit_on_death {
             features.push("death-exit");
         }
+        if self.navigation().is_some() {
+            features.push("d2rnav");
+        }
         if self.jcy_inventory {
             features.push("inventory-stash");
         }
         features.join(",")
     }
 
+    pub(crate) fn navigation(self) -> Option<NavMode> {
+        self.nav_mode.filter(|m| *m != NavMode::Off)
+    }
     pub(crate) fn validate_present(
         self,
         groups: &[GeneratorFeatureGroup],
         audio_protocol_version: u8,
     ) -> Result<(), String> {
+        if let Some(mode) = self.nav_mode {
+            let mut installed = groups.iter().filter(|g| NavMode::from_id(&g.id).is_some());
+            if installed.next().map(|g| g.id.as_str()) != self.navigation().map(NavMode::id)
+                || installed.next().is_some()
+            {
+                return Err(format!("导航模式与请求不符 {mode:?}"));
+            }
+        }
         for (requested, id, label) in [
             (
                 self.hostile_auto_restart,
@@ -234,6 +282,9 @@ impl RequestedFeatureGroups {
             .any(|group| group.id == ESC_NEXT_GAME_FEATURE_ID);
         self.hostile_auto_restart |= groups.iter().any(|g| g.id == "hostile_auto_restart");
         self.party_loot |= groups.iter().any(|group| group.id == PARTY_LOOT_FEATURE_ID);
+        self.nav_mode = self
+            .nav_mode
+            .or_else(|| groups.iter().find_map(|g| NavMode::from_id(&g.id)));
         self.jcy_inventory |= groups
             .iter()
             .any(|group| group.id == JCY_INVENTORY_FEATURE_ID);
@@ -247,7 +298,9 @@ impl RequestedFeatureGroups {
     }
 
     pub(crate) fn all_present(self, groups: &[GeneratorFeatureGroup]) -> bool {
-        (!self.hostile_auto_restart || groups.iter().any(|g| g.id == "hostile_auto_restart"))
+        self.navigation()
+            .is_none_or(|m| groups.iter().any(|g| g.id == m.id()))
+            && (!self.hostile_auto_restart || groups.iter().any(|g| g.id == "hostile_auto_restart"))
             && (!self.audio_telemetry
                 || groups
                     .iter()
@@ -560,6 +613,14 @@ fn validate_supported_feature_group(
             }
             Ok(())
         }
+        id if NavMode::from_id(id).is_some() => {
+            // The recipe is a processor contract. The package version is display metadata.
+            if group.recipe_version == 1 {
+                Ok(())
+            } else {
+                Err("不支持的导航加工配方".into())
+            }
+        }
         JCY_INVENTORY_FEATURE_ID => {
             if !matches!(
                 (group.recipe_version, group.fingerprint.as_str()),
@@ -745,7 +806,7 @@ mod tests {
 
     #[test]
     fn hostile_processing_implies_only_esc_dependency() {
-        let selected = RequestedFeatureGroups::from_options(
+        let selected = RequestedFeatureGroups::with_navigation(
             Some(false),
             Some(false),
             Some(false),
@@ -753,6 +814,7 @@ mod tests {
             None,
             Some(true),
             Some(false),
+            None,
             None,
         )
         .unwrap();
@@ -789,7 +851,7 @@ mod tests {
 
     #[test]
     fn scene_shortcuts_are_independent_and_validate_recipe() {
-        let requested = RequestedFeatureGroups::from_options(
+        let requested = RequestedFeatureGroups::with_navigation(
             Some(false),
             Some(false),
             Some(false),
@@ -797,6 +859,7 @@ mod tests {
             None,
             None,
             Some(false),
+            None,
             None,
         )
         .unwrap();
@@ -821,7 +884,7 @@ mod tests {
 
     #[test]
     fn jcy_inventory_is_independent_and_preserved_in_upgrades() {
-        let selected = RequestedFeatureGroups::from_options(
+        let selected = RequestedFeatureGroups::with_navigation(
             Some(false),
             None,
             None,
@@ -830,6 +893,7 @@ mod tests {
             None,
             None,
             Some(true),
+            None,
         )
         .unwrap();
         assert_eq!(selected.generator_value(), "inventory-stash");
@@ -843,9 +907,10 @@ mod tests {
         selected
             .validate_present(groups, TEST_AUDIO_PROTOCOL)
             .unwrap();
-        let audio_only =
-            RequestedFeatureGroups::from_options(None, None, None, None, None, None, None, None)
-                .unwrap();
+        let audio_only = RequestedFeatureGroups::with_navigation(
+            None, None, None, None, None, None, None, None, None,
+        )
+        .unwrap();
         assert!(!audio_only.jcy_inventory);
         assert!(audio_only.include_existing_known(groups).jcy_inventory);
         for (version, fingerprint) in [
@@ -869,9 +934,10 @@ mod tests {
 
     #[test]
     fn omitted_feature_flags_keep_the_legacy_audio_command_contract() {
-        let requested =
-            RequestedFeatureGroups::from_options(None, None, None, None, None, None, None, None)
-                .unwrap();
+        let requested = RequestedFeatureGroups::with_navigation(
+            None, None, None, None, None, None, None, None, None,
+        )
+        .unwrap();
         assert!(requested.audio_telemetry);
         assert!(!requested.room_tools);
         assert!(!requested.auto_exit_on_death);
@@ -886,7 +952,7 @@ mod tests {
             fingerprint: test_audio_fingerprint(),
             reused_from_source: false,
         };
-        let requested = RequestedFeatureGroups::from_options(
+        let requested = RequestedFeatureGroups::with_navigation(
             Some(true),
             Some(true),
             Some(false),
@@ -894,6 +960,7 @@ mod tests {
             None,
             None,
             Some(false),
+            None,
             None,
         )
         .unwrap()
@@ -1036,8 +1103,9 @@ mod tests {
 
     #[test]
     fn requested_audio_must_match_the_host_protocol_and_a_supported_fingerprint() {
-        let requested = RequestedFeatureGroups::from_options(
+        let requested = RequestedFeatureGroups::with_navigation(
             Some(true),
+            None,
             None,
             None,
             None,

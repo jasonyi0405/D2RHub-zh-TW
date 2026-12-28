@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { NavigationChoice } from "./NavigationChoice";
 import { ModProcessorStatus } from "./ModProcessorStatus";
 import { useChineseUiCopy } from "../../../localization/useUiCopy";
 import { formatTaskMessage } from "../../../localization/taskMessages";
@@ -10,14 +11,19 @@ import { DoubleEscActionOption, KeepSourcePauseOption } from "./PauseMenuProcess
 import { RoomToolProcessingOptions } from "./RoomToolProcessingOptions";
 import { ModFeatureChoice } from "./ModFeatureChoice";
 import type { ModWorkflowController } from "../../mods/workflow/useModWorkflow";
-import { applicablePauseOptions, type AudioModFeatureSelection } from "../../mods/featureContract";
+import { applicablePauseOptions, navigationModeLabel, type AudioModFeatureSelection } from "../../mods/featureContract";
+import type { BatchRow } from "../../mods/workflow/batchModel";
 
 export function ModBatchPanel({ workflow }: { workflow: ModWorkflowController }) {
+  const [navigation, setNavigation] = useState(false);
   const [inventory, setInventory] = useState(false);
   const { batch, en, language } = workflow;
   const tw = useChineseUiCopy(language);
-  const candidates = (batch.inspection?.installed_mods ?? []).filter(mod => (batch.mode === "create" || batch.mode === "replace-source")
-    ? mod.source_eligible || mod.requires_unpack : mod.feature_groups.length || mod.update_required);
+  const candidates = (batch.inspection?.installed_mods ?? []).filter(mod => {
+    if (mod.source_only) return batch.mode === "create" && mod.source_eligible;
+    return batch.mode === "create" || batch.mode === "replace-source"
+      ? mod.source_eligible || mod.requires_unpack : mod.feature_groups.length || mod.update_required;
+  });
   const labels = { "replace-source": en ? "Keep source names + backup" : tw("同名加工并备份"), create: en ? "New copies" : tw("加工新副本"), augment: en ? "Add modules" : tw("增补模块"), rebuild: en ? "Update modules" : tw("模块更新") };
   const states = { blocked: en ? "Blocked" : tw("需处理"), pending: en ? "Pending" : tw("待执行"), running: en ? "Processing" : tw("处理中"), success: en ? "Complete" : tw("成功"), failed: en ? "Failed" : tw("失败"), skipped: en ? "Not started" : tw("未开始") };
   const featureLabels: [keyof AudioModFeatureSelection, string, string][] = [
@@ -39,6 +45,15 @@ export function ModBatchPanel({ workflow }: { workflow: ModWorkflowController })
     ];
   };
   const doubleEsc = !!batch.features.includeEscNextGame || !!batch.features.includeHostileAutoRestart;
+  const describeModules = ({ features, priorNav }: BatchRow) => {
+    const modules = featureLabels.filter(([key]) => features[key]).map(([, label]) => label);
+    const mode = features.navMode;
+    if (mode && (mode !== "Off" || priorNav)) {
+      const previous = priorNav && priorNav !== mode ? `${navigationModeLabel(priorNav, en, language)} → ` : "";
+      modules.push(`${en ? "Navigation" : tw("导航")} · ${previous}${navigationModeLabel(mode, en, language)}`);
+    }
+    return modules.join(en ? ", " : "、");
+  };
   const pending = batch.rows?.filter(row => row.state === "pending").length ?? 0;
   const completed = batch.rows?.filter(row => row.state === "success").length ?? 0;
   const description = batch.mode === "create" ? (en ? "Create a separate Mod for each source. Set output names below." : tw("为每个源 Mod 生成独立副本，在下方分别设置输出名称。"))
@@ -71,7 +86,7 @@ export function ModBatchPanel({ workflow }: { workflow: ModWorkflowController })
       </section>
       {batch.mode !== "rebuild" && <fieldset className="mod-processing-section mod-batch-features">
         <legend>{en ? "Modules for this batch" : tw("本批次添加的模块")}</legend>
-        <ModProcessorStatus edition={batch.edition} en={en} language={language} onInventory={setInventory} />
+        <ModProcessorStatus edition={batch.edition} en={en} language={language} onNavigation={setNavigation} onInventory={setInventory} />
         <div className="mod-feature-grid">{featureLabels.map(([key, title, detail]) => <div key={key} className="mod-feature-with-options"><ModFeatureChoice title={title} detail={key === "includeJcyInventory" && !inventory ? (en ? "This processor does not support the JCY preset." : tw("当前加工器不支持 JCY 预设。")) : detail}
           checked={!!batch.features[key] || (key === "includeEscNextGame" && !!batch.features.includeHostileAutoRestart)}
           locked={key === "includeEscNextGame" && !!batch.features.includeHostileAutoRestart}
@@ -88,7 +103,10 @@ export function ModBatchPanel({ workflow }: { workflow: ModWorkflowController })
             || (key === "includeEscNextGame" && doubleEsc && !batch.features.includeRoomTools)) && <KeepSourcePauseOption en={en}
             enabled={!!batch.features.keepSourcePause} disabled={batch.busy}
             onChange={enabled => batch.changeFeatures({ ...batch.features, keepSourcePause: enabled })} />}
-          </div>)}</div>
+          </div>)}
+          <NavigationChoice en={en} language={language} available={navigation} disabled={batch.busy}
+            mode={batch.features.navMode} onChange={navMode => batch.changeFeatures({ ...batch.features, navMode })} />
+        </div>
       </fieldset>}
       <section className="mod-processing-section mod-batch-selection">
         <div className="mod-section-toolbar">
@@ -99,7 +117,7 @@ export function ModBatchPanel({ workflow }: { workflow: ModWorkflowController })
         {batch.loading ? <p className="mod-empty-state" role="status">{en ? "Inspecting Mods…" : tw("正在检查 Mod…")}</p> : candidates.length ? <div className="mod-batch-sources">
           <div className="mod-batch-columns" aria-hidden="true"><span>{en ? "Source Mod" : tw("源 Mod")}</span><span>{batch.mode === "create" ? (en ? "Output name" : tw("输出名称")) : (en ? "Original source" : tw("原始来源"))}</span></div>
           {candidates.map(mod => <div className="mod-batch-source" data-selected={batch.selected.includes(mod.name)} data-disabled={mod.requires_unpack || undefined} key={mod.name}>
-            <label><input type="checkbox" checked={batch.selected.includes(mod.name)} disabled={mod.requires_unpack} onChange={event => batch.select(event.target.checked ? [...batch.selected, mod.name] : batch.selected.filter(name => name !== mod.name))} /><PackageOpen size={15} aria-hidden="true" /><strong data-i18n-skip>{mod.name}</strong></label>
+            <label><input type="checkbox" checked={batch.selected.includes(mod.name)} disabled={mod.requires_unpack} onChange={event => batch.select(event.target.checked ? [...batch.selected, mod.name] : batch.selected.filter(name => name !== mod.name))} /><PackageOpen size={15} aria-hidden="true" /><strong data-i18n-skip>{mod.name}{mod.source_only && (en ? " (backup)" : tw("（备份）"))}</strong></label>
             {mod.requires_unpack ? <span className="mod-section-description">{en ? "Unpack in the library first" : tw("请先在 Mod 库解压")}</span> : batch.mode === "create"
               ? <input className="settings-input" aria-label={`${mod.name} ${en ? "output name" : tw("输出名称")}`} value={batch.names[mod.name] ?? `${mod.name}-Hub`} onChange={event => batch.changeName(mod.name, event.target.value)} />
               : batch.mode === "replace-source" ? <small>{en ? "Output: " : tw("输出：")}<span data-i18n-skip>{mod.name}</span>{en ? " · Original folder retained as backup" : tw(" · 原目录加后缀备份")}</small>
@@ -115,7 +133,7 @@ export function ModBatchPanel({ workflow }: { workflow: ModWorkflowController })
         <span className="mod-batch-summary" role="status"><CheckCircle2 size={15} aria-hidden="true" />{en ? `${completed} of ${batch.rows.length} complete` : tw("{0} 项，已成功 {1} 项", { "0": batch.rows.length, "1": completed })}</span>
       </div>
       <div className="mod-batch-table-wrap"><table className="mod-batch-table"><thead><tr><th>{en ? "Source / original" : tw("来源／原始 Mod")}</th><th>{en ? "Target" : tw("目标")}</th><th>{en ? "Operation" : tw("操作")}</th><th>{en ? "Result" : tw("结果")}</th></tr></thead>
-        <tbody>{batch.rows.map(row => <tr key={row.source} data-state={row.state}><td>{row.sourceModName ?? (en ? "Original game" : tw("原版游戏"))}</td><td><strong data-i18n-skip>{row.name}</strong></td><td><span data-i18n-skip>{labels[row.mode]}</span><p className="micro-meta">{featureLabels.filter(([key]) => row.features[key]).map(([, label]) => label).join(en ? ", " : "、")}</p>{row.features.includeRoomTools && <p className="micro-meta">{row.features.roomToolsDefaultHell
+        <tbody>{batch.rows.map(row => <tr key={row.source} data-state={row.state}><td>{row.sourceModName ?? (en ? "Original game" : tw("原版游戏"))}</td><td><strong data-i18n-skip>{row.name}</strong></td><td><span data-i18n-skip>{labels[row.mode]}</span><p className="micro-meta">{describeModules(row)}</p>{row.features.includeRoomTools && <p className="micro-meta">{row.features.roomToolsDefaultHell
             ? (en ? "Create game: default to Hell" : tw("创建房间：默认地狱"))
             : (en ? "Create game: choose difficulty manually" : tw("创建房间：手动选择难度"))}</p>}{pauseSummary(row.features).map(text => <p className="micro-meta" key={text}>{text}</p>)}</td><td><span className="mod-batch-state" data-state={row.state}>{states[row.state]}</span>{row.message && <p>{formatTaskMessage(row.message, workflow.language)}</p>}
           {row.state === "running" && batch.progress && <><p>{formatTaskMessage(batch.progress.message, workflow.language)}</p><ProgressBar value={batch.progress.percent} label={row.name} /></>}</td></tr>)}</tbody></table></div>

@@ -440,7 +440,18 @@ const modCapsulePool: ModCapsulePool = {
   })),
 };
 
-if (params.get("hubSettings") === "1") {
+// audioModState=update: an existing Global Mod belongs to two accounts, not the first one.
+const updateSample = audioModState === "update" ? modCapsulePool.capsules[0] : null;
+if (updateSample) {
+  updateSample.update_required = true;
+  updateSample.source_mod_name = "jcy";
+  updateSample.assigned_account_ids = updateSample.assigned_account_ids.filter(id => accounts.some(account => account.id === id));
+  for (const account of accounts) {
+    account.is_running = false;
+    account.running_pid = null;
+    if (updateSample.assigned_account_ids.includes(account.id)) account.mod_args = updateSample.launch_arguments;
+  }
+} else if (params.get("hubSettings") === "1") {
   modCapsulePool.capsules = ["LiteHub", "MyBoAudio", "NullHub"].map((name, index) => ({
     id: `cn:${name}`, edition: "CN", name, origin: "scanned",
     launch_arguments: `-mod ${name} -txt -assettestmode 1`, default_launch_arguments: `-mod ${name} -txt -assettestmode 1`,
@@ -448,6 +459,40 @@ if (params.get("hubSettings") === "1") {
     feature_groups: index === 1 ? ["audio_telemetry", "in_game_room_tools"] : [], processed: index === 1,
     source_eligible: true, update_required: false, ready: true, deletable: true, assigned_account_ids: [],
   }));
+}
+
+function auditModUpdate(command: string, { accountId, modName }: { accountId: string; modName?: string }) {
+  if (!updateSample) return null;
+  const mod = updateSample;
+  const account = accounts.find(entry => entry.id === accountId);
+  if (command === "upgrade_audio_mod") {
+    mod.update_required = false;
+    modCapsulePool.scanned_at = new Date().toISOString();
+  } else if (command === "apply_audio_mod_to_account" && account && modName === mod.name) {
+    account.mod_args = mod.launch_arguments;
+    if (!mod.assigned_account_ids.includes(account.id)) mod.assigned_account_ids.push(account.id);
+    const selection = modCapsulePool.accounts.find(entry => entry.account_id === account.id);
+    if (selection) {
+      selection.selected_capsule_id = mod.id;
+      selection.legacy_mod_arguments = mod.launch_arguments;
+    }
+  }
+  const assigned = account ? mod.assigned_account_ids.includes(account.id) : true;
+  const current = assigned ? mod.name : account?.mod_args.match(/-mod\s+(\S+)/)?.[1] ?? null;
+  const plain = { audio_ready: false, update_required: false, source_eligible: true, feature_groups: [], audio_reusable: false, auto_exit_on_death_enabled: false };
+  return {
+    account_id: accountId, account_name: account?.display_name ?? "本机游戏 · 国际服", current_mod_name: current,
+    launch_arguments: account?.mod_args ?? mod.launch_arguments, has_txt: !!current,
+    ready: assigned, update_required: assigned && mod.update_required, recipe_version: assigned ? (mod.update_required ? 32 : 33) : null,
+    required_recipe_version: 33, build_mode: assigned ? "augment" : null, source_mod_name: assigned ? "jcy" : null,
+    feature_groups: assigned ? mod.feature_groups : [], auto_exit_on_death_enabled: false,
+    reason_code: assigned ? "ready" : "missing_mod", message: assigned ? "已安装" : "未使用此 Mod",
+    installed_mods: [
+      { ...plain, name: "highres" }, { ...plain, name: "jcy" },
+      { ...plain, name: mod.name, source_mod_name: "jcy", audio_ready: true, feature_groups: mod.feature_groups, update_required: mod.update_required },
+    ],
+    running_pid: null, session_verified: false, active_session_ready: null, active_session_update_required: null, restart_required: false,
+  };
 }
 let hubSettingsVersion = "93854";
 let hubWaypoints = [...waypointCatalog.defaults];
@@ -629,7 +674,8 @@ function installIpcMock() {
         return persistedGlobalConfig;
       }
       case "list_accounts":
-        return accounts;
+        if (params.get("accountRead") === "failed") throw new Error("模拟账号读取失败");
+        return { accounts, skipped: params.get("accountRead") === "partial" ? 2 : 0 };
       case "reorder_accounts": {
         const { orderedIds } = payload as { orderedIds: string[] };
         const ranks = new Map(orderedIds.map((id, index) => [id, index]));
@@ -685,8 +731,13 @@ function installIpcMock() {
         return accountSettings;
       case "get_game_settings":
         return settingsState === "missing" ? {} : systemGameSettings;
-      case "snapshot_system_settings_to_account":
-        return accountSettings;
+      case "set_settings_customized":
+      case "snapshot_system_settings_to_account": {
+        const { accountId, customized } = payload as { accountId: string; customized?: boolean };
+        const account = accounts.find(entry => entry.id === accountId);
+        if (account) account.has_customized_settings = customized ?? true;
+        return cmd === "set_settings_customized" ? null : accountSettings;
+      }
       case "get_scene_stats":
         return { avg_time: 73.4, total_runs: 218 };
       case "get_mod_capsule_pool":
@@ -722,7 +773,7 @@ function installIpcMock() {
       case "check_and_repair_configs":
         return { checked: accounts.length, repaired: [], issues: [] };
       case "get_bundled_processor_status":
-        return { ready: true, blocking_reason: null, capabilities: ["jcy_inventory"] };
+        return { ready: true, blocking_reason: null, capabilities: ["jcy_inventory", "d2rnav"] };
       case "get_mod_resources":
         return {
           catalog: { release_url: "https://github.com/gjy991229/D2rHub/releases", assets: [
@@ -742,7 +793,11 @@ function installIpcMock() {
       case "get_rune_audio_status":
         return { running: !!externalSelection && persistedGlobalConfig.rune_audio_enabled, account_id: null, source_id: externalSelection ? recognitionSourceId(persistedGlobalConfig) : null,
           target_pid: externalSelection?.pid ?? null, last_error: null, captured_frames: 0, audio_peak: 0, decoded_packets: 0, rune_events: 0, item_events: 0, scene_ocr_events: 0, last_marker: null, last_confidence: null, last_detected_at: null, diagnostic_recording: false, diagnostic_recording_path: null };
+      case "upgrade_audio_mod":
+      case "apply_audio_mod_to_account":
+        return auditModUpdate(cmd, payload as { accountId: string; modName: string });
       case "get_audio_mod_setup_state":
+        if (updateSample) return auditModUpdate(cmd, payload as { accountId: string });
         if ((payload as { edition?: string })?.edition) return {
           account_id: "", account_name: "本机游戏 · 国际服", current_mod_name: "jcy-tz", launch_arguments: "-mod jcy-tz -txt", has_txt: true, ready: true, update_required: false, recipe_version: 33, required_recipe_version: 33, build_mode: "augment", source_mod_name: "jcy", feature_groups: ["audio_telemetry"], auto_exit_on_death_enabled: false, reason_code: "ready", message: "准备完成", installed_mods: [{ name: "jcy", audio_ready: false, update_required: false, source_eligible: true, feature_groups: [], audio_reusable: false }], running_pid: null, session_verified: false, active_session_ready: null, active_session_update_required: null, restart_required: false,
         };
@@ -1112,6 +1167,16 @@ function AuditRuntime() {
         }
 
         const { default: App } = await import("./App");
+        if (params.get("activity") === "1") {
+          const { useLaunch } = await import("./store/launch");
+          const base = { task_id: 42, account_id: accounts[0].id, timestamp: new Date().toISOString() };
+          useLaunch.setState({ logs: [
+            { ...base, task_id: 41, account_id: accounts[1].id, step: "done", status: "ok", message: "启动完成" },
+            { ...base, step: "game", status: "ok", message: "游戏进程已启动" },
+            { ...base, step: "cleanup", status: "warning", message: "认证状态未回写：检测到其他或路径不明的战网客户端，请关闭后重试" },
+            { ...base, step: "done", status: "error", message: "等待登录超时，已停止队列" },
+          ] });
+        }
         if (!cancelled) setContent(<App />);
       } catch (error) {
         if (!cancelled) {

@@ -1,3 +1,4 @@
+import { uiCopy } from "../../localization/locale";
 import type { AudioModFeatureGroup, InstalledAudioMod } from "../../store/types";
 
 export interface AudioModPrepareProgress {
@@ -16,7 +17,21 @@ export interface AudioModPrepareResult {
   feature_groups: AudioModFeatureGroup[];
 }
 
+export const navigationModes = ["Full", "Map", "Head", "Feet"] as const;
+export type NavMode = typeof navigationModes[number] | "Off";
+const navigationLabels: Record<NavMode, readonly [string, string]> = {
+  Full: ["全屏", "Full screen"], Map: ["小地图", "Minimap"],
+  Head: ["头顶", "Above character"], Feet: ["脚下", "At feet"], Off: ["关闭", "Off"],
+};
+export function navigationModeLabel(mode: NavMode, en: boolean, language?: string | null) {
+  return uiCopy(navigationLabels[mode][0], navigationLabels[mode][1], en ? "en-US" : language);
+}
+export function installedNavigation(groups: readonly string[]) {
+  return navigationModes.find(mode => groups.includes("d2rnav_" + mode.toLowerCase()));
+}
+
 export interface AudioModFeatureSelection {
+  navMode?: NavMode;
   includeAudioTelemetry: boolean;
   includeSceneAudio?: boolean;
   includeRoomTools: boolean;
@@ -107,6 +122,7 @@ export function audioModFeatureInvokeOptions(
       ? { roomToolsDefaultHell: selection.roomToolsDefaultHell } : {}),
     includeEscNextGame: !!selection.includeHostileAutoRestart || (selection.includeEscNextGame ?? false),
     includeSceneShortcuts: selection.includeSceneShortcuts ?? false,
+    ...(selection.navMode ? { navMode: selection.navMode } : {}),
     ...(selection.includeJcyInventory ? { includeJcyInventory: true } : {}),
     includePartyLoot: selection.includePartyLoot ?? false,
     includeHostileAutoRestart: selection.includeHostileAutoRestart ?? false,
@@ -119,6 +135,7 @@ export function hasSelectedAudioModFeature(
 ): boolean {
   return selection.includeAudioTelemetry
     || selection.includeRoomTools
+    || (!!selection.navMode && selection.navMode !== "Off")
     || selection.includeJcyInventory
     || selection.includeSceneShortcuts
     || selection.includePartyLoot
@@ -134,6 +151,7 @@ export function selectedAudioModFeatureAddsCapability(
   return (
     (selection.includeAudioTelemetry && !installedGroups.includes(AUDIO_TELEMETRY_FEATURE_ID))
     || (selection.includeRoomTools && !installedGroups.includes(IN_GAME_ROOM_TOOLS_FEATURE_ID))
+    || (!!selection.navMode && selection.navMode !== (installedNavigation(installedGroups) ?? "Off"))
     || (selection.includeJcyInventory && !installedGroups.includes(JCY_INVENTORY_FEATURE_ID))
     || (selection.includeSceneShortcuts && !installedGroups.includes(SCENE_SHORTCUTS_FEATURE_ID))
     || (selection.includePartyLoot && !installedGroups.includes(PARTY_LOOT_FEATURE_ID))

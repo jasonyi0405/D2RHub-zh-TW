@@ -109,6 +109,17 @@ pub(super) async fn run_audio_mod_generator(
     };
     let default_options = super::rebuild::AudioOptions::default();
     let options = audio_options.unwrap_or(&default_options);
+    let mut generator_features = requested_features;
+    if let Some(mode) = requested_features.nav_mode {
+        let needs_package = super::nav_resource::needed(source_directory, mode)?;
+        if !needs_package {
+            // An additive build copies the installed navigation resources.
+            generator_features.nav_mode = None;
+            if generator_features.generator_value().is_empty() {
+                generator_features.nav_mode = Some(mode);
+            }
+        }
+    }
     let mut arguments = vec![
         command_name.to_string(),
         "--game".to_string(),
@@ -124,7 +135,7 @@ pub(super) async fn run_audio_mod_generator(
         "--gain".to_string(),
         options.gain.to_string(),
         "--features".to_string(),
-        requested_features.generator_value().to_string(),
+        generator_features.generator_value(),
     ];
     arguments.extend(pause_options.arguments(requested_features));
     if let Some(source) = source_directory {
@@ -158,6 +169,25 @@ pub(super) async fn run_audio_mod_generator(
         arguments.push("--inventory-preset".to_string());
         arguments.push(preset.to_string_lossy().into_owned());
     }
+    // Keep the extraction alive until the managed child exits, including cancellation.
+    let _nav_stage = if let Some(mode) = generator_features.navigation() {
+        progress_floor = 20.min(progress_ceiling);
+        emit_prepare_progress(
+            app,
+            Some(task),
+            account_id,
+            "navigation",
+            progress_floor.min(12),
+            "正在准备 D2RNav 导航资源…",
+        );
+        let (stage, path) =
+            super::nav_resource::prepare(app, state, task, mode, progress_floor).await?;
+        arguments.push("--nav-dir".into());
+        arguments.push(path.to_string_lossy().into_owned());
+        Some(stage)
+    } else {
+        None
+    };
     arguments.push("--events".to_string());
 
     let mut command = managed_process::command(processor);
@@ -237,13 +267,14 @@ mod tests {
     use super::*;
 
     fn features(rooms: bool, esc: bool, hostile: bool) -> RequestedFeatureGroups {
-        RequestedFeatureGroups::from_options(
+        RequestedFeatureGroups::with_navigation(
             Some(true),
             Some(rooms),
             Some(esc),
             None,
             None,
             Some(hostile),
+            None,
             None,
             None,
         )

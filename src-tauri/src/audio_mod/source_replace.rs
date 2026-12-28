@@ -26,9 +26,12 @@ fn journal_path(root: &Path, id: &str) -> PathBuf {
 
 pub(super) fn commit(root: &Path, name: &str, stage: &Path, id: &str) -> Result<String, String> {
     generated_audio_mod_name(name)?;
+    // Generator validation returns a canonical Windows path.
+    let relative = PathBuf::from(format!(".d2rhub-source-stage-{id}")).join(name);
     if id.len() != 32
         || !id.bytes().all(|b| b.is_ascii_hexdigit())
-        || stage != root.join(format!(".d2rhub-source-stage-{id}")).join(name)
+        || (stage != root.join(&relative)
+            && stage != canonical_safe_mods_root(root)?.join(&relative))
     {
         return Err("同名加工暂存目录无效".into());
     }
@@ -86,6 +89,13 @@ pub(super) fn commit(root: &Path, name: &str, stage: &Path, id: &str) -> Result<
 }
 
 pub(super) fn recover(root: &Path) -> Result<(), String> {
+    recover_with_guard(root, &|_| Ok(()))
+}
+
+pub(super) fn recover_with_guard(
+    root: &Path,
+    check_idle: &dyn Fn(&str) -> Result<(), String>,
+) -> Result<(), String> {
     if !root.exists() {
         return Ok(());
     }
@@ -113,6 +123,7 @@ pub(super) fn recover(root: &Path) -> Result<(), String> {
         if journal.id != id || journal.backup != backup_name(&journal.name, id) {
             return Err("同名加工恢复路径无效".into());
         }
+        check_idle(&journal.name)?;
         let target = root.join(&journal.name);
         let backup = root.join(&journal.backup);
         if path_exists_no_follow(&backup)? {
@@ -179,7 +190,14 @@ mod tests {
             .unwrap(),
         )
         .unwrap();
-        recover(&root).unwrap();
+        let guarded = super::super::recover_replacements_with_guard(&root, |name| {
+            assert_eq!(name, "MYMOD");
+            Err("in use".into())
+        });
+        assert_eq!(guarded.unwrap_err(), "in use");
+        assert!(journal_path(&root, &id).exists());
+        assert!(root.join("MYMOD/broken.txt").is_file());
+        super::super::recover_replacements_with_guard(&root, |_| Ok(())).unwrap();
         assert_eq!(
             std::fs::read(root.join("MYMOD/original.txt")).unwrap(),
             b"keep"
@@ -209,7 +227,11 @@ mod tests {
             .unwrap(),
         )
         .unwrap();
-        recover(&root).unwrap();
+        super::super::recover_replacements_with_guard(&root, |name| {
+            assert_eq!(name, "MYMOD");
+            Ok(())
+        })
+        .unwrap();
         assert_eq!(
             std::fs::read(root.join("MYMOD/original.txt")).unwrap(),
             b"original"

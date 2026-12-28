@@ -151,6 +151,12 @@ pub(crate) fn recover_updates(_app: &tauri::AppHandle, state: &SharedState) -> R
         for edition in ["CN", "Global", "Steam"] {
             if let Ok(path) = crate::lightweight_mod::installation_root(&c, edition) {
                 crate::resource_install::recover(&path.join("mods"))?;
+                if let Err(error) = crate::audio_mod::recover_idle_replacements(state, &c, &path) {
+                    crate::logger::report_background_error(
+                        "Mod",
+                        &format!("{edition} 同名加工或更新仍待恢复：{error}"),
+                    );
+                }
             }
         }
     }
@@ -551,7 +557,12 @@ fn archive_path(name: &str, expected_root: &str) -> Result<PathBuf, String> {
     }
     Ok(pieces.iter().collect())
 }
-fn extract(zip: &Path, stage: &Path, name: &str, task: &TaskHandle) -> Result<(), String> {
+pub(crate) fn extract(
+    zip: &Path,
+    stage: &Path,
+    name: &str,
+    task: &TaskHandle,
+) -> Result<(), String> {
     let mut archive = zip::ZipArchive::new(fs::File::open(zip).map_err(err)?).map_err(err)?;
     if archive.len() > 100_000 {
         return Err("资源文件数量过多".into());
@@ -589,7 +600,7 @@ fn extract(zip: &Path, stage: &Path, name: &str, task: &TaskHandle) -> Result<()
                 return Err("解压大小不符".into());
             }
         }
-        if i % 100 == 0 {
+        if name != "D2RNav" && i % 100 == 0 {
             let _ = task.update(
                 80 + (i * 15 / count.max(1)) as u8,
                 "extract",

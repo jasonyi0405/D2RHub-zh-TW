@@ -37,6 +37,109 @@ use crate::rune_audio::{
 
 const TEST_TRANSACTION_ID: &str = "0123456789abcdef0123456789abcdef";
 
+#[test]
+fn backup_markers_require_a_valid_name_and_exact_transaction_suffix() {
+    let name = format!("MyMod_BACKUP_{TEST_TRANSACTION_ID}");
+    assert_eq!(super::backup_original_name(&name), Some("MyMod"));
+    for invalid in [
+        "Foo_backup_1",
+        &format!("{}_backup_{TEST_TRANSACTION_ID}", "../Foo"),
+        &format!("Foo_backup_{TEST_TRANSACTION_ID}x"),
+        &format!("Foo_backup_{:032}", "g"),
+    ] {
+        assert!(super::backup_original_name(invalid).is_none());
+    }
+}
+
+fn write_loot_fixture(parent: &std::path::Path, version: u32) {
+    use serde_json::json;
+    let fingerprint = match version {
+        2 => "party-loot-v2;native-party-row;jcy=1;launch=immediate",
+        3 => "party-loot-v3;native-party-row;portrait-position;launch=immediate",
+        4 => crate::domain::mod_processing::PARTY_LOOT_FINGERPRINT,
+        _ => unreachable!(),
+    };
+    let mut manifest = current_audio_manifest("Loot");
+    manifest["feature_groups"] = json!([{
+        "id":"party_loot","recipe_version":version,"fingerprint":fingerprint
+    }]);
+    write_test_audio_mod(parent, "Loot", manifest);
+    let layouts = parent
+        .join("Loot/Loot.mpq")
+        .join(ROOM_TOOL_LAYOUT_DIRECTORY);
+    std::fs::create_dir_all(&layouts).unwrap();
+    let write = |file: &str, doc| {
+        std::fs::write(layouts.join(file), serde_json::to_vec(&doc).unwrap()).unwrap()
+    };
+    write(
+        "HudWarningshd.json",
+        json!({"children":[{
+            "type":"TimerWidget","fields":{"time":-1,"message":"PanelManager:OpenPanel:D2RHubPartyLoot"}
+        }]}),
+    );
+    write(
+        "hireablespanelhd.json",
+        json!({"fields":{"rect":{"x":1,"y":2},"nextIconOffset":{"y":100}}}),
+    );
+    let rect = match version {
+        2 => json!({"x":80,"y":20}),
+        3 => json!({"x":0,"y":0}),
+        _ => json!({"x":-0.8,"y":2.4,"scale":1.6}),
+    };
+    write(
+        "D2RHubPartyLoothd.json",
+        json!({
+            "name":"D2RHubPartyLoot","type":"PartyPanel","children":[{
+                "name":"ListContainer","fields":{"rect":{"x":1}},"children":[{
+                    "name":"FriendsListTemplate","fields":{"rect":{"y":2,"height":100}},"children":[{
+                        "name":"LootBodyButton","type":"ToggleButtonWidget","fields":{
+                            "onClickMessage":"PartyPanelMessage:ToggleLootBody","filename":"PANEL\\Party\\LootBody",
+                            "untoggledFrame":0,"toggledFrame":4,"rect":rect
+                        }
+                    }]
+                }]
+            }]
+        }),
+    );
+}
+
+#[test]
+fn previous_loot_can_roll_back_then_commit_but_cannot_be_a_new_candidate() {
+    for version in [2, 3] {
+        let root = TemporaryDirectory::create(test_mods_directory("legacy_loot_upgrade")).unwrap();
+        let mods = root.path();
+        let staging = mods.join(format!(".d2rhub-upgrade-stage-{TEST_TRANSACTION_ID}"));
+        let staged = staging.join("Loot");
+        let backup = mods.join(format!(".d2rhub-upgrade-backup-{TEST_TRANSACTION_ID}"));
+        write_loot_fixture(mods, version);
+        let required = validate_audio_mod(mods, "Loot").unwrap().feature_groups;
+        write_loot_fixture(&staging, version);
+        assert!(write_replace_journal(mods, "Loot", &staged, &backup, &required).is_err());
+        write_loot_fixture(&staging, 4);
+        let journal = write_replace_journal(mods, "Loot", &staged, &backup, &required).unwrap();
+        std::fs::rename(mods.join("Loot"), &backup).unwrap();
+        let blocked = super::recover_replacements_with_guard(mods, |name| {
+            assert_eq!(name, "Loot");
+            Err("busy".into())
+        });
+        assert_eq!(blocked.unwrap_err(), "busy");
+        assert!(journal.is_file() && backup.is_dir() && staged.is_dir());
+        recover_audio_mod_replacements(mods).unwrap();
+        assert!(!journal.exists() && !backup.exists());
+        assert_eq!(
+            validate_audio_mod(mods, "Loot").unwrap().feature_groups,
+            required
+        );
+        write_loot_fixture(&staging, 4);
+        replace_audio_mod_directory(mods, "Loot", &staged, &backup, &required).unwrap();
+        assert_eq!(
+            validate_audio_mod(mods, "Loot").unwrap().feature_groups[0].recipe_version,
+            4
+        );
+        assert!(!journal.exists() && !backup.exists());
+    }
+}
+
 fn mod_use_fixture() -> (
     TemporaryDirectory,
     crate::state::SharedState,
@@ -588,7 +691,7 @@ fn room_tools_require_a_running_pid_with_a_matching_launch_snapshot() {
 
 #[test]
 fn death_auto_exit_is_an_independent_verified_feature_group() {
-    let requested = RequestedFeatureGroups::from_options(
+    let requested = RequestedFeatureGroups::with_navigation(
         Some(false),
         Some(false),
         Some(false),
@@ -596,6 +699,7 @@ fn death_auto_exit_is_an_independent_verified_feature_group() {
         None,
         None,
         Some(true),
+        None,
         None,
     )
     .unwrap();
@@ -637,7 +741,7 @@ fn death_auto_exit_is_an_independent_verified_feature_group() {
     );
     let disabled = validate_audio_mod(&root, mod_name).unwrap();
     assert!(!disabled.auto_exit_on_death_enabled);
-    let disabled_request = RequestedFeatureGroups::from_options(
+    let disabled_request = RequestedFeatureGroups::with_navigation(
         Some(false),
         Some(false),
         Some(false),
@@ -645,6 +749,7 @@ fn death_auto_exit_is_an_independent_verified_feature_group() {
         None,
         None,
         Some(true),
+        None,
         None,
     )
     .unwrap();
@@ -1086,6 +1191,7 @@ fn generator_report_must_match_requested_and_persisted_groups() {
             esc_next_game: false,
             scene_shortcuts: false,
             party_loot: false,
+            nav_mode: None,
             jcy_inventory: false,
             hostile_auto_restart: false,
             auto_exit_on_death: false,
@@ -1111,6 +1217,7 @@ fn generator_report_must_match_requested_and_persisted_groups() {
             esc_next_game: false,
             scene_shortcuts: false,
             party_loot: false,
+            nav_mode: None,
             jcy_inventory: false,
             hostile_auto_restart: false,
             auto_exit_on_death: false,
@@ -1130,6 +1237,7 @@ fn generator_report_must_match_requested_and_persisted_groups() {
             esc_next_game: false,
             scene_shortcuts: false,
             party_loot: false,
+            nav_mode: None,
             jcy_inventory: false,
             hostile_auto_restart: false,
             auto_exit_on_death: false,
@@ -1155,6 +1263,7 @@ fn generator_report_must_match_requested_and_persisted_groups() {
             esc_next_game: false,
             scene_shortcuts: false,
             party_loot: false,
+            nav_mode: None,
             jcy_inventory: false,
             hostile_auto_restart: false,
             auto_exit_on_death: false,

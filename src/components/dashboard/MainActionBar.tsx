@@ -1,5 +1,7 @@
+import { useChineseUiCopy } from "../../localization/useUiCopy";
 import { RecognitionQuickEdit } from "./RecognitionQuickEdit";
-import { PackageOpen, Square, UserPlus } from "lucide-react";
+import { useId, useRef, useState } from "react";
+import { ChevronDown, ChevronUp, PackageOpen, Square, UserPlus } from "lucide-react";
 
 import type { LaunchGroupController } from "../../hooks/useLaunchGroupController";
 import { useAccounts } from "../../store/accounts";
@@ -16,6 +18,8 @@ import { AccountSelectionMenu } from "./AccountSelectionMenu";
 import type { BatchMode } from "../../hooks/useAccountBatch";
 import { RunewordQuickOpen } from "../../features/runewords/RunewordQuickOpen";
 import { WindowLayoutQuickControls } from "../../features/windowLayouts/WindowLayoutQuickControls";
+import { AnchoredPanel } from "../ui/AnchoredPanel";
+import "./accountScope.css";
 
 interface MainActionBarProps {
   modNotice?: boolean;
@@ -28,6 +32,7 @@ interface MainActionBarProps {
   batchUncertain?: boolean;
   launching: boolean;
   launchableAccountIds: string[];
+  hiddenAccountIds?: ReadonlySet<string>;
   launchGroups: LaunchGroupController;
   onCancelLaunch: () => void;
   onStartLaunch: (accountIds: string[]) => void;
@@ -42,11 +47,31 @@ interface MainActionBarProps {
   modCapsulePool?: ModCapsulePool | null;
 }
 
+function HiddenTargets({ names, closing, en }: { names: string[]; closing: boolean; en: boolean }) {
+  const tw = useChineseUiCopy();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const title = closing ? (en ? "Hidden accounts to close" : tw("将关闭的筛选外账号"))
+    : (en ? "Hidden accounts to launch" : tw("将启动的筛选外账号"));
+  return <>
+    <button ref={trigger} type="button" className="control-btn dashboard-hidden-targets" title={title}
+      aria-expanded={open} aria-haspopup="dialog" data-i18n-skip onClick={() => setOpen(value => !value)}>
+      {en ? `${names.length} outside filter` : tw("{0} 个在筛选外", { "0": names.length })}
+      <ChevronDown size={12} aria-hidden="true" />
+    </button>
+    <AnchoredPanel open={open} anchor={trigger} title={title} width={300} closeLabel={en ? "Close" : tw("关闭")} onClose={() => setOpen(false)}>
+      <ul className="dashboard-target-list" data-i18n-skip>
+        {names.map((name, index) => <li key={index}>{name}</li>)}
+      </ul>
+    </AnchoredPanel>
+  </>;
+}
+
 export function MainActionBar({
   modNotice, onReadModNotice, batchSelection, batchBusy, batchUncertain,
   batchSelectableIds, onSelectAllBatch, onClearBatch,
   launching,
-  launchableAccountIds,
+  launchableAccountIds, hiddenAccountIds,
   launchGroups,
   onCancelLaunch,
   onStartLaunch,
@@ -60,11 +85,19 @@ export function MainActionBar({
   showOptionalFeatures = true,
   modCapsulePool,
 }: MainActionBarProps) {
+  const tw = useChineseUiCopy();
   const { config, saving } = useGlobalConfig();
   const { accounts } = useAccounts();
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const en = language === "en-US";
+  const toolsId = useId();
+  const [toolsExpanded, setToolsExpanded] = useState(false);
   const draft = launchGroups.draft;
   const closingSelection = batchSelection?.mode === "close";
+  const targetIds = batchSelection?.mode ? batchSelection.ids : launchableAccountIds;
+  const namesById = hiddenAccountIds && new Map(accounts.map(a => [a.id, a.display_name || a.id]));
+  const hiddenNames = hiddenAccountIds && namesById
+    ? targetIds.filter(id => hiddenAccountIds.has(id)).map(id => namesById.get(id) ?? id) : [];
   const closeAction = <button type="button" onClick={onRequestKillAll}
     disabled={!!batchBusy || (closingSelection && batchUncertain)}
     title={t(closingSelection ? "account.close.selectedHint" : "account.close.allHint")}
@@ -74,6 +107,7 @@ export function MainActionBar({
       ? t("account.close.selected", { count: batchSelection.ids.length }) : t("account.close.all")}
   </button>;
 
+  const updateHint = config?.app_language === "en-US" ? "Update available" : "可更新";
   return (
     <ActionBar disabled={!!draft}>
       {launching ? (
@@ -85,11 +119,12 @@ export function MainActionBar({
         <div className="dashboard-launch-controls" role="group" aria-label={config?.app_language === "en-US" ? "Launch and close accounts" : "账号启动与关闭"}>
           {closingSelection && closeAction}
           {batchSelection?.mode !== "close" && <LaunchButton
-            count={batchSelection?.mode === "launch" ? batchSelection.ids.length : launchableAccountIds.length}
+            count={targetIds.length}
             selected={batchSelection?.mode === "launch"}
             loading={launching || !!batchBusy || !!batchUncertain || saving}
-            onClick={() => onStartLaunch(batchSelection?.mode === "launch" ? batchSelection.ids : launchableAccountIds)}
+            onClick={() => onStartLaunch(targetIds)}
           />}
+          {hiddenNames.length > 0 && <HiddenTargets names={hiddenNames} closing={closingSelection} en={en} />}
           {batchSelectableIds && onSelectAllBatch && onClearBatch && <AccountSelectionMenu
             selection={batchSelection ?? { mode: null, ids: [] }}
             selectableIds={batchSelectableIds}
@@ -109,8 +144,13 @@ export function MainActionBar({
             onToggleFavorite={group => void launchGroups.toggleFavorite(group)}
           />}
           <div className="dashboard-close-action">{!batchSelection?.mode && closeAction}</div>
+          <button className="control-btn dashboard-tools-toggle" type="button" aria-expanded={toolsExpanded}
+            aria-controls={toolsId} onClick={() => setToolsExpanded(value => !value)} data-i18n-skip>
+            {toolsExpanded ? (en ? "Fewer tools" : tw("收起工具")) : (en ? "More tools" : tw("更多工具"))}
+            {toolsExpanded ? <ChevronUp size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}
+          </button>
         </div>
-        <div className="dashboard-tool-controls">
+        <div id={toolsId} className="dashboard-tool-controls" data-expanded={toolsExpanded}>
         <div className="dashboard-quick-controls" role="group" aria-label={config?.app_language === "en-US" ? "Quick settings" : "功能快捷设置"}>
           {showOptionalFeatures && !batchSelection?.mode && (
             <RoomAutomationQuickEdit
@@ -124,10 +164,10 @@ export function MainActionBar({
           {onOpenWindowLayouts && <WindowLayoutQuickControls onOpenSettings={onOpenWindowLayouts} disabled={launching || !!batchBusy || !!draft} />}
         </div>
         <div className="dashboard-manage-controls" role="group" aria-label={config?.app_language === "en-US" ? "Management" : "管理工具"}>
-        <button type="button" className="control-btn" onClick={() => { onReadModNotice?.(); onOpenModManager(); }}>
+        <button type="button" className="control-btn mod-management-action" title={modNotice ? updateHint : undefined} onClick={() => { onReadModNotice?.(); onOpenModManager(); }}>
           <PackageOpen size={13} strokeWidth={1.9} aria-hidden="true" />
           {config?.app_language === "en-US" ? "Manage Mods" : "Mod 管理"}
-          {modNotice && <small className="mod-update-hint">{config?.app_language === "en-US" ? "Update available" : "可更新"}</small>}
+          {modNotice && <small className="mod-update-hint">{updateHint}</small>}
         </button>
         <LaunchGroupMenu
           count={config?.launch_groups.length ?? 0}

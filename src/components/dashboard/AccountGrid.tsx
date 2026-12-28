@@ -1,7 +1,10 @@
+import { useChineseUiCopy } from "../../localization/useUiCopy";
 import { prefersReducedMotion } from "../../store/motionPreference";
+import { useSelectionMotion } from "../../hooks/useSelectionMotion";
 import { useI18n } from "../../i18n";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { LayoutGrid, Rows3, Zap } from "lucide-react";
+import { AlertTriangle, LayoutGrid, Rows3, Zap } from "lucide-react";
+import { useAccounts } from "../../store/accounts";
 import { useGlobalConfig } from "../../store/globalConfig";
 import type { AccountMeta, AccountRosterView } from "../../store/types";
 import { showToast } from "../ui/Toast";
@@ -25,15 +28,26 @@ import {
 
 const LEGACY_ROSTER_VIEW_KEY = "hub-account-view";
 
+export type AccountFilter = "all" | "running" | "attention";
+
+export function matchesAccountFilter(
+  account: AccountMeta, filter: AccountFilter, issue: (account: AccountMeta) => string | null | undefined,
+) {
+  return filter === "all" || (filter === "running" ? account.is_running : !!issue(account));
+}
+
 interface AccountGridProps {
   accounts: AccountMeta[];
   children: (account: AccountMeta) => ReactNode;
   issue: (account: AccountMeta) => string | null | undefined;
   isSelectionMode?: boolean;
   onReorder: (accountIds: string[]) => void | Promise<void>;
+  filter: AccountFilter;
+  onFilterChange: (filter: AccountFilter) => void;
 }
 
-export function AccountGrid({ accounts, children, issue, isSelectionMode, onReorder }: AccountGridProps) {
+export function AccountGrid({ accounts, children, issue, isSelectionMode, onReorder, filter, onFilterChange }: AccountGridProps) {
+  const tw = useChineseUiCopy();
   const en = useI18n().language === "en-US";
   const running = accounts.filter(account => account.is_running).length;
   const configuredView = useGlobalConfig(state => state.config?.account_roster_view);
@@ -44,7 +58,8 @@ export function AccountGrid({ accounts, children, issue, isSelectionMode, onReor
   const [pendingView, setPendingView] = useState<AccountRosterView>();
   const latestViewChange = useRef(0);
   const view = pendingView ?? configuredView ?? fallbackView;
-  const [filter, setFilter] = useState<"all" | "running" | "attention">("all");
+  const filters = useSelectionMotion<HTMLDivElement>(filter);
+  const views = useSelectionMotion<HTMLDivElement>(view);
   const grid = useRef<HTMLDivElement>(null);
   const [sorting, setSorting] = useState(false);
   const [pendingOrder, setPendingOrder] = useState<string[]>();
@@ -52,14 +67,15 @@ export function AccountGrid({ accounts, children, issue, isSelectionMode, onReor
   const orderRanks = new Map(pendingOrder?.map((id, index) => [id, index]));
   const orderedAccounts = pendingOrder ? [...accounts].sort((a, b) =>
     (orderRanks.get(a.id) ?? orderRanks.size) - (orderRanks.get(b.id) ?? orderRanks.size)) : accounts;
-  const attention = orderedAccounts.filter(account => !!issue(account));
-  const visible = filter === "all" ? orderedAccounts : filter === "running" ? orderedAccounts.filter(account => account.is_running) : attention;
+  const attention = orderedAccounts.filter(account => matchesAccountFilter(account, "attention", issue));
+  const visible = filter === "all" ? orderedAccounts : filter === "attention" ? attention
+    : orderedAccounts.filter(account => matchesAccountFilter(account, filter, issue));
 
   useLayoutEffect(() => {
     if (prefersReducedMotion()) return;
     const animation = grid.current?.animate?.(
-      [{ opacity: .75, translate: "0 3px" }, { opacity: 1, translate: "0 0" }],
-      { duration: 170, easing: "ease-out" },
+      [{ opacity: .82, translate: "0 3px" }, { opacity: 1, translate: "0 0" }],
+      { duration: 160, easing: "cubic-bezier(.2,.76,.24,1)" },
     );
     return () => animation?.cancel();
   }, [view, filter]);
@@ -77,7 +93,7 @@ export function AccountGrid({ accounts, children, issue, isSelectionMode, onReor
     try {
       await patch({ account_roster_view: next });
     } catch {
-      if (latestViewChange.current === change) showToast("error", en ? "Could not save the account view" : "无法保存账号视图");
+      if (latestViewChange.current === change) showToast("error", en ? "Could not save the account view" : tw("无法保存账号视图"));
     } finally {
       if (latestViewChange.current === change) setPendingView(undefined);
     }
@@ -106,20 +122,20 @@ export function AccountGrid({ accounts, children, issue, isSelectionMode, onReor
   return (
     <div className="dashboard-accounts flex-1 overflow-auto px-5 pb-5">
       <header className="account-grid-heading">
-        <div className="roster-filters" role="group" aria-label={en ? "Filter accounts" : "筛选账号"}>
-          {([["all", en ? "All" : "全部", accounts.length], ["running", en ? "Running" : "运行中", running],
-            ["attention", en ? "Needs setup" : "待处理", attention.length]] as const).map(([id, label, count]) =>
-            <button key={id} type="button" disabled={sorting} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label} <span>{count}</span></button>)}
+        <div ref={filters} className="roster-filters" role="group" aria-label={en ? "Filter accounts" : tw("筛选账号")}>
+          {([["all", en ? "All" : tw("全部"), accounts.length], ["running", en ? "Running" : tw("运行中"), running],
+            ["attention", en ? "Needs setup" : tw("待处理"), attention.length]] as const).map(([id, label, count]) =>
+            <button key={id} type="button" disabled={sorting} aria-pressed={filter === id} onClick={() => onFilterChange(id)}>{label} <span>{count}</span></button>)}
         </div>
-        <div className="roster-views" role="group" aria-label={en ? "Account view" : "账号视图"}>
-          {([["cards", en ? "Cards" : "卡片", LayoutGrid], ["list", en ? "List" : "列表", Rows3]] as const).map(([id,label,Icon]) =>
+        <div ref={views} className="roster-views" role="group" aria-label={en ? "Account view" : tw("账号视图")}>
+          {([["cards", en ? "Cards" : tw("卡片"), LayoutGrid], ["list", en ? "List" : tw("列表"), Rows3]] as const).map(([id,label,Icon]) =>
             <button key={id} type="button" disabled={sorting} title={label} aria-label={label} aria-pressed={view === id} onClick={() => void changeView(id)}><Icon size={15} /></button>)}
         </div>
       </header>
       {view === "list" && visible.length > 0 && <div className="roster-columns" aria-hidden="true">
         {(en ? ["Account", "Region", "Active Mod", "Status", "Actions"] : ["账号名称", "区服", "当前 Mod", "状态", "操作"]).map(label => <span key={label}>{label}</span>)}
       </div>}
-      {!visible.length && <p className="roster-empty" role="status">{en ? "No accounts match this filter." : "当前筛选下没有账号。"}</p>}
+      {!visible.length && <p className="roster-empty" role="status">{en ? "No accounts match this filter." : tw("当前筛选下没有账号。")}</p>}
       <DndContext sensors={sensors} collisionDetection={closestCenter}
         onDragStart={() => setSorting(true)} onDragEnd={handleDragEnd} onDragCancel={() => setSorting(false)}>
         <SortableContext items={visible.map(account => account.id)} strategy={view === "list" ? verticalListSortingStrategy : rectSortingStrategy}>
@@ -133,12 +149,40 @@ export function AccountGrid({ accounts, children, issue, isSelectionMode, onReor
 }
 
 export function AccountGridLoading() {
+  const tw = useChineseUiCopy();
+  const en = useI18n().language === "en-US";
   return (
-    <div className="dashboard-accounts flex-1 overflow-auto px-5 pb-5" role="status" aria-label="正在读取账号" aria-busy="true">
+    <div className="dashboard-accounts flex-1 overflow-auto px-5 pb-5" role="status" aria-label={en ? "Loading accounts" : tw("正在读取账号")} aria-busy="true">
       <div className="spatial-grid">
         {[1,2,3,4,5,6].map(i => (
           <div key={i} className="skeleton rounded-xl h-[172px]" aria-hidden="true" />
         ))}
+      </div>
+    </div>
+  );
+}
+
+export function AccountReadNotice({ onMaintenance }: { onMaintenance: () => void }) {
+  const tw = useChineseUiCopy();
+  const { accounts, loading, loadAccounts, readIssue } = useAccounts();
+  const en = useI18n().language === "en-US";
+  if (!readIssue) return null;
+  const message = readIssue === "unavailable"
+    ? accounts.length
+      ? (en ? "Refresh failed. Showing the last loaded accounts." : tw("刷新账号失败，仍显示上次读取的账号。"))
+      : (en ? "Could not load accounts. Check the account folder and its permissions." : tw("无法读取账号，请检查账号目录、访问权限及配置文件。"))
+    : en ? `${readIssue.skipped} account entries could not be read.` : tw("有 {0} 条账号记录未能读取。", { "0": readIssue.skipped });
+  return (
+    <div className="account-read-notice" role="alert" data-i18n-skip>
+      <AlertTriangle size={16} aria-hidden="true" />
+      <p>{message}</p>
+      <div className="account-read-notice-actions">
+        <button className="control-btn" type="button" disabled={loading} onClick={() => void loadAccounts()}>
+          {loading ? (en ? "Retrying…" : tw("正在重试…")) : (en ? "Retry" : tw("重试"))}
+        </button>
+        <button className="control-btn" type="button" onClick={onMaintenance}>
+          {en ? "Maintenance" : tw("维护与迁移")}
+        </button>
       </div>
     </div>
   );

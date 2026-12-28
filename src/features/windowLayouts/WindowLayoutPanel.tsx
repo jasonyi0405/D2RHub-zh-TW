@@ -2,11 +2,12 @@ import { SchemeLayoutPreview } from "../../components/dashboard/SchemeLayoutPrev
 import { translateLegacyCopy } from "../../localization/legacy";
 import { useChineseUiCopy } from "../../localization/useUiCopy";
 import { layoutDisplayName } from "./displayName";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { AlignCenter, ArrowLeft, Camera, Check, ChevronDown, LayoutDashboard, Maximize, Monitor, Plus, RefreshCw, Save, Trash2 } from "lucide-react";
 import type { GlobalConfig, LayoutMonitor, LayoutSlot, WindowLayout } from "../../store/types";
 import { Toggle } from "../../components/ui/Toggle";
 import { Button } from "../../components/ui/Button";
+import { Modal } from "../../components/ui/Modal";
 import { ResolutionInput } from "../../components/ui/ResolutionInput";
 import { useAccounts } from "../../store/accounts";
 import { useLaunch } from "../../store/launch";
@@ -53,7 +54,12 @@ function PresetThumbnail({ monitors, count, resolution }: { monitors: LayoutMoni
   </svg>;
 }
 
-export function WindowLayoutPanel({ config, updateConfig, persistConfig, readDraft, onDraftChange, onSavingChange }: {
+export interface WindowLayoutHandle {
+  confirmLeave: () => Promise<boolean>;
+}
+
+export function WindowLayoutPanel({ ref, config, updateConfig, persistConfig, readDraft, onDraftChange, onSavingChange }: {
+  ref?: Ref<WindowLayoutHandle>;
   config: GlobalConfig;
   updateConfig: (updater: (config: GlobalConfig) => void) => void;
   persistConfig: (config: GlobalConfig, quiet?: boolean) => Promise<GlobalConfig | null>;
@@ -81,6 +87,8 @@ export function WindowLayoutPanel({ config, updateConfig, persistConfig, readDra
   const [feedback, setFeedback] = useState<{ text: string; error?: boolean } | null>(null);
   const [savedId, setSavedId] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmingLeave, setConfirmingLeave] = useState(false);
+  const pendingLeave = useRef<((allowed: boolean) => void) | null>(null);
   const panel = useRef<HTMLFieldSetElement>(null);
   const mounted = useRef(true);
   const loading = useRef(false);
@@ -124,6 +132,21 @@ export function WindowLayoutPanel({ config, updateConfig, persistConfig, readDra
   const capable = !!primary && primary.work_area.width >= MIN_LAYOUT_WIDTH && primary.work_area.height >= MIN_LAYOUT_HEIGHT;
   const changedDisplays = editor?.baseline && monitors.length && JSON.stringify(editor.baseline.monitors) !== JSON.stringify(monitors);
   const dirty = !!editor && (!editor.baseline || JSON.stringify(layout ?? editor.draft) !== JSON.stringify(editor.baseline));
+  const confirmLeave = async () => {
+    if (busyRef.current || pendingLeave.current) return false;
+    if (!dirty) return true;
+    return new Promise<boolean>(resolve => {
+      pendingLeave.current = resolve;
+      setConfirmingLeave(true);
+    });
+  };
+  const finishLeave = (allowed: boolean) => {
+    setConfirmingLeave(false);
+    pendingLeave.current?.(allowed);
+    pendingLeave.current = null;
+  };
+  useImperativeHandle(ref, () => ({ confirmLeave }));
+  useEffect(() => () => { pendingLeave.current?.(false); }, []);
   useEffect(() => { onDraftChange?.(dirty); }, [dirty, onDraftChange]);
   useEffect(() => () => { onDraftChange?.(false); }, [onDraftChange]);
   useEffect(() => () => { onSavingChange?.(false); }, [onSavingChange]);
@@ -178,14 +201,17 @@ export function WindowLayoutPanel({ config, updateConfig, persistConfig, readDra
     return saved;
   };
   const run = async (work: () => Promise<void>) => {
-    if (busyRef.current || launching) return;
+    if (busyRef.current || launching) return false;
     busyRef.current = true; setBusy(true); onSavingChange?.(true); setFeedback(null);
-    try { await work(); }
-    catch (error) { if (mounted.current) setFeedback({ text: errorText(error), error: true }); }
+    try { await work(); return true; }
+    catch (error) {
+      if (mounted.current) setFeedback({ text: errorText(error), error: true });
+      return false;
+    }
     finally { busyRef.current = false; onSavingChange?.(false); if (mounted.current) setBusy(false); }
   };
-  const save = (apply = false) => void run(async () => {
-    if (!layout) return;
+  const save = (apply = false) => run(async () => {
+    if (!layout) throw new Error(english ? "Wait for display detection before saving." : tw("请等待显示器检测完成后再保存。"));
     const candidate = { ...layout, name: layout.name.trim(), windows: layout.windows.map(({ window_title, ...slot }) => window_title?.trim()
       ? { ...slot, window_title: window_title.trim() } : slot) };
     const error = validateLayout(candidate);
@@ -299,7 +325,9 @@ export function WindowLayoutPanel({ config, updateConfig, persistConfig, readDra
       {displayStatus}
     </> : <>
       <header className="layout-editor-heading">
-        <Button type="button" size="sm" variant="ghost" title={dirty ? (english ? "Return without saving this draft" : tw("返回并放弃未保存的草稿")) : undefined} onClick={() => { setEditor(null); setFeedback(null); }}><ArrowLeft size={14} />{english ? "Back to layouts" : tw("返回布局列表")}</Button>
+        <Button type="button" size="sm" variant="ghost" onClick={async () => {
+          if (await confirmLeave()) { setEditor(null); setFeedback(null); }
+        }}><ArrowLeft size={14} />{english ? "Back to layouts" : tw("返回布局列表")}</Button>
         <div><h3>{editor.baseline ? (english ? "Edit layout" : tw("编辑布局")) : (english ? "New layout" : tw("新建布局"))}</h3>
           <span className="layout-draft-state">{dirty ? (english ? "Unsaved draft" : tw("草稿未保存")) : (english ? "Saved" : tw("已保存"))}</span></div>
         <Button type="button" variant="primary" loading={busy} onClick={() => save()} disabled={!layout || !capable}>
@@ -415,5 +443,18 @@ export function WindowLayoutPanel({ config, updateConfig, persistConfig, readDra
     </>}
     {monitorError && <p className="layout-error" role="alert">{errorText(monitorError)}</p>}
     {!monitorLoading && !capable && !monitorError && <p className="layout-error" role="alert">{english ? "The primary work area must be at least 800 × 600." : tw("主显示器工作区需要至少 800 × 600。")}</p>}
+    <Modal open={confirmingLeave} dismissible={!busy} onClose={() => finishLeave(false)}
+      titleIsLocalized title={english ? "Save layout changes?" : tw("保存布局修改？")}
+      footer={<>
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => finishLeave(false)}>{english ? "Keep editing" : tw("继续编辑")}</Button>
+        <Button size="sm" variant="danger" disabled={busy} onClick={() => finishLeave(true)}>{english ? "Discard" : tw("放弃修改")}</Button>
+        <Button size="sm" variant="primary" loading={busy} disabled={!layout || !capable || launching}
+          onClick={async () => finishLeave(await save())}>{english ? "Save and leave" : tw("保存并离开")}</Button>
+      </>}>
+      <p className="text-xs text-text-secondary break-words" data-i18n-skip>
+        {english ? `“${editor?.draft.name || "New layout"}” has unsaved changes. Saving keeps this layout without moving any windows.`
+          : tw("“{name}”有未保存的修改。保存后会保留布局，不会移动游戏窗口。", { name: editor?.draft.name || tw("新布局") })}
+      </p>
+    </Modal>
   </fieldset>;
 }

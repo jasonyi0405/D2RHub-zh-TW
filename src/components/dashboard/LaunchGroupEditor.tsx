@@ -164,14 +164,21 @@ export function LaunchGroupEditor({ launchGroups: controller, modCapsulePool, on
           {draft.members.map((member, index) => {
             const account = accounts.find(account => account.id === member.account_id), snapshot = member.snapshot;
             const update = (patch: Partial<typeof member>) => controller.updateMember(member.account_id, patch);
+            const savedResolution = snapshot?.game_settings["Screen Resolution (Windowed)"];
+            const savedFps = snapshot?.game_settings["Framerate Cap"];
+            const resolution = member.resolution ?? (typeof savedResolution === "string" ? savedResolution : null);
+            // A cleared cap stays empty. The saved value is only shown until the scheme sets its own.
+            const fps = member.fps ?? (!member.graphics_configured && typeof savedFps === "number" ? savedFps : null);
+            const setResolution = (value: string) => update({ resolution: value, fps: fps ?? 30, graphics_configured: true });
+            const setFps = (value: number | null) => update({ fps: value, resolution: resolution ?? "1280x720", graphics_configured: true });
             const layoutIndex = savedLayout?.windows.findIndex(slot => layoutAccount(slot) === member.account_id) ?? -1;
             const layoutSlot = savedLayout?.windows[layoutIndex];
             const edition = modCapsulePool?.accounts.find(account => account.account_id === member.account_id)?.edition;
             const mods = modCapsulePool?.capsules.filter(capsule => capsule.edition === edition && capsule.ready) ?? [];
-            const gameSettings = { ...snapshot?.game_settings, "Screen Resolution (Windowed)": member.resolution, [FRAMERATE_CAP_KEY]: member.fps };
+            const gameSettings = { ...snapshot?.game_settings, "Screen Resolution (Windowed)": resolution, [FRAMERATE_CAP_KEY]: fps };
             const updateGameSetting = (key: string, value: unknown) => {
-              if (key === "Screen Resolution (Windowed)") update({ resolution: String(value) });
-              else if (key === FRAMERATE_CAP_KEY || key === LEGACY_FRAMERATE_TARGET_KEY) update({ fps: Number(value) });
+              if (key === "Screen Resolution (Windowed)") setResolution(String(value));
+              else if (key === FRAMERATE_CAP_KEY || key === LEGACY_FRAMERATE_TARGET_KEY) setFps(Number(value));
               else controller.updateMember(member.account_id, current => current.snapshot ? {
                 snapshot: { ...current.snapshot, game_settings: { ...current.snapshot.game_settings, [key]: value } },
               } : {}, draft.key);
@@ -184,10 +191,10 @@ export function LaunchGroupEditor({ launchGroups: controller, modCapsulePool, on
               </div>
               <div className="scheme-fields">
                 <label>Mod<select value={member.mod_args ?? ""} onChange={event => update({ mod_args: event.target.value })}><option value="">不使用 Mod</option>{member.mod_args && !mods.some(mod => mod.launch_arguments === member.mod_args) && <option value={member.mod_args}>{member.mod_args}</option>}{mods.map(mod => <option key={mod.id} value={mod.launch_arguments}>{mod.name}</option>)}</select></label>
-                <label>分辨率{layoutSlot ? <span className="scheme-note" data-i18n-skip>{en ? `Scheme layout · Slot ${layoutIndex + 1}` : tw("方案布局 · 位置 {0}", { "0": layoutIndex + 1 })}<br/>{layoutSlot.width} × {layoutSlot.height}</span> : <input aria-label={`${name(member.account_id)} 分辨率`} value={member.resolution ?? ""} placeholder="1920x1080" disabled={!snapshot} onChange={event => update({ resolution: event.target.value, fps: member.fps ?? 30, graphics_configured: true })}/>}</label>
+                <label>分辨率{layoutSlot ? <span className="scheme-note" data-i18n-skip>{en ? `Scheme layout · Slot ${layoutIndex + 1}` : tw("方案布局 · 位置 {0}", { "0": layoutIndex + 1 })}<br/>{layoutSlot.width} × {layoutSlot.height}</span> : <input aria-label={`${name(member.account_id)} 分辨率`} value={resolution ?? ""} placeholder="1920x1080" disabled={!snapshot} onChange={event => setResolution(event.target.value)}/>}</label>
                 <label>{t("方案 FPS 上限（0 为不限）", "Scheme FPS cap (0 = unlimited)")}<input type="number" min={0} max={500} step={1} disabled={!snapshot}
                   aria-label={t("{name} 方案 FPS 上限", "{name} scheme FPS cap", { name: name(member.account_id) })} data-i18n-skip-attrs
-                  value={member.fps ?? ""} placeholder={t("游戏默认", "Game default")} onChange={event => update({ fps: event.target.value === "" ? null : event.target.valueAsNumber, resolution: member.resolution ?? "1280x720", graphics_configured: true })}/></label>
+                  value={fps ?? ""} placeholder={t("游戏默认", "Game default")} onChange={event => setFps(event.target.value === "" ? null : event.target.valueAsNumber)}/></label>
               </div>
               {!snapshot ? <p className="scheme-note">正在读取账号默认设置…</p> : <details><summary>位置、语言与启动参数</summary><div className="scheme-fields">
                 <label>位置<select disabled={!!layoutSlot} value={snapshot.position ? member.position_preset_id ?? "snapshot" : ""} onChange={event => { const position = account?.position_presets?.find(position => position.id === event.target.value); update({ position_preset_id: position?.id ?? null, snapshot: { ...snapshot, position: position ? [position.x, position.y] : null } }); }}><option value="">不指定位置</option>{snapshot.position && <option value={member.position_preset_id ?? "snapshot"}>已保存位置（{snapshot.position.join(", ")}）</option>}{account?.position_presets?.filter(position => position.id !== member.position_preset_id).map(position => <option data-i18n-skip key={position.id} value={position.id}>{position.name}</option>)}</select></label>
