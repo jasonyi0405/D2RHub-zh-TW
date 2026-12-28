@@ -13,6 +13,13 @@ export const BACKEND_MESSAGES: readonly (readonly [string, string])[] = [
   ["切换导航模式需要使用原始 Mod 重做", "Rebuild from the original Mod to switch the navigation mode"],
   ["这个 Mod 自带修改过的着色器，加入 D2RNav 会盖掉它，所以不能使用", "This Mod ships its own modified shaders. Adding D2RNav would overwrite them, so it is not available"],
   ["此版本是个人修改版，不会安装官方安装包覆盖它", "This is a personal modified edition. The official installer will not be run over it."],
+  ["TZ 追踪条不可用，请查看日志", "The TZ Bar is not available. See the log."],
+  ["TZ 追踪条设置的值无效：{name}", "This TZ Bar setting has an invalid value: {name}"],
+  ["保存 TZ 追踪条设置失败：{error}", "Could not save the TZ Bar settings: {error}"],
+  ["创建 TZ 追踪条线程失败：{error}", "Could not start the TZ Bar: {error}"],
+  ["API Token 太长", "The API Token is too long"],
+  ["加密 API Token 失败：{error}", "Could not encrypt the API Token: {error}"],
+  ["电脑上没有能用的语音", "This computer has no voice for this language"],
   ["小地图模式仍有冲突资源 {file}，请检查加工器", "Minimap mode still contains the conflicting file {file}. Check the processor."],
 ];
 

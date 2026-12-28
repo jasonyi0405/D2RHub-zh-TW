@@ -59,6 +59,7 @@ const ModWorkspace = lazy(() => import("../../features/mods/workflow/ModWorkspac
 const AutomationPanel = lazy(() => import("../../features/settings/panels/AutomationPanel").then(module => ({ default: module.AutomationPanel })));
 const RoomAutomationPanel = lazy(() => import("../../features/settings/panels/RoomAutomationPanel").then(module => ({ default: module.RoomAutomationPanel })));
 const RunewordTrackerPanel = lazy(() => import("../../features/settings/panels/RunewordTrackerPanel").then(module => ({ default: module.RunewordTrackerPanel })));
+const TzBarPanel = lazy(() => import("../../features/settings/panels/TzBarPanel").then(module => ({ default: module.TzBarPanel })));
 const OverlayPanel = lazy(() => import("../../features/settings/panels/OverlayPanel").then(module => ({ default: module.OverlayPanel })));
 const PetPanel = lazy(() => import("../../features/settings/panels/PetPanel").then(module => ({ default: module.PetPanel })));
 const WindowLayoutPanel = lazy(() => import("../../features/windowLayouts/WindowLayoutPanel").then(module => ({ default: module.WindowLayoutPanel })));
@@ -604,6 +605,10 @@ export function SettingsCenter({ open, onClose, onReconfigure, onInitializeAccou
               />
             )}
 
+            {open && activeTab === "tz-bar" && config && (
+              <TzBarPanel language={config.app_language} />
+            )}
+
             {!minimalMode && activeTab === "overlays" && config && (
               <OverlayPanel
                 config={config}
@@ -612,6 +617,7 @@ export function SettingsCenter({ open, onClose, onReconfigure, onInitializeAccou
                 windowPlacementBusy={windowPlacementBusy}
                 locateWindow={locateWindow}
                 recoverAllWindows={recoverAllWindows}
+                onOpenTzBar={() => { void handleTabChange("tz-bar"); }}
               />
             )}
 

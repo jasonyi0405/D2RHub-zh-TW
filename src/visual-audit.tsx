@@ -12,6 +12,8 @@ import type { PetAction, PetOutcome } from "./features/pet/types";
 import { APPLICATION_DISCLOSURE_REVISION } from "./features/disclosures/disclosureStorage";
 import waypointCatalog from "../src-tauri/resources/waypoint-catalog.json";
 import type { FloatButtonSettings } from "./features/roomAutomation/floatButton";
+import { TZ_BAR_DEFAULT_COLORS, type TzBarOptions, type TzBarState } from "./features/tzBar/tzBar";
+import tzZoneNames from "../src-tauri/resources/tz-bar/zone-names.json";
 import type {
   RoomAutomationConfigSnapshot,
   RoomAutomationWorkflowStatus,
@@ -368,6 +370,25 @@ let externalSelection: { pid: number; started_at: number } | null = null;
 if (params.get("accounts") === "none") accounts.splice(0);
 
 let floatButtonSettings: FloatButtonSettings = { enabled: false, size: "medium" };
+const tzProblem = params.get("tzToken") as TzBarState["token_problem"];
+let tzBarState: TzBarState = {
+  settings: {
+    enabled: params.get("tzBar") !== "off", show_current: true, layout: "horizontal", order: "rcn", font_size: 32,
+    follow_window_size: true, bold: true, ...TZ_BAR_DEFAULT_COLORS, show_progress: true, progress_place: "bottom",
+    font_family: "", background_opacity: 0, target_window: "", position: { anchor: 1, offset_x: 311.5, offset_y: 6.4 },
+    favorites: ["catacombs", "chaos_sanctuary"], remind_favorites: true, speak_favorites: false, voice_volume: 70, source: "auto",
+  },
+  unlocked: false, international: requestedLanguage !== "zh-CN", has_token: !!tzProblem,
+  origin: requestedLanguage === "zh-CN" ? "cn" : "public", updated_at: 1_798_430_400, token_problem: tzProblem, error: null,
+};
+const tzBarOptions: TzBarOptions = {
+  fonts: [{ label: "Microsoft JhengHei", family: "Microsoft JhengHei" }, { label: "Segoe UI", family: "Segoe UI" }],
+  windows: ["D2R-01", "D2R-02"],
+  places: Object.entries(tzZoneNames).filter((_, index) => index % 3 === 0).map(([code, names]) => ({
+    codes: [code], names: { "zh-TW": names["zh-tw"], "zh-CN": names["zh-cn"], "en-US": names["en-us"] },
+  })),
+  voice_available: params.get("tzVoice") !== "none",
+};
 let roomAutomationSnapshot: RoomAutomationConfigSnapshot = {
   schema_version: 1,
   generation: 6,
@@ -930,6 +951,24 @@ function installIpcMock() {
         };
         return { snapshot: roomAutomationSnapshot, apply_warning: null };
       }
+      case "tz_bar_get_state":
+        return tzBarState;
+      case "tz_bar_get_options":
+        return tzBarOptions;
+      case "tz_bar_change_settings":
+        return tzBarState = { ...tzBarState, settings: { ...tzBarState.settings, ...(payload as { changes: Partial<TzBarState["settings"]> }).changes } };
+      case "tz_bar_set_unlocked":
+        return tzBarState = { ...tzBarState, unlocked: (payload as { unlocked: boolean }).unlocked };
+      case "tz_bar_reset_position":
+      case "tz_bar_save_token":
+        return tzBarState;
+      case "tz_bar_get_token":
+        return tzProblem ? "preview-only-value" : "";
+      case "tz_bar_test_token":
+        return { origin: "public", token_problem: null, error: null, current: true };
+      case "tz_bar_set_preview":
+      case "tz_bar_test_voice":
+        return undefined;
       case "room_automation_get_float_button":
         return floatButtonSettings;
       case "room_automation_save_float_button":

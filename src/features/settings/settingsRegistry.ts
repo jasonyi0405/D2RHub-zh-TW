@@ -14,6 +14,7 @@ import {
   ScanEye,
   Settings,
   ShieldAlert,
+  Timer,
   User,
   type LucideIcon,
 } from "lucide-react";
@@ -31,6 +32,7 @@ export type SettingsTabId =
   | "room-automation"
   | "pet"
   | "runeword-tracker"
+  | "tz-bar"
   | "shortcuts"
   | "tasks"
   | "advanced";
@@ -117,12 +119,13 @@ export const SETTINGS_COPY: Record<SettingsLanguage, Record<SettingsTabId, {
     advanced: { label: "维护与迁移", description: "日志、路径向导与账号迁移" },
     tasks: { label: "后台任务", description: "进度、取消、重试与诊断时间线" },
     appearance: { label: "外观与界面", description: "语言、主题、字体与主界面透明度" },
-    overlays: { label: "桌面悬浮窗", description: "邪恶区域与场景统计悬浮窗口" },
+    overlays: { label: "桌面悬浮窗", description: "场景统计悬浮窗口与悬浮窗外观" },
     automation: { label: "识别与统计", description: "掉落识别、运行统计与协议诊断" },
     "module-management": { label: "扩展功能", description: "选择需要的工具，再按自己的习惯配置" },
     "mod-processing": { label: "Mod 管理", description: "管理游戏 Mod、下载资源与添加功能" },
     "room-automation": { label: "自动跟房", description: "主账号建房与跟随账号分阶段加入" },
     pet: { label: "桌宠", description: "桌面伴随角色及轻量状态反馈" },
+    "tz-bar": { label: "TZ 追踪条", description: "在游戏窗口上显示 TZ 的剩余时间与场景" },
     "runeword-tracker": { label: "符文之语追踪器", description: "记录已做出的符文之语与尚需符文" },
   },
   "en-US": {
@@ -134,12 +137,13 @@ export const SETTINGS_COPY: Record<SettingsLanguage, Record<SettingsTabId, {
     advanced: { label: "Maintenance & Transfer", navigationLabel: "Maintenance", description: "Logs, setup assistant, and account transfer" },
     tasks: { label: "Background Tasks", navigationLabel: "Tasks", description: "Progress, cancellation, retries, and diagnostic timelines" },
     appearance: { label: "Appearance", description: "Language, theme, typography, and main window opacity" },
-    overlays: { label: "Desktop Overlays", navigationLabel: "Overlays", description: "Terror Zone and run statistics overlay windows" },
+    overlays: { label: "Desktop Overlays", navigationLabel: "Overlays", description: "Run statistics overlay and the look of overlay windows" },
     automation: { label: "Recognition & Stats", navigationLabel: "Recognition", description: "Audio recognition, run statistics, and diagnostics" },
     "module-management": { label: "Extensions", description: "Choose the tools you need and make them your own" },
     "mod-processing": { label: "Mod Management", navigationLabel: "Mods", description: "Scan, edit, share, and process installed Mods" },
     "room-automation": { label: "Room Automation", navigationLabel: "Auto join", description: "Primary room creation and staged follower joining" },
     pet: { label: "Desktop Companion", navigationLabel: "Companion", description: "Optional desktop pet and status feedback" },
+    "tz-bar": { label: "TZ Bar", description: "Time left, current and next Terror Zone on the game window" },
     "runeword-tracker": { label: "Runeword Tracker", navigationLabel: "Runewords", description: "Track finished runewords and the runes you still need" },
   },
 });
@@ -264,6 +268,13 @@ export const SETTINGS_FEATURES: readonly SettingsFeatureDefinition[] = [
     kind: "optional",
     group: "extensions",
     capabilityIds: ["room-automation"],
+  },
+  {
+    id: "tz-bar",
+    icon: Timer,
+    kind: "core",
+    group: "extensions",
+    availableInMinimal: true,
   },
   {
     id: "runeword-tracker",

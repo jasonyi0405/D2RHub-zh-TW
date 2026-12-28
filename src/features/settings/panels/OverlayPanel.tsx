@@ -1,12 +1,15 @@
 import { ThemeSample } from "../ThemeSample";
 import { useChineseUiCopy } from "../../../localization/useUiCopy";
-import { Check, LocateFixed, MonitorUp } from "lucide-react";
+import { Check, LocateFixed, MonitorUp, Settings2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../../components/ui/Button";
 import { RangeSlider } from "../../../components/ui/RangeSlider";
 import { Toggle } from "../../../components/ui/Toggle";
 import { THEME_OPTIONS } from "../../../store/themeCatalog";
 import type { GlobalConfig } from "../../../store/types";
+import { TZ_BAR_COPY } from "../../tzBar/tzBar";
+import { useTzBar } from "../../tzBar/useTzBar";
+import { normalizeSettingsLanguage } from "../settingsRegistry";
 import { type AuxiliaryWindowLabel } from "../../../utils/windowPlacement";
 
 interface OverlayPanelProps {
@@ -16,6 +19,7 @@ interface OverlayPanelProps {
   windowPlacementBusy: string | null;
   locateWindow: (label: AuxiliaryWindowLabel) => Promise<void>;
   recoverAllWindows: () => Promise<void>;
+  onOpenTzBar: () => void;
 }
 
 function sliderToPercent(value: number): number {
@@ -34,7 +38,10 @@ export function OverlayPanel({
   windowPlacementBusy,
   locateWindow,
   recoverAllWindows,
+  onOpenTzBar,
 }: OverlayPanelProps) {
+  const tzCopy = TZ_BAR_COPY[normalizeSettingsLanguage(config.app_language)];
+  const tzBar = useTzBar();
   const tw = useChineseUiCopy(config.app_language);
   const en = config.app_language === "en-US";
   const statisticsModuleInstalled = config.installed_optional_modules?.includes("automation") === true;
@@ -124,43 +131,25 @@ export function OverlayPanel({
 
       <div className="spatial-panel p-3 space-y-2">
         <h3 className="text-sm font-semibold text-text-primary">{en ? "Visibility & placement" : tw("显示与位置")}</h3>
-        <div className="flex items-center justify-between gap-4 py-1">
+        <div className="flex items-center justify-between gap-4 py-1" data-i18n-skip="true">
           <div>
-            <span className="text-sm font-semibold text-text-secondary">邪恶区域播报窗口</span>
-            <p className="text-2xs text-text-muted">独立显示当前与下一轮 TZ；支持迷你模式和贴边隐藏</p>
+            <span className="text-sm font-semibold text-text-secondary">{tzCopy.title}</span>
+            <p className="text-2xs text-text-muted">{tzCopy.rowHelp}</p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            <Button
-              variant="ghost"
-              size="sm"
-              loading={windowPlacementBusy === "overlay"}
-              disabled={!config.enable_tz_overlay || windowPlacementBusy !== null}
-              onClick={() => locateWindow("overlay")}
-              title="将窗口移到主界面所在屏幕"
-            >
-              <LocateFixed size={12} />
-              定位
+            <Button variant="ghost" size="sm" onClick={onOpenTzBar}>
+              <Settings2 size={12} />
+              {tzCopy.openSettings}
             </Button>
             <Toggle
-              checked={!!config.enable_tz_overlay}
-              ariaLabel="显示邪恶区域播报悬浮窗"
-              onChange={async (visible) => {
-                updateConfig((current) => {
-                  current.enable_tz_overlay = visible;
-                  current.enable_overlay = visible || current.enable_stats_overlay;
-                });
-                const current = config;
-                if (current) {
-                  await persistGlobalDraft({
-                    ...current,
-                    enable_tz_overlay: visible,
-                    enable_overlay: visible || current.enable_stats_overlay,
-                  }, true);
-                }
-              }}
+              checked={tzBar.state?.settings.enabled === true}
+              disabled={!tzBar.state}
+              ariaLabel={tzCopy.enable}
+              onChange={enabled => void tzBar.change({ enabled })}
             />
           </div>
         </div>
+        {tzBar.error && <p className="text-2xs text-error" role="alert">{tzBar.error}</p>}
 
         <div className="flex items-center justify-between gap-4 border-t border-border-default/50 py-2">
           <div>
@@ -190,14 +179,14 @@ export function OverlayPanel({
               onChange={async (visible) => {
                 updateConfig((current) => {
                   current.enable_stats_overlay = visible;
-                  current.enable_overlay = current.enable_tz_overlay || visible;
+                  current.enable_overlay = visible;
                 });
                 const current = config;
                 if (current) {
                   await persistGlobalDraft({
                     ...current,
                     enable_stats_overlay: visible,
-                    enable_overlay: current.enable_tz_overlay || visible,
+                    enable_overlay: visible,
                   }, true);
                 }
               }}
@@ -215,7 +204,7 @@ export function OverlayPanel({
             className="shrink-0"
             loading={windowPlacementBusy === "all"}
             disabled={windowPlacementBusy !== null
-              || (!config.enable_tz_overlay && !config.enable_stats_overlay && !config.enable_bongo_cat)}
+              || (!config.enable_stats_overlay && !config.enable_bongo_cat)}
             onClick={recoverAllWindows}
           >
             <MonitorUp size={12} />
