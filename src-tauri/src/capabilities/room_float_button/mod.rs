@@ -20,43 +20,16 @@ mod window;
 
 pub(crate) use settings::{FloatButtonSettings, FloatButtonSize};
 
+#[cfg(any(test, target_os = "windows"))]
+use super::game_overlay::Language;
+
 use parking_lot::Mutex;
 use settings::FloatButtonStore;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 const LOG_MODULE: &str = "RoomFloatButton";
-
-static LANGUAGE: AtomicU8 = AtomicU8::new(0);
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Language {
-    Simplified,
-    Traditional,
-    English,
-}
-
-impl Language {
-    fn current() -> Self {
-        match LANGUAGE.load(Ordering::Relaxed) {
-            1 => Self::Traditional,
-            2 => Self::English,
-            _ => Self::Simplified,
-        }
-    }
-}
-
-/// Bounded projection of the interface language. The button thread must not
-/// wait for the configuration transaction, which may itself be stopping it.
-pub(crate) fn project_language(app_language: &str) {
-    let language = match app_language {
-        "zh-TW" => 1,
-        "en-US" | "en" => 2,
-        _ => 0,
-    };
-    LANGUAGE.store(language, Ordering::Relaxed);
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PrimaryGame {

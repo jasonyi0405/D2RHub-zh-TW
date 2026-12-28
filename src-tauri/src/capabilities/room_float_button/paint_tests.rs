@@ -1,6 +1,7 @@
 use super::model::Frame;
-use super::paint::{tip, Artwork, Bitmap};
+use super::paint::Artwork;
 use super::Language;
+use crate::capabilities::game_overlay::paint::{tip, Bitmap};
 
 const FRAMES: [Frame; 3] = [Frame::Normal, Frame::Pressed, Frame::Hover];
 const MOVE_FRAME: [u8; 4] = [80, 200, 255, 255];

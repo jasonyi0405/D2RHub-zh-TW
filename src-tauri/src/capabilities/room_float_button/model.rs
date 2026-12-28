@@ -2,36 +2,12 @@
 //! Times are milliseconds from one monotonic clock.
 
 use super::settings::{FloatButtonPosition, UNITS_PER_HEIGHT};
+pub(super) use crate::capabilities::game_overlay::geometry::Rect;
+use crate::capabilities::game_overlay::geometry::{self, inside};
 
 pub(super) const ARM_MS: u64 = 1_500;
 pub(super) const COOLDOWN_MS: u64 = 3_000;
 pub(super) const MOVE_IDLE_MS: u64 = 15_000;
-
-/// Physical screen pixels.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) struct Rect {
-    pub left: i32,
-    pub top: i32,
-    pub width: i32,
-    pub height: i32,
-}
-
-impl Rect {
-    pub(super) fn right(&self) -> i32 {
-        self.left + self.width
-    }
-
-    pub(super) fn bottom(&self) -> i32 {
-        self.top + self.height
-    }
-
-    pub(super) fn intersects(&self, other: &Self) -> bool {
-        self.left < other.right()
-            && other.left < self.right()
-            && self.top < other.bottom()
-            && other.top < self.bottom()
-    }
-}
 
 /// Pixels per unit. Only the game's client height matters; the Windows display
 /// scale never takes part.
@@ -74,21 +50,10 @@ fn position_at(client: &Rect, left: i32, top: i32, size: i32) -> FloatButtonPosi
     }
 }
 
-fn inside(value: i32, room: i32) -> i32 {
-    value.min(room).max(0)
-}
-
 /// Below the button; above it or further left when that does not fit.
 pub(super) fn tip_origin(client: &Rect, button: &Rect, width: i32, height: i32) -> (i32, i32) {
     let gap = (button.width / 12).max(4);
-    let below = button.bottom() + gap;
-    let top = if below + height > client.bottom() {
-        (button.top - gap - height).max(client.top)
-    } else {
-        below
-    };
-    let left = button.left.min(client.right() - width).max(client.left);
-    (left, top)
+    geometry::tip_origin(client, button, gap, width, height)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

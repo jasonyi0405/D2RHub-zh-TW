@@ -6,39 +6,32 @@
 use super::model::{
     place, tip_origin, unit_scale, Click, Face, Interaction, Rect, RightClick, Tip,
 };
-use super::paint::{self, Artwork};
+use super::paint::Artwork;
 use super::settings::FloatButtonStore;
 use super::{FloatButtonHost, Language, PrimaryGame, StopReason, LOG_MODULE};
+use crate::capabilities::game_overlay::paint;
+use crate::capabilities::game_overlay::window::{
+    client_rect, covered_by_game, cursor, describe, process_of, release_capture, Layer,
+    ProcessNames,
+};
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Instant;
-use windows::core::{w, PCWSTR, PWSTR};
-use windows::Win32::Foundation::{
-    CloseHandle, BOOL, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM,
-};
-use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
-use windows::Win32::Graphics::Gdi::ClientToScreen;
-use windows::Win32::System::Threading::{
-    OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
-};
+use windows::core::{w, PCWSTR};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::HiDpi::{
     SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    ReleaseCapture, SetCapture, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT,
+    SetCapture, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, EnumWindows, GetClientRect,
-    GetCursorPos, GetForegroundWindow, GetMessageW, GetWindowRect, GetWindowThreadProcessId,
-    IsIconic, IsWindowVisible, LoadCursorW, PostQuitMessage, RegisterClassW, SetCursor, SetTimer,
-    SetWindowPos, SetWindowTextW, ShowWindow, HWND_TOPMOST, IDC_ARROW, IDC_SIZEALL, MA_NOACTIVATE,
-    MSG, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SW_HIDE, WM_CAPTURECHANGED,
-    WM_DPICHANGED, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_RBUTTONDOWN,
-    WM_RBUTTONUP, WM_SETCURSOR, WM_TIMER, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
-    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+    DefWindowProcW, DestroyWindow, DispatchMessageW, GetForegroundWindow, GetMessageW, IsIconic,
+    IsWindowVisible, LoadCursorW, PostQuitMessage, SetCursor, SetTimer, IDC_ARROW, IDC_SIZEALL,
+    MA_NOACTIVATE, MSG, WM_CAPTURECHANGED, WM_DPICHANGED, WM_LBUTTONDOWN, WM_LBUTTONUP,
+    WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETCURSOR, WM_TIMER,
 };
 
 const BUTTON_CLASS: PCWSTR = w!("D2RHubRoomFloatButton");
@@ -46,7 +39,6 @@ const TIP_CLASS: PCWSTR = w!("D2RHubRoomFloatButtonTip");
 
 const TICK_MS: u32 = 50;
 const PRIMARY_REFRESH_MS: u64 = 250;
-const PROCESS_NAME_TTL_MS: u64 = 1_000;
 /// Windows reports no foreground window for an instant while it switches.
 const FOREGROUND_GAP_MS: u64 = 200;
 /// The button's place is logged again once it stayed elsewhere for this long.
@@ -113,8 +105,8 @@ fn run(
 ) -> Result<(), String> {
     unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
     let artwork = Artwork::load()?;
-    let button = Layer::create(BUTTON_CLASS, false)?;
-    let tip = Layer::create(TIP_CLASS, true)?;
+    let button = Layer::create(BUTTON_CLASS, Some(window_proc), false)?;
+    let tip = Layer::create(TIP_CLASS, Some(window_proc), true)?;
     let hwnd = button.hwnd;
     let window = ButtonWindow::new(store, host, stop.clone(), artwork, button, tip);
     BUTTON.set(Some(window));
@@ -175,88 +167,6 @@ unsafe extern "system" fn window_proc(
             log("ERROR", "浮动按钮处理消息时异常，已停止");
             PostQuitMessage(1);
             LRESULT(0)
-        }
-    }
-}
-
-/// A top-most window that never takes focus and is painted as a whole.
-struct Layer {
-    hwnd: HWND,
-    shown: Option<Rect>,
-}
-
-impl Layer {
-    fn create(class: PCWSTR, click_through: bool) -> Result<Self, String> {
-        #[link(name = "kernel32")]
-        extern "system" {
-            fn GetModuleHandleW(name: *const u16) -> isize;
-        }
-        let mut style = WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST;
-        if click_through {
-            style |= WS_EX_TRANSPARENT;
-        }
-        unsafe {
-            let instance = HINSTANCE(GetModuleHandleW(std::ptr::null()) as *mut _);
-            // Registration outlives the thread, so a restart finds it in place.
-            RegisterClassW(&WNDCLASSW {
-                lpfnWndProc: Some(window_proc),
-                hInstance: instance,
-                lpszClassName: class,
-                ..Default::default()
-            });
-            let hwnd = CreateWindowExW(
-                style,
-                class,
-                PCWSTR::null(),
-                WS_POPUP,
-                0,
-                0,
-                0,
-                0,
-                None,
-                None,
-                instance,
-                None,
-            )
-            .map_err(|error| format!("创建窗口失败：{error}"))?;
-            Ok(Self { hwnd, shown: None })
-        }
-    }
-
-    /// Whether the window still is where it was last painted. Windows may have
-    /// moved or scaled it after a display change.
-    fn undisturbed(&self) -> bool {
-        self.shown.is_some_and(|expected| {
-            unsafe { IsWindowVisible(self.hwnd) }.as_bool()
-                && window_rect(self.hwnd) == Some(expected)
-        })
-    }
-
-    fn show(&mut self, left: i32, top: i32, bitmap: &paint::Bitmap) -> Result<(), String> {
-        paint::present(self.hwnd, left, top, bitmap)?;
-        if self.shown.is_none() || !unsafe { IsWindowVisible(self.hwnd) }.as_bool() {
-            let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW;
-            unsafe { SetWindowPos(self.hwnd, HWND_TOPMOST, 0, 0, 0, 0, flags) }
-                .map_err(|error| format!("SetWindowPos: {error}"))?;
-        }
-        self.shown = Some(Rect {
-            left,
-            top,
-            width: bitmap.width,
-            height: bitmap.height,
-        });
-        Ok(())
-    }
-
-    /// The painted text is only pixels; the caption lets other tools read it.
-    fn set_caption(&self, text: &str) {
-        let text: Vec<u16> = text.encode_utf16().chain([0]).collect();
-        let _ = unsafe { SetWindowTextW(self.hwnd, PCWSTR(text.as_ptr())) };
-    }
-
-    fn hide(&mut self) {
-        if self.shown.take().is_some() {
-            let _ = unsafe { ShowWindow(self.hwnd, SW_HIDE) };
         }
     }
 }
@@ -579,24 +489,10 @@ impl ButtonWindow {
     /// Whether another game window in front of the creator's covers the button.
     fn covered(&mut self, primary: PrimaryWindow, now: u64) -> bool {
         let place = self.place();
-        windows_above(primary.hwnd).into_iter().any(|hwnd| {
-            if !window_rect(hwnd).is_some_and(|rect| rect.intersects(&place)) {
-                return false;
-            }
+        let processes = &mut self.processes;
+        covered_by_game(primary.hwnd, &place, |hwnd| {
             let pid = process_of(hwnd);
-            if pid == primary.pid || !self.processes.is_game(pid, now) || cloaked(hwnd) {
-                return false;
-            }
-            // Without the invisible resize borders Windows adds around frames.
-            crate::infrastructure::game_layout_windows::visible_window_rect(hwnd.0 as isize)
-                .is_some_and(|rect| {
-                    place.intersects(&Rect {
-                        left: rect.x,
-                        top: rect.y,
-                        width: rect.width as i32,
-                        height: rect.height as i32,
-                    })
-                })
+            pid != primary.pid && processes.is_game(pid, now)
         })
     }
 
@@ -737,13 +633,6 @@ impl ButtonWindow {
     }
 }
 
-fn describe(rect: &Rect) -> String {
-    format!(
-        "({}, {}) {}x{}",
-        rect.left, rect.top, rect.width, rect.height
-    )
-}
-
 fn tip_text(tip: Tip, language: Language) -> &'static str {
     let [traditional, simplified, english] = match tip {
         Tip::Idle {
@@ -777,129 +666,4 @@ fn tip_text(tip: Tip, language: Language) -> &'static str {
         Language::Simplified => simplified,
         Language::English => english,
     }
-}
-
-/// Executable names by process id, looked up again every second.
-#[derive(Default)]
-struct ProcessNames {
-    known: HashMap<u32, (String, u64)>,
-}
-
-impl ProcessNames {
-    fn name(&mut self, pid: u32, now: u64) -> String {
-        if pid == 0 {
-            return "无".to_string();
-        }
-        self.known
-            .retain(|_, (_, at)| now.saturating_sub(*at) < PROCESS_NAME_TTL_MS);
-        let (name, _) = self.known.entry(pid).or_insert_with(|| {
-            let name = executable_name(pid).unwrap_or_else(|| "未知".to_string());
-            (name, now)
-        });
-        name.clone()
-    }
-
-    fn is_game(&mut self, pid: u32, now: u64) -> bool {
-        self.name(pid, now).eq_ignore_ascii_case("D2R.exe")
-    }
-}
-
-fn executable_name(pid: u32) -> Option<String> {
-    let mut path = [0u16; 1024];
-    let mut length = path.len() as u32;
-    unsafe {
-        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
-        let read = QueryFullProcessImageNameW(
-            process,
-            PROCESS_NAME_WIN32,
-            PWSTR(path.as_mut_ptr()),
-            &mut length,
-        );
-        let _ = CloseHandle(process);
-        read.ok()?;
-    }
-    let path = String::from_utf16_lossy(&path[..length as usize]);
-    path.rsplit('\\').next().map(str::to_string)
-}
-
-fn process_of(hwnd: HWND) -> u32 {
-    let mut pid = 0;
-    if !hwnd.is_invalid() {
-        unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
-    }
-    pid
-}
-
-fn window_rect(hwnd: HWND) -> Option<Rect> {
-    let mut rect = RECT::default();
-    unsafe { GetWindowRect(hwnd, &mut rect) }.ok()?;
-    Some(Rect {
-        left: rect.left,
-        top: rect.top,
-        width: rect.right - rect.left,
-        height: rect.bottom - rect.top,
-    })
-}
-
-fn client_rect(hwnd: HWND) -> Option<Rect> {
-    let mut rect = RECT::default();
-    let mut origin = POINT::default();
-    unsafe {
-        GetClientRect(hwnd, &mut rect).ok()?;
-        ClientToScreen(hwnd, &mut origin).ok().ok()?;
-    }
-    Some(Rect {
-        left: origin.x,
-        top: origin.y,
-        width: rect.right,
-        height: rect.bottom,
-    })
-}
-
-/// Visible, restored windows in front of `limit`, front to back.
-fn windows_above(limit: HWND) -> Vec<HWND> {
-    struct Scan {
-        limit: HWND,
-        found: Vec<HWND>,
-    }
-    unsafe extern "system" fn visit(hwnd: HWND, context: LPARAM) -> BOOL {
-        let scan = &mut *(context.0 as *mut Scan);
-        if hwnd == scan.limit {
-            return false.into();
-        }
-        if IsWindowVisible(hwnd).as_bool() && !IsIconic(hwnd).as_bool() {
-            scan.found.push(hwnd);
-        }
-        true.into()
-    }
-    let mut scan = Scan {
-        limit,
-        found: Vec::new(),
-    };
-    // Stopping early is reported as an error; the list is complete either way.
-    let _ = unsafe { EnumWindows(Some(visit), LPARAM(&mut scan as *mut Scan as isize)) };
-    scan.found
-}
-
-fn cloaked(hwnd: HWND) -> bool {
-    let mut value = 0u32;
-    let read = unsafe {
-        DwmGetWindowAttribute(
-            hwnd,
-            DWMWA_CLOAKED,
-            &mut value as *mut u32 as *mut _,
-            std::mem::size_of::<u32>() as u32,
-        )
-    };
-    read.is_ok() && value != 0
-}
-
-fn cursor() -> (i32, i32) {
-    let mut point = POINT::default();
-    let _ = unsafe { GetCursorPos(&mut point) };
-    (point.x, point.y)
-}
-
-fn release_capture() {
-    let _ = unsafe { ReleaseCapture() };
 }

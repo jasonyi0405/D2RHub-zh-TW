@@ -5,6 +5,7 @@
 //! are never started directly from configuration transactions.
 
 mod bongo_cat;
+pub(crate) mod game_overlay;
 mod overlay_windows;
 pub(crate) mod pet_activity;
 pub(crate) mod pet_wardrobe;
@@ -353,7 +354,7 @@ pub(crate) fn apply_configuration(
     app: Option<&tauri::AppHandle>,
     config: &GlobalConfig,
 ) {
-    room_float_button::project_language(&config.app_language);
+    game_overlay::project_language(&config.app_language);
     let runtime_ready = state.optional_runtime_ready();
     crate::input_listener::set_optional_shortcuts_allowed(
         runtime_ready && config.optional_features_runtime_allowed(),

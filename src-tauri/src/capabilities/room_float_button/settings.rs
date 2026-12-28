@@ -4,7 +4,8 @@
 //! committing that config cancels a running workflow and reloads the hotkeys,
 //! which must never happen because a button was dragged or resized.
 
-use crate::infrastructure::module_config::{ModuleConfigError, ModuleConfigStore};
+use crate::capabilities::game_overlay::sidecar::Sidecar;
+use crate::infrastructure::module_config::ModuleConfigError;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -82,7 +83,7 @@ pub(crate) struct FloatButtonSettings {
 impl FloatButtonSettings {
     /// Reads each field on its own, so one missing or damaged value falls back
     /// to its default without discarding the others.
-    fn from_payload(payload: &Value) -> Self {
+    fn from_payload(payload: &Map<String, Value>) -> Self {
         Self {
             enabled: payload
                 .get("enabled")
@@ -100,41 +101,27 @@ impl FloatButtonSettings {
 
 struct Loaded {
     settings: FloatButtonSettings,
-    /// Raw payload, so fields written by a newer version survive a save.
-    payload: Map<String, Value>,
-    generation: u64,
+    sidecar: Sidecar,
     /// Changes when the position is replaced from outside the button thread.
     placement_revision: u64,
 }
 
 pub(crate) struct FloatButtonStore {
-    store: ModuleConfigStore,
     loaded: Mutex<Loaded>,
 }
 
 impl FloatButtonStore {
     pub(crate) fn open(app_data: &Path) -> Result<Self, ModuleConfigError> {
-        let store = ModuleConfigStore::new(app_data, FLOAT_BUTTON_MODULE_ID, SCHEMA_VERSION)?;
-        let (payload, generation) = match store.load::<Value>() {
-            Ok(Some(envelope)) => (envelope.payload, envelope.generation),
-            Ok(None) => (Value::Null, 0),
-            Err(error) => {
-                warn(&format!("浮动按钮设置读取失败，改用默认值：{error}"));
-                set_aside_damaged(&store, &error);
-                (Value::Null, 0)
-            }
-        };
-        let settings = FloatButtonSettings::from_payload(&payload);
-        let payload = match payload {
-            Value::Object(payload) => payload,
-            _ => Map::new(),
-        };
+        let sidecar = Sidecar::open(
+            app_data,
+            FLOAT_BUTTON_MODULE_ID,
+            SCHEMA_VERSION,
+            |message| crate::logger::log_msg("WARN", super::LOG_MODULE, message),
+        )?;
         Ok(Self {
-            store,
             loaded: Mutex::new(Loaded {
-                settings,
-                payload,
-                generation,
+                settings: FloatButtonSettings::from_payload(sidecar.payload()),
+                sidecar,
                 placement_revision: 0,
             }),
         })
@@ -192,50 +179,15 @@ impl FloatButtonStore {
     }
 
     fn commit(&self, loaded: &mut Loaded, next: FloatButtonSettings) -> Result<(), String> {
-        let mut payload = loaded.payload.clone();
-        if let Value::Object(fields) =
-            serde_json::to_value(next).map_err(|error| error.to_string())?
-        {
-            payload.extend(fields);
-        }
-        let saved = self
-            .store
-            .save_if_generation(loaded.generation, Value::Object(payload.clone()))
+        let fields = match serde_json::to_value(next).map_err(|error| error.to_string())? {
+            Value::Object(fields) => fields,
+            _ => Map::new(),
+        };
+        loaded
+            .sidecar
+            .save(fields)
             .map_err(|error| format!("保存浮动按钮设置失败：{error}"))?;
-        loaded.generation = saved.generation;
-        loaded.payload = payload;
         loaded.settings = next;
         Ok(())
     }
-}
-
-/// A sidecar that cannot be parsed and has no backup would block every later
-/// save. Keep it under another name so defaults can be stored again.
-fn set_aside_damaged(store: &ModuleConfigStore, error: &ModuleConfigError) {
-    if !matches!(
-        error,
-        ModuleConfigError::CorruptArtifact { .. } | ModuleConfigError::UnsafeRecovery { .. }
-    ) {
-        return;
-    }
-    let tag = uuid::Uuid::new_v4().simple().to_string();
-    for (path, label) in [
-        (store.config_path(), "config"),
-        (store.backup_path(), "backup"),
-        (store.staging_path(), "staging"),
-    ] {
-        if !path.is_file() {
-            continue;
-        }
-        let kept = store
-            .module_dir()
-            .join(format!("{label}.damaged-{tag}.json"));
-        if let Err(error) = std::fs::rename(&path, &kept) {
-            warn(&format!("无法移开损坏的浮动按钮设置文件：{error}"));
-        }
-    }
-}
-
-fn warn(message: &str) {
-    crate::logger::log_msg("WARN", super::LOG_MODULE, message);
 }

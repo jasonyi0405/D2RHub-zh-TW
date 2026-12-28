@@ -369,7 +369,7 @@ struct Rig {
 impl Rig {
     fn new(root: &Path, auto_followers_delay: Option<f64>, pids: &[(&str, u32)]) -> Self {
         crate::input_listener::set_optional_shortcuts_allowed(true);
-        crate::capabilities::room_float_button::project_language("zh-TW");
+        crate::capabilities::game_overlay::project_language("zh-TW");
         let controller = RoomAutomationConfigController::new(root).unwrap();
         let initial = controller.load_or_initialize(None, &[]).unwrap();
         let config = RoomAutomationConfig {
