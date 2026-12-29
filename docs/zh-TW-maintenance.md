@@ -243,7 +243,7 @@ r7 依實際啟動 Mod 的 `modinfo.json` 決定本次方案設定檔。`mini/` 
 
 ## 翻譯維護
 
-`src/localization/locale.ts` 使用精確鎖定的 `opencc-js 1.4.2`，轉換器與字典隨安裝包離線提供。`taiwanTerms.ts` 集中保存詞組校正，避免單字替換。OpenCC 有時會把詞切錯（例如把「資源＋檔案」切成「資＋原始檔」、把「只」當成量詞「隻」），合併作者新版後要看一遍新增文案的繁體結果，切錯的詞用前後文夠長的詞組加進這個檔案，並在 `localization.ui.test.tsx` 補一筆。改完依序執行 `npm run sync:zh-tw`、`npm run build:offline-localization`、`npm run sync:report`。翻譯模板後才填入帳號、房名、路徑與其他原始資料；不得把設定、遊戲比對字串或使用者資料送入簡繁轉換器。
+`src/localization/locale.ts` 使用精確鎖定的 `opencc-js 1.4.2`，轉換器與字典隨安裝包離線提供。`taiwanTerms.ts` 集中保存詞組校正，避免單字替換。OpenCC 有時會把詞切錯（例如把「資源＋檔案」切成「資＋原始檔」、把「只」當成量詞「隻」），合併作者新版後要看一遍新增文案的繁體結果，切錯的詞用前後文夠長的詞組加進這個檔案，並在 `localization.ui.test.tsx` 補一筆。改完依序執行 `npm run sync:report`、`npm run sync:zh-tw`、`npm run build:offline-localization`；統計頁內嵌了用詞表，文案表又會讀統計頁，所以順序不能反。翻譯模板後才填入帳號、房名、路徑與其他原始資料；不得把設定、遊戲比對字串或使用者資料送入簡繁轉換器。
 
 有既有文案入口的模組使用 `uiCopy`／`useUiCopy`／`withTaiwanLocale`。模組 formatter 必須另提供繁中模板，不能轉換已經填入私密資料的字串。舊頁面的 DOM 相容層只比對 `legacyCatalog.json` 內的固定文案與已知模板，保存原文與實際顯示值，並排除 `data-i18n-skip`、輸入值、程式碼及資料區。新模組不可依賴此觀察器作為主要翻譯入口。
 
