@@ -44,6 +44,12 @@ describe("Traditional Chinese fixed copy and private values", () => {
     ["该 Mod 参数仍被以下项目使用", "該 Mod 引數仍被以下項目使用"],
     ["也可从项目发布页手动下载", "也可從專案發布頁手動下載"],
     ["小地图单位图标已换回原版", "小地圖單位圖示已換回原版"],
+    ["无边框全屏", "無邊框全螢幕"],
+    ["显示器缺失仍回退主屏。", "顯示器缺失仍退回主螢幕。"],
+    ["自定义启动参数", "自訂啟動引數"],
+    ["拖动位置 · 拖拽边缘调节大小", "拖曳位置 · 拖曳邊緣調節大小"],
+    ["请先通过 D2RHub 启动", "請先透過 D2RHub 啟動"],
+    ["已回退到通过校验的纯旧版快照", "已退回到通過校驗的純舊版快照"],
     ["合并后并行运行，生成一只猫", "合併後並行執行，產生一隻貓"],
   ])("keeps words that the converter would split wrongly: %s", (source, expected) => {
     expect(toTaiwan(source)).toBe(expected);

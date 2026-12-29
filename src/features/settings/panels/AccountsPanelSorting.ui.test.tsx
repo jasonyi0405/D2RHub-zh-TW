@@ -134,7 +134,7 @@ it("moves with the keyboard from the card, and Esc cancels only the drag", async
 
 it.each([
   ["zh-CN", "拖动可调整顺序", "按空格拿起，用方向键移动，再按空格放下，按 Esc 取消。"],
-  ["zh-TW", "拖動可調整順序", "按空白鍵拿起，用方向鍵移動，再按空白鍵放下，按 Esc 取消。"],
+  ["zh-TW", "拖曳可調整順序", "按空白鍵拿起，用方向鍵移動，再按空白鍵放下，按 Esc 取消。"],
   ["en-US", "Drag to reorder", "Press Space to pick up, move with the arrow keys, press Space again to drop, or Esc to cancel."],
 ])("explains sorting in %s", (language, hint, instructions) => {
   useGlobalConfig.setState({ config: { app_language: language } as GlobalConfig });
