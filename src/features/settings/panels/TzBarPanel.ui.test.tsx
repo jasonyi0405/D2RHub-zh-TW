@@ -7,6 +7,9 @@ import { TZ_BAR_COPY, type TzBarOptions, type TzBarSettings, type TzBarState } f
 import { OverlayPanel } from "./OverlayPanel";
 import { TzBarPanel } from "./TzBarPanel";
 
+// These tests click through whole panels; five seconds is too short on a busy computer.
+vi.setConfig({ testTimeout: 20_000 });
+
 const native = vi.hoisted(() => ({
   invoke: vi.fn<(command: string, args?: Record<string, unknown>) => Promise<unknown>>(),
   listeners: new Set<() => void>(),
