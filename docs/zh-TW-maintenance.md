@@ -313,6 +313,17 @@ r3 隔離安裝、24 個資源、兩次原生啟動及解除安裝通過；兩�
 
 客製加工器以前靠 `customize-processor.py` 和修補檔套到作者原碼上，1.0.5 起改成加工器自己的 `zh-TW` 分支，合併時由 git 處理，不再有這兩個檔案。
 
+## 專案說明（README）和附圖
+
+`README.md` 前面列出和作者版本的所有差異，後面保留作者原本的說明。加工器的 `README.md` 也是這樣寫。每次改版都要一起更新：
+
+- 新增、改掉或拿掉功能時，改「差異總表」和對應的章節；作者後來也做了同樣功能時，把那一列拿掉或改寫。
+- 合併作者新版時，改最上面的作者版本號、「版本對照」，並把作者自己改過的說明合併進後半段。
+- 寫進去的每一項都要對過 `git diff <作者標籤> HEAD`，不要只照前一版的說明改。
+- 圖在 `docs/zh-TW-images`，設定畫面取自 `/visual-audit.html`（示範資料），面板圖取自 `tz_bar/render_tests.rs`、`skill_timer/render_tests.rs` 和浮動按鈕的測試畫面。畫面有改就重拍，不要放有帳號、房名或路徑的圖。這些圖不會放進安裝檔。
+- r24 安裝檔內附的手冊把 TZ 追蹤條寫成預設關閉，實際上預設開啟。原始碼在貼標籤之後已經更正，下一版的安裝檔才會帶到。
+- 兩邊的 README 都在貼 `r24` 標籤之後才提交，所以加工器最新內容和 `buildInfo.json` 的 `processorCustomTree` 不同。重做 r24 要用標籤 `r24`；做下一版時照「合併作者的新版」第 6 步更新。
+
 ## 再次建置
 
 需要 Windows x64、Node.js 22 以上、Rust MSVC stable（含 rustfmt、Clippy）、Visual Studio C++ 與 Windows SDK、Python 3.10 以上（裝好 `scripts/publisher-requirements.txt`）和 WebView2。
