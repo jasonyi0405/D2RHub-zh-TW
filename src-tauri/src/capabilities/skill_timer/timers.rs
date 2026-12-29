@@ -93,6 +93,12 @@ struct Account {
     last: Option<Press>,
 }
 
+impl Account {
+    fn has_received(&self, id: &str) -> bool {
+        self.runs.get(id).is_some_and(|run| run.received)
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Timers {
     /// Everybody's timers are under the empty name.
@@ -122,7 +128,7 @@ impl Timers {
         runs.map(|run| run.game)
     }
 
-    /// What other accounts have cast on this one and `shown` does not contain.
+    /// What other accounts have cast on this one and `shown` has no icon for.
     pub(super) fn received<'a>(
         &self,
         settings: &'a Settings,
@@ -132,11 +138,39 @@ impl Timers {
         let Some(account) = self.accounts.get(settings.scope(account)) else {
             return Vec::new();
         };
-        let is_received = |id: &String| account.runs.get(id).is_some_and(|run| run.received);
         settings
             .skills()
-            .filter(|skill| is_received(&skill.id) && !shown.iter().any(|it| it.id == skill.id))
+            .filter(|skill| account.has_received(&skill.id))
+            .filter(|skill| !shown.iter().any(|it| it.skill == skill.skill))
             .collect()
+    }
+
+    /// Whose timer the icon of one of an account's `own` skills shows: that of
+    /// the same skill in another profile if another account has cast it last.
+    pub(super) fn cast_as<'a>(
+        &self,
+        settings: &'a Settings,
+        account: &str,
+        own: &'a [Skill],
+        skill: &'a Skill,
+    ) -> &'a Skill {
+        let Some(account) = self.accounts.get(settings.scope(account)) else {
+            return skill;
+        };
+        let is_same = |it: &&Skill| it.skill == skill.skill;
+        // Of several icons of one skill only the first one takes it over.
+        let is_first = own.iter().find(is_same).is_some_and(|it| it.id == skill.id);
+        if !is_first
+            || own
+                .iter()
+                .any(|it| is_same(&it) && account.runs.contains_key(&it.id))
+        {
+            return skill;
+        }
+        let mut others = settings.skills().filter(is_same);
+        others
+            .find(|it| account.has_received(&it.id))
+            .unwrap_or(skill)
     }
 
     #[cfg(test)]
@@ -252,7 +286,8 @@ impl Timers {
         })
     }
 
-    /// Starts the timer of a skill and ends the others of its group.
+    /// Starts the timer of a skill and ends the others of its group, and that
+    /// of the same skill cast by somebody else: the last cast counts.
     fn start(
         &mut self,
         settings: &Settings,
@@ -265,6 +300,14 @@ impl Timers {
         if skill.group > 0 {
             for other in settings.siblings(skill) {
                 if other.id != skill.id && other.group == skill.group {
+                    runs.remove(&other.id);
+                }
+            }
+        }
+        for other in settings.skills() {
+            if other.id != skill.id && other.skill == skill.skill {
+                let is_from_another = |run: &Run| received || run.received;
+                if runs.get(&other.id).is_some_and(is_from_another) {
                     runs.remove(&other.id);
                 }
             }

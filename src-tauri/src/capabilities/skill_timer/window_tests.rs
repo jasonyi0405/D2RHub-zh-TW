@@ -662,6 +662,36 @@ fn a_cast_shows_on_the_account_it_is_sent_to() {
 }
 
 #[test]
+fn a_skill_that_two_accounts_cast_has_one_icon() {
+    let stage = Stage::new();
+    let mut listed = profiles();
+    listed[0]["accounts"] = json!(["B"]);
+    listed[0]["skills"][1]["also"] = json!(["main"]);
+    listed[1]["accounts"] = json!(["A"]);
+    listed[1]["skills"][0] = json!({"id": "weapon", "skill": 149, "key": "F2", "seconds": 50});
+    stage.change(json!({"profiles": listed, "look": {"show_key": true}}));
+    let before = stage.place();
+    stage.key(F2);
+    stage.step();
+    let own = stage.probe().bitmap.unwrap().pixels;
+
+    stage.in_front(stage.small);
+    stage.key(F10);
+    stage.in_front(stage.main);
+    assert_eq!(stage.place(), before, "no second icon");
+    assert_eq!(stage.left("A", "weapon"), None);
+    assert_eq!(stage.left("A", "orders"), Some(100_000));
+    assert!(stage.probe().bitmap.unwrap().pixels != own, "its time");
+    stage.after(50_000);
+    assert_eq!(stage.left("A", "orders"), Some(50_000));
+    stage.key(F2);
+    stage.step();
+    assert_eq!(stage.left("A", "orders"), None, "cast again by itself");
+    assert_eq!(stage.left("A", "weapon"), Some(50_000));
+    assert!(stage.probe().bitmap.unwrap().pixels == own);
+}
+
+#[test]
 fn casts_reach_the_chosen_window_from_another_and_end_with_its_game() {
     let stage = Stage::new();
     let mut listed = profiles();

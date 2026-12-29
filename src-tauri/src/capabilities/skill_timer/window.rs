@@ -275,9 +275,10 @@ impl Reason {
 /// One icon of the panel.
 #[derive(Clone, Copy)]
 struct Icon<'a> {
+    /// The skill whose timer it shows.
     skill: &'a Skill,
-    /// Another account has cast it, so its keys mean nothing here.
-    received: bool,
+    /// The account's own skill, if it has it: other keys mean nothing here.
+    own: Option<&'a Skill>,
 }
 
 /// What the panel is about.
@@ -648,9 +649,11 @@ impl PanelWindow {
         if own.is_empty() && received.is_empty() && !look.show_name {
             return Err(Reason::NoSkills);
         }
-        let icon = |skill, received| Icon { skill, received };
-        let own = own.iter().map(|skill| icon(skill, false));
-        let received = received.into_iter().map(|skill| icon(skill, true));
+        let received = received.into_iter().map(|skill| Icon { skill, own: None });
+        let own = own.iter().map(|skill| Icon {
+            skill: self.timers.cast_as(&settings, &account, own, skill),
+            own: Some(skill),
+        });
         // Next to the edge that moves, so that the account's own icons stay.
         let icons = if settings.place(&account, profile_id).right_edge {
             received.chain(own).collect()
@@ -958,14 +961,11 @@ fn title(profile: &Profile, language: Language) -> String {
 fn cell(settings: &Settings, timers: &Timers, account: &str, icon: &Icon, now: i64) -> Cell {
     let skill = icon.skill;
     let run = timers.get(settings, account, &skill.id);
-    let key = |shortcut: &Shortcut| match icon.received {
-        true => String::new(),
-        false => shortcut.short(),
-    };
+    let key = |of: fn(&Skill) -> &Shortcut| icon.own.map_or_else(String::new, |it| of(it).short());
     Cell {
         skill: skill.skill,
-        first_key: key(&skill.key),
-        second_key: key(&skill.key2),
+        first_key: key(|it| &it.key),
+        second_key: key(|it| &it.key2),
         left: run.map(|run| run.left(now)),
         total: run.map_or(i64::from(skill.seconds) * 1_000, |run| run.total),
         warning: run.is_some_and(|run| run.is_warning(skill, now)),

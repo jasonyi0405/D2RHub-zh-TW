@@ -581,6 +581,61 @@ fn what_others_cast_stays_apart_from_an_accounts_own_profile() {
     assert_eq!((bench.running_in("A"), bench.running_in("B")), (0, 2));
 }
 
+/// A player with a weapon that grants Battle Orders, and a barbarian.
+#[test]
+fn of_the_same_skill_only_the_last_cast_counts() {
+    const OWN: &str = "own orders";
+    const SPARE: &str = "spare orders";
+    let mut bench = Bench::new(true);
+    bench.send(BATTLE_ORDERS, &["A"]);
+    bench.skill(BATTLE_ORDERS).seconds = 760;
+    let weak = |id, key| Skill {
+        seconds: 150,
+        ..skill(id, 149, key, "")
+    };
+    bench.settings.profiles[1].skills = vec![weak(OWN, "F7"), weak(SPARE, "F8")];
+    bench.settings.choose("A", 1);
+    bench.follow();
+    let icons = |bench: &Bench| {
+        let own = &bench.settings.profile_for("A").unwrap().skills;
+        let shown = own
+            .iter()
+            .map(|it| bench.timers.cast_as(&bench.settings, "A", own, it));
+        shown
+            .map(|it| bench.left_in("A", &it.id))
+            .collect::<Vec<_>>()
+    };
+
+    bench.hit_in("A", "F7");
+    assert_eq!(icons(&bench), [Some(150_000), None]);
+    bench.now += 5_000;
+    bench.hit_in("B", "F10");
+    assert_eq!(icons(&bench), [Some(760_000), None], "the later one");
+    assert_eq!(bench.received_in("A"), [""; 0], "no icon of its own");
+    assert_eq!((bench.running_in("A"), bench.running_in("B")), (1, 1));
+
+    bench.now += 5_000;
+    for (key, wanted) in [
+        ("F7", [Some(150_000), None]),
+        ("F8", [Some(150_000), Some(150_000)]),
+    ] {
+        bench.hit_in("A", key);
+        assert_eq!(icons(&bench), wanted, "{key}: its own are kept apart");
+    }
+    assert_eq!(bench.left_in("B", BATTLE_ORDERS), Some(755_000));
+    bench.hit_in("B", "F10");
+    assert_eq!(icons(&bench), [Some(760_000), None], "instead of both");
+
+    // Without an icon for it, it gets one of its own again.
+    bench.hit_in("A", "PageDown");
+    assert_eq!(bench.received_in("A"), [BATTLE_ORDERS]);
+    bench.hit_in("A", "PageUp");
+    assert_eq!(icons(&bench), [Some(760_000), None]);
+    bench.now += 760_000;
+    bench.tick();
+    assert_eq!(icons(&bench), [None, None]);
+}
+
 #[test]
 fn a_cast_that_several_accounts_see_sounds_once() {
     let mut bench = Bench::new(true);
