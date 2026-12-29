@@ -600,21 +600,27 @@ impl PanelWindow {
                 Change::Left(0)
             };
             // Ages tell from a log whether the guess was right.
-            match change {
-                Change::Nothing => {}
+            let next_began = match change {
+                Change::Nothing => continue,
                 Change::OtherEnded(age) => {
                     if self.timers.games().any(|game| game == pid) {
                         let age = age / 1_000;
                         super::log("INFO", &format!("其他连接结束（{age} 秒），保留倒数"));
                     }
+                    continue;
                 }
                 Change::Left(age) => {
                     let age = age / 1_000;
                     super::log("INFO", &format!("有游戏窗口离开了游戏（连接 {age} 秒）"));
-                    let cleared = self.timers.leave(&self.settings, pid);
-                    self.handle_events(cleared);
+                    None
                 }
-            }
+                Change::NextGame(began) => {
+                    super::log("INFO", "有游戏窗口进入了下一局");
+                    Some(now as i64 - (time - began))
+                }
+            };
+            let cleared = self.timers.leave(&self.settings, pid, next_began);
+            self.handle_events(cleared);
         }
     }
 

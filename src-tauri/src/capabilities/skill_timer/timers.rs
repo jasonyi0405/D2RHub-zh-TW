@@ -344,15 +344,24 @@ impl Timers {
         (count > 0).then_some(Event::Cleared { count, why })
     }
 
-    /// The player left the game in this process.
-    pub(super) fn leave(&mut self, settings: &Settings, game: u32) -> Option<Event> {
+    /// The player left the game in this process. If the next one has begun
+    /// already, what was cast in that one stays.
+    pub(super) fn leave(
+        &mut self,
+        settings: &Settings,
+        game: u32,
+        next_began: Option<i64>,
+    ) -> Option<Event> {
         if !settings.clear_on_leave {
             return None;
         }
         let mut count = 0;
         for account in self.accounts.values_mut() {
             let before = account.runs.len();
-            account.runs.retain(|_, run| run.game != game);
+            account.runs.retain(|_, run| {
+                let is_new = next_began.is_some_and(|began| run.end - run.total >= began);
+                run.game != game || is_new
+            });
             count += before - account.runs.len();
         }
         (count > 0).then_some(Event::Cleared {

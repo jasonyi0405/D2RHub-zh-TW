@@ -1,39 +1,128 @@
 //! Notices that a player left a game, from the game's connections alone.
 //!
-//! `D2R.exe` keeps one connection to port 1119 and one to port 443, the lobby.
-//! In a game there is another one to port 443, which closes the moment the
-//! player leaves. Other services may use that port as well, so one that ends
-//! while another goes on says nothing. Neither the game's memory nor its
-//! picture is read, and addresses never leave this module.
+//! `D2R.exe` keeps one connection to port 1119 and at least one to port 443,
+//! for the lobby. In a game there is another one to port 443, which closes the
+//! moment the player leaves. Other services use that port as well. Some of them
+//! are known by their address. If an unknown one goes on when another ends,
+//! either could have been the game; that shows once the player is in the next.
+//! Neither the game's memory nor its picture is read, and addresses never leave
+//! this module.
 
 use std::collections::{HashMap, HashSet};
 
 const GAME_PORT: u16 = 443;
 /// Shorter connections belong to other services.
 const SHORTEST_GAME_MS: i64 = 5_000;
+/// Something else opened this long after a connection ended is not the next game.
+const REJOIN_MS: i64 = 180_000;
+/// Blizzard's own services on that port. Several public tools that show the
+/// address of the game server leave out the same ones: two that are always
+/// open, then the lobbies of Europe, Asia and America.
+const SERVICES: [&[u8]; 7] = [
+    &[24, 105, 29, 76],
+    &[34, 117, 122, 6],
+    &[37, 244, 28],
+    &[37, 244, 54],
+    &[117, 52, 35],
+    &[137, 221, 105],
+    &[137, 221, 106],
+];
+/// What comes before an IPv4 address that is written as an IPv6 one.
+const IPV4_PREFIX: [u8; 12] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF];
+
+/// Only good for comparing. It cannot be printed, so it never gets into a log.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(super) struct Address([u8; 16]);
+
+impl Address {
+    pub(super) fn v4(address: [u8; 4]) -> Self {
+        let mut whole = [0; 16];
+        whole[..12].copy_from_slice(&IPV4_PREFIX);
+        whole[12..].copy_from_slice(&address);
+        Self(whole)
+    }
+
+    fn is_service(self) -> bool {
+        self.0[..12] == IPV4_PREFIX && SERVICES.iter().any(|known| self.0[12..].starts_with(known))
+    }
+}
+
+impl std::fmt::Debug for Address {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("Address")
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) struct Connection {
     pub local_port: u16,
     pub remote_port: u16,
+    pub remote: Address,
     /// Milliseconds of the system clock.
     pub created: i64,
+}
+
+impl Connection {
+    fn is_long(&self, now: i64) -> bool {
+        now - self.created >= SHORTEST_GAME_MS
+    }
 }
 
 /// What the connections of a process have just told.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Change {
     Nothing,
-    /// A connection of this age ended, but the game goes on.
+    /// A connection of this age ended, but another goes on.
     OtherEnded(i64),
     /// The game was left; its connection was this old.
     Left(i64),
+    /// The player is in another game, whose connection began at this time.
+    NextGame(i64),
+}
+
+/// Connections that ended while others went on, so it is not clear which of
+/// them was the game.
+struct Ended {
+    at: i64,
+    addresses: HashSet<Address>,
+    kept: HashSet<Connection>,
 }
 
 #[derive(Default)]
 struct Process {
-    lobby: Option<Connection>,
+    /// The lobby, and what has turned out to be no game.
+    services: HashSet<Connection>,
+    service_addresses: HashSet<Address>,
     games: HashSet<Connection>,
+    ended: Option<Ended>,
+}
+
+impl Process {
+    fn add_service(&mut self, connection: Connection) {
+        self.services.insert(connection);
+        self.service_addresses.insert(connection.remote);
+    }
+
+    /// Whether a new connection answers what ended before. A service comes back
+    /// to its address; the next game is on another server.
+    fn next_game(&mut self, now: i64) -> Option<i64> {
+        let ended = self.ended.as_ref()?;
+        let next = self
+            .games
+            .iter()
+            .filter(|it| !ended.kept.contains(it) && !ended.addresses.contains(&it.remote))
+            .filter(|it| it.is_long(now) && it.created - ended.at <= REJOIN_MS)
+            .map(|it| it.created)
+            .min()?;
+        // What stayed open from one game to the next is neither.
+        let ended = self.ended.take()?;
+        for service in ended.kept {
+            if self.games.remove(&service) {
+                self.add_service(service);
+            }
+        }
+        Some(next)
+    }
 }
 
 #[derive(Default)]
@@ -42,37 +131,69 @@ pub(super) struct LeaveDetector {
 }
 
 impl LeaveDetector {
-    /// Takes the open outgoing connections of a process. Rather than end the
-    /// timers of a game that goes on, it misses that one was left.
+    /// Takes the open outgoing connections of a process.
     pub(super) fn feed(&mut self, pid: u32, open: &[Connection], now: i64) -> Change {
         let process = self.processes.entry(pid).or_default();
-        let mut open: Vec<Connection> = open
+        let on_port = |connection: &&Connection| connection.remote_port == GAME_PORT;
+        let (known, mut open): (Vec<Connection>, Vec<Connection>) = open
             .iter()
-            .copied()
-            .filter(|connection| connection.remote_port == GAME_PORT)
-            .collect();
+            .filter(on_port)
+            .partition(|connection| connection.remote.is_service());
         open.sort_by_key(|connection| connection.created);
 
-        // Losing the lobby is not leaving a game. What is opened next is it.
-        process.lobby = process.lobby.filter(|lobby| open.contains(lobby));
-        let age = |connection: &Connection| now - connection.created;
-        let is_long = |connection: &&Connection| age(connection) >= SHORTEST_GAME_MS;
+        let is_open = |connection: &&Connection| open.contains(connection);
+        let (services, lost): (HashSet<Connection>, HashSet<Connection>) =
+            process.services.iter().partition(is_open);
         let (kept, ended): (HashSet<Connection>, HashSet<Connection>) =
-            process.games.iter().partition(|game| open.contains(game));
-        let change = match ended.iter().filter(is_long).map(age).max() {
-            None => Change::Nothing,
-            Some(age) if kept.iter().any(|game| is_long(&game)) => Change::OtherEnded(age),
-            Some(age) => Change::Left(age),
+            process.games.iter().partition(is_open);
+        process.services = services;
+        process.games = kept.clone();
+
+        let age = |of: &HashSet<Connection>| {
+            let long = of.iter().filter(|connection| connection.is_long(now));
+            long.map(|connection| now - connection.created).max()
         };
-        process.games = kept;
+        let mut change = Change::Nothing;
+        if let Some(age_ended) = age(&ended) {
+            if age(&kept).is_none() {
+                process.ended = None;
+                change = Change::Left(age_ended);
+            } else {
+                let before = process.ended.take();
+                let mut addresses = before
+                    .filter(|before| now - before.at <= REJOIN_MS)
+                    .map_or_else(HashSet::new, |before| before.addresses);
+                addresses.extend(ended.iter().map(|connection| connection.remote));
+                process.ended = Some(Ended {
+                    at: now,
+                    addresses,
+                    kept: kept.into_iter().filter(|it| it.is_long(now)).collect(),
+                });
+                change = Change::OtherEnded(age_ended);
+            }
+        } else if open.is_empty() {
+            // Losing the lobby is not leaving a game, unless it was the last
+            // one: then it was the game, or there is none.
+            if let Some(age_lost) = age(&lost) {
+                change = Change::Left(age_lost);
+            }
+        }
+
         for connection in open {
-            if process.lobby == Some(connection) || process.games.contains(&connection) {
+            if process.services.contains(&connection) || process.games.contains(&connection) {
                 continue;
             }
-            if process.lobby.is_none() {
-                process.lobby = Some(connection);
+            // Without a lobby, what is opened next is it.
+            let is_lobby = process.services.is_empty() && known.is_empty();
+            if is_lobby || process.service_addresses.contains(&connection.remote) {
+                process.add_service(connection);
             } else {
                 process.games.insert(connection);
+            }
+        }
+        if change == Change::Nothing {
+            if let Some(began) = process.next_game(now) {
+                change = Change::NextGame(began);
             }
         }
         change
@@ -89,7 +210,7 @@ pub(super) use table::{open_connections, system_time};
 
 #[cfg(target_os = "windows")]
 mod table {
-    use super::Connection;
+    use super::{Address, Connection};
     use std::ffi::c_void;
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -209,6 +330,12 @@ mod table {
                 {
                     continue;
                 }
+                let remote = &row[layout.remote_address..];
+                let remote = if family == IPV4 {
+                    Address::v4([remote[0], remote[1], remote[2], remote[3]])
+                } else {
+                    Address(remote[..16].try_into().expect("sixteen bytes"))
+                };
                 let created = &row[layout.created..layout.created + 8];
                 let created = i64::from_le_bytes(created.try_into().expect("eight bytes"));
                 found.push((
@@ -216,6 +343,7 @@ mod table {
                     Connection {
                         local_port: port(row, layout.local_port),
                         remote_port: port(row, layout.remote_port),
+                        remote,
                         created: created / 10_000,
                     },
                 ));

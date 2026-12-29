@@ -2,7 +2,7 @@
 
 use super::catalog;
 use super::keys::{Press, Shortcut, ALT, CTRL, SHIFT, WHEEL_DOWN, WHEEL_UP};
-use super::leave::{Change, Connection, LeaveDetector};
+use super::leave::{Address, Change, Connection, LeaveDetector};
 use super::look;
 use super::place::{Base, Place};
 use super::settings::{Profile, Settings, Skill};
@@ -451,12 +451,25 @@ fn leaving_a_game_clears_what_was_started_in_it() {
     let mut bench = Bench::new(false);
     bench.hit("F9");
     bench.down_in("2", 2_000, "F11");
-    bench.timers.leave(&bench.settings, 1_000);
+    bench.timers.leave(&bench.settings, 1_000, None);
     assert_eq!(bench.left(BATTLE_COMMAND), None);
     assert!(bench.left(FROZEN_ARMOR).is_some());
     bench.settings.general.clear_on_leave = false;
-    bench.timers.leave(&bench.settings, 2_000);
+    bench.timers.leave(&bench.settings, 2_000, None);
     assert_eq!(bench.running(), 1);
+}
+
+/// It can take until some seconds into the next game to be sure of it.
+#[test]
+fn what_was_cast_in_the_next_game_stays() {
+    let mut bench = Bench::new(false);
+    bench.hit("F9");
+    let began = bench.now + 10_000;
+    bench.now = began + 2_000;
+    bench.hit("F11");
+    bench.timers.leave(&bench.settings, 1_000, Some(began));
+    assert_eq!(bench.left(BATTLE_COMMAND), None);
+    assert!(bench.left(FROZEN_ARMOR).is_some());
 }
 
 #[test]
@@ -533,11 +546,11 @@ fn a_cast_also_counts_for_the_accounts_it_is_sent_to() {
     bench.hit_in("C", "F9");
     assert_eq!(bench.left_in("A", BATTLE_COMMAND), None, "not sent");
 
-    bench.timers.leave(&bench.settings, 44);
+    bench.timers.leave(&bench.settings, 44, None);
     let kept = [Some(90_000), Some(90_000), None];
     assert_eq!(left(&bench), kept, "it lasts when its caster leaves");
     assert!(bench.timers.games().all(|game| [11, 22].contains(&game)));
-    bench.timers.leave(&bench.settings, 11);
+    bench.timers.leave(&bench.settings, 11, None);
     assert_eq!(left(&bench), [None, Some(90_000), None]);
 
     bench.settings.general.per_account = false;
@@ -678,7 +691,7 @@ fn clearing_and_leaving_stay_within_one_account() {
     bench.hit_in("A", "Escape");
     assert_eq!(bench.running_in("A"), 1, "its own last key was listed");
     bench.hit_in("B", "F9");
-    bench.timers.leave(&bench.settings, 22);
+    bench.timers.leave(&bench.settings, 22, None);
     assert_eq!((bench.running_in("A"), bench.running_in("B")), (1, 0));
 
     bench.clear("A");
@@ -764,6 +777,7 @@ fn connection(local_port: u16, remote_port: u16, created: i64) -> Connection {
     Connection {
         local_port,
         remote_port,
+        remote: Address::v4([203, 0, 113, local_port as u8]),
         created,
     }
 }
@@ -806,32 +820,133 @@ fn leaving_a_game_is_seen_in_its_connections() {
     assert_eq!(left, Change::Left(300_000));
 }
 
-/// Other services of the game use the same port, some of them for minutes.
+/// Feeds what is open from each time on, twice a second, and lists what was told.
+fn told(steps: &[(i64, &[Connection])], end: i64) -> Vec<(i64, Change)> {
+    let mut detector = LeaveDetector::default();
+    let mut told = Vec::new();
+    for (index, (from, open)) in steps.iter().enumerate() {
+        let until = steps.get(index + 1).map_or(end, |(next, _)| *next);
+        for now in (*from..until).step_by(500) {
+            let change = detector.feed(1, open, now);
+            if change != Change::Nothing {
+                told.push((now, change));
+            }
+        }
+    }
+    told
+}
+
+/// The addresses are those that public tools leave out as well.
+#[test]
+fn known_services_are_no_games() {
+    let at = |address, connection: Connection| Connection {
+        remote: Address::v4(address),
+        ..connection
+    };
+    let always = at([34, 117, 122, 6], connection(1, 443, 0));
+    let again = at([34, 117, 122, 6], connection(2, 443, 700_000));
+    let lobby = at([137, 221, 105, 152], connection(3, 443, 1_000));
+    let game = connection(4, 443, 100_000);
+    let next = connection(5, 443, 910_000);
+    let steps: &[(i64, &[Connection])] = &[
+        (2_000, &[always, lobby]),
+        (100_000, &[always, lobby, game]),
+        (690_000, &[lobby, game]),
+        (700_000, &[lobby, game, again]),
+        (900_000, &[lobby, again]),
+        (910_000, &[lobby, again, next]),
+        (950_000, &[lobby, again]),
+    ];
+    let left = |now, age| (now, Change::Left(age));
+    assert_eq!(
+        told(steps, 960_000),
+        [left(900_000, 800_000), left(950_000, 40_000)]
+    );
+}
+
+/// An unknown service that is always open hides that the first game was left,
+/// but not that the next one began, and never again after that.
+#[test]
+fn the_next_game_tells_which_connection_was_the_game() {
+    let lobby = connection(1, 443, 0);
+    let unknown = connection(2, 443, 1_000);
+    let first = connection(3, 443, 100_000);
+    let second = connection(4, 443, 920_000);
+    let third = connection(5, 443, 1_300_000);
+    let late = connection(6, 443, 1_300_000);
+    let steps: &[(i64, &[Connection])] = &[
+        (2_000, &[lobby, unknown]),
+        (100_000, &[lobby, unknown, first]),
+        (900_000, &[lobby, unknown]),
+        (920_000, &[lobby, unknown, second]),
+        (1_200_000, &[lobby, unknown]),
+        (1_300_000, &[lobby, unknown, third]),
+        (1_400_000, &[lobby, unknown]),
+    ];
+    assert_eq!(
+        told(steps, 1_410_000),
+        [
+            (900_000, Change::OtherEnded(800_000)),
+            (925_000, Change::NextGame(920_000)),
+            (1_200_000, Change::Left(280_000)),
+            (1_400_000, Change::Left(100_000)),
+        ]
+    );
+    // Nor is it the next game when it comes much later.
+    let steps: &[(i64, &[Connection])] = &[
+        (100_000, &[lobby, unknown, first]),
+        (900_000, &[lobby, unknown]),
+        (1_300_000, &[lobby, unknown, late]),
+    ];
+    let hidden = (900_000, Change::OtherEnded(800_000));
+    assert_eq!(told(steps, 1_400_000), [hidden]);
+}
+
+/// A service that comes and goes during a game does not end its timers.
 #[test]
 fn other_connections_that_end_do_not_look_like_leaving() {
-    let lobby = connection(51_575, 443, 2_000);
-    let before = connection(51_900, 443, 500_000);
-    let game = connection(52_000, 443, 600_000);
-    let during = connection(52_100, 443, 700_000);
-    let next = connection(52_200, 443, 900_300);
-    let mut detector = LeaveDetector::default();
-    for (open, now, left, what) in [
-        (vec![lobby, before], 500_500, false, "in the lobby"),
-        (vec![lobby, before, game], 600_500, false, "joined"),
-        (vec![lobby, game], 650_000, false, "an older one ended"),
-        (
-            vec![lobby, game, during],
-            700_500,
-            false,
-            "a newer one began",
-        ),
-        (vec![lobby, game], 760_000, false, "and ended"),
-        (vec![lobby, next], 900_500, true, "to the next game"),
-        (vec![lobby], 950_000, true, "left"),
-    ] {
-        let change = detector.feed(1, &open, now);
-        assert_eq!(matches!(change, Change::Left(_)), left, "{what}");
-    }
+    let lobby = connection(1, 443, 0);
+    let game = connection(2, 443, 100_000);
+    let service = connection(3, 443, 50_000);
+    let back = Connection {
+        local_port: 4,
+        created: 260_000,
+        ..service
+    };
+    let next = connection(5, 443, 500_000);
+    let steps: &[(i64, &[Connection])] = &[
+        (50_000, &[lobby, service]),
+        (100_000, &[lobby, service, game]),
+        (200_000, &[lobby, game]),
+        (260_000, &[lobby, game, back]),
+        (400_000, &[lobby, game]),
+        (499_500, &[lobby, next]),
+        (600_000, &[lobby]),
+    ];
+    assert_eq!(
+        told(steps, 610_000),
+        [
+            (200_000, Change::OtherEnded(150_000)),
+            (400_000, Change::OtherEnded(140_000)),
+            (499_500, Change::Left(399_500)),
+            (600_000, Change::Left(100_000)),
+        ]
+    );
+}
+
+/// The lobby may already be gone when the game is first seen.
+#[test]
+fn a_game_that_was_the_only_connection_is_left_when_it_ends() {
+    let service = connection(1, 1119, 0);
+    let game = connection(2, 443, 1_000);
+    let steps: &[(i64, &[Connection])] = &[(10_000, &[service, game]), (50_000, &[service])];
+    assert_eq!(told(steps, 60_000), [(50_000, Change::Left(49_000))]);
+}
+
+#[test]
+fn addresses_cannot_be_printed() {
+    let shown = format!("{:?}", connection(7, 443, 0));
+    assert!(!shown.contains("203") && !shown.contains("113"), "{shown}");
 }
 
 #[test]

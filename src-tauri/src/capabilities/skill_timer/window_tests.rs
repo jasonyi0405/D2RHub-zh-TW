@@ -4,7 +4,7 @@
 
 use super::catalog;
 use super::keys::WHEEL_UP;
-use super::leave::Connection;
+use super::leave::{Address, Connection};
 use super::look;
 use super::settings::Store;
 use super::sound::{Player, Reminder};
@@ -700,6 +700,7 @@ fn casts_reach_the_chosen_window_from_another_and_end_with_its_game() {
     let connection = |local_port, created| Connection {
         local_port,
         remote_port: 443,
+        remote: Address::v4([203, 0, 113, local_port as u8]),
         created,
     };
     let (lobby, game) = (connection(1, 1_000), connection(2, 2_000));
@@ -897,6 +898,7 @@ fn leaving_a_game_clears_only_the_timers_of_its_window() {
     let connection = |local_port, created| Connection {
         local_port,
         remote_port: 443,
+        remote: Address::v4([203, 0, 113, local_port as u8]),
         created,
     };
     let (lobby, game) = (connection(1, 1_000), connection(2, 2_000));
@@ -924,6 +926,35 @@ fn leaving_a_game_clears_only_the_timers_of_its_window() {
     open(SMALL_GAME, None);
     stage.after(600);
     assert_eq!(stage.left("B", "frozen"), None, "the game was closed");
+}
+
+/// The clock of the connections stands still here, at 1,000,000.
+#[test]
+fn the_next_game_clears_what_was_cast_before_it() {
+    let stage = Stage::new();
+    let connection = |local_port, created| Connection {
+        local_port,
+        remote_port: 443,
+        remote: Address::v4([203, 0, 113, local_port as u8]),
+        created,
+    };
+    let (lobby, unknown) = (connection(1, 1_000), connection(2, 2_000));
+    let open = |connections: Vec<Connection>| {
+        let mut known = stage.network.0.borrow_mut();
+        known.insert(MAIN_GAME, Some(connections));
+    };
+    open(vec![lobby, unknown, connection(3, 3_000)]);
+    stage.in_front(stage.main);
+    stage.key(F9);
+    stage.after(2_100);
+    open(vec![lobby, unknown]);
+    stage.after(8_000);
+    assert!(stage.left("A", "command").is_some(), "it may go on");
+    stage.key(F11);
+    open(vec![lobby, unknown, connection(4, 994_000)]);
+    stage.after(600);
+    assert_eq!(stage.left("A", "command"), None);
+    assert!(stage.left("A", "frozen").is_some(), "cast in the new game");
 }
 
 /// Switching to a game window that is kept on top puts it above the panel.
