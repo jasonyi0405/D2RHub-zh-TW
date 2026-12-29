@@ -23,6 +23,27 @@ describe("Traditional Chinese fixed copy and private values", () => {
     expect(SETTINGS_COPY["zh-TW"].accounts.label).toBe("帳號與執行個體");
   });
 
+  it.each([
+    ["快捷切换只改变当前选用布局", "快捷切換只改變當前選用佈局"],
+    ["每个原始分段最多只会归入一个策略", "每個原始分段最多只會歸入一個策略"],
+    ["我的采购清单只有鱼。", "我的採購清單只有魚。"],
+    ["开启聊天并发送信号", "開啟聊天並傳送訊號"],
+    ["起始序号或位数并成功保存", "起始序號或位數並成功儲存"],
+    ["资源文件数量过多", "資源檔案數量過多"],
+    ["部分资源文件名已转义", "部分資源檔名已轉義"],
+    ["完整跳转链接或 Token 粘贴回向导", "完整跳轉連結或 Token 貼回嚮導"],
+    ["重新运行首次引导向导", "重新執行首次引導嚮導"],
+    ["快捷键重载失败", "快捷鍵重新載入失敗"],
+    ["声纹按基础物品代码识别", "聲紋按基礎物品代碼辨識"],
+    ["请检查账号目录、访问权限", "請檢查帳號目錄、存取權限"],
+    ["切换分区保留当前配置", "切換分區保留當前配置"],
+    ["使用须知与免责声明", "使用須知與免責聲明"],
+    ["正在销毁可选窗口", "正在銷毀可選視窗"],
+    ["合并后并行运行，生成一只猫", "合併後並行執行，產生一隻貓"],
+  ])("keeps words that the converter would split wrongly: %s", (source, expected) => {
+    expect(toTaiwan(source)).toBe(expected);
+  });
+
   it("keeps long unknown error/data strings literal without regex backtracking", () => {
     const data = "D:\\" + "用户设置_".repeat(2000) + "\\literal.json";
     expect(translateLegacyCopy(data, "zh-TW")).toBe(data);
