@@ -129,21 +129,23 @@ describe.each(languages)("the choice in %s", language => {
     available disabled={false} mode="Full" source="custom" onChange={vi.fn()} {...props} />);
   const clean = (text: string) => en ? expect(text).not.toMatch(HAN) : language === "zh-CN" ? expect(text).not.toMatch(TRADITIONAL) : undefined;
 
-  it("offers a folder, shows what was found and fixes the mode", () => {
+  it("offers a folder, shows what was found and only the modes that fit", async () => {
     const onChange = vi.fn();
     const view = show({ onChange, folder: { info: folder({ overlay: false, files: 136 }), loading: false } });
     clean(view.container.textContent!);
     expect(view.container.textContent).toContain("136");
     expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe(FOLDER);
     const [, mode] = screen.getAllByRole("combobox") as HTMLSelectElement[];
-    expect([mode.value, mode.disabled]).toEqual(["Map", true]);
+    expect([mode.value, ...[...mode.options].map(option => option.value)]).toEqual(["Map", "Map", "MapWalk"]);
+    await userEvent.selectOptions(mode, "MapWalk");
+    expect(onChange).toHaveBeenCalledWith({ navMode: "MapWalk" });
     cleanup();
     show({ folder: { info: folder(), loading: false } });
     expect([...(screen.getAllByRole("combobox")[1] as HTMLSelectElement).options].map(option => option.value)).toEqual(["Full", "Head", "Feet"]);
     cleanup();
     show({ source: "official" });
     expect(screen.queryByRole("textbox")).toBeNull();
-    expect((screen.getAllByRole("combobox")[1] as HTMLSelectElement).options).toHaveLength(4);
+    expect((screen.getAllByRole("combobox")[1] as HTMLSelectElement).options).toHaveLength(5);
   });
 
   it.each([

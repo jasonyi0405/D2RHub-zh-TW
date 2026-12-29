@@ -61,7 +61,7 @@ export function NavigationChoice({ en, language, available, blocked = false, dis
         <p id={checkId} className="nav-folder-check" role="status" data-i18n-skip data-tone={folder?.loading ? undefined : problem ? "danger" : "success"}>
           {problem ? formatTaskMessage(problem, language) : <>
             {en ? `Usable: ${info?.files} files` : tw("可以使用：{0} 个文件", { "0": info?.files ?? 0 })}
-            {!info?.overlay && (en ? ". It has no overlay, so it works on the minimap." : tw("，没有叠加层，固定为小地图模式"))}
+            {!info?.overlay && (en ? ". It has no overlay, so it works on the minimap." : tw("，没有叠加层，只能用小地图模式"))}
             {!!installedVersion && info?.version !== installedVersion && (en ? ". It differs from what this Mod has, so the Mod is rebuilt from its original source."
               : tw("。内容和 Mod 里的不同，会从原始 Mod 重做"))}
           </>}
@@ -72,7 +72,7 @@ export function NavigationChoice({ en, language, available, blocked = false, dis
           {modes.map(value => <option key={value} value={value}>{navigationModeLabel(value, en, language)}</option>)}
         </select>
       </label>}
-      {source === "custom" && !!info?.overlay && <p>{en ? "Choose the mode you exported. It is only used as a label." : tw("选导出时用的模式，这里只用来标示")}</p>}
+      {source === "custom" && !!info?.version && <p>{en ? "Choose the mode you exported. It is only used as a label." : tw("选导出时用的模式，这里只用来标示")}</p>}
     </div>}
   </div>;
 }

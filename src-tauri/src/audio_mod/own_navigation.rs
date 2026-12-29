@@ -87,7 +87,9 @@ impl Staged {
             (false, NavMode::Full | NavMode::Head | NavMode::Feet) => {
                 Err("这个 D2RNav 文件夹没有叠加层，只能使用小地图模式".into())
             }
-            (true, NavMode::Map) => Err("这个 D2RNav 文件夹带有叠加层，不能使用小地图模式".into()),
+            (true, NavMode::Map | NavMode::MapWalk) => {
+                Err("这个 D2RNav 文件夹带有叠加层，不能使用小地图模式".into())
+            }
             _ => Ok(()),
         }
     }

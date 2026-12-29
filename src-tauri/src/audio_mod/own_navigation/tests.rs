@@ -102,17 +102,18 @@ fn an_export_without_the_overlay_is_for_the_minimap() {
         let error = stage(&plain).unwrap().into_package(mode).err().unwrap();
         assert!(error.contains("只能使用小地图模式"), "{error}");
     }
-    let (_stage, package) = stage(&plain).unwrap().into_package(NavMode::Map).unwrap();
-    assert!(package.ends_with("Map"));
+    for mode in [NavMode::Map, NavMode::MapWalk] {
+        let (_stage, package) = stage(&plain).unwrap().into_package(mode).unwrap();
+        assert!(package.ends_with(format!("{mode:?}")));
+    }
     let overlay = sample.export("overlay", true);
     for mode in [NavMode::Full, NavMode::Head, NavMode::Feet] {
         stage(&overlay).unwrap().fits(mode).unwrap();
     }
-    assert!(stage(&overlay)
-        .unwrap()
-        .fits(NavMode::Map)
-        .unwrap_err()
-        .contains("不能使用小地图模式"));
+    for mode in [NavMode::Map, NavMode::MapWalk] {
+        let error = stage(&overlay).unwrap().fits(mode).unwrap_err();
+        assert!(error.contains("不能使用小地图模式"), "{error}");
+    }
 }
 
 #[test]

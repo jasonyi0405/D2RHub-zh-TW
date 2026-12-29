@@ -19,10 +19,11 @@ export interface AudioModPrepareResult {
   notes?: string[];
 }
 
-export const navigationModes = ["Full", "Map", "Head", "Feet"] as const;
+export const navigationModes = ["Full", "Map", "MapWalk", "Head", "Feet"] as const;
 export type NavMode = typeof navigationModes[number] | "Off";
 const navigationLabels: Record<NavMode, readonly [string, string]> = {
   Full: ["全屏", "Full screen"], Map: ["小地图", "Minimap"],
+  MapWalk: ["小地图 · 步行", "Minimap · Walking"],
   Head: ["头顶", "Above character"], Feet: ["脚下", "At feet"], Off: ["关闭", "Off"],
 };
 export function navigationModeLabel(mode: NavMode, en: boolean, language?: string | null) {
@@ -56,10 +57,10 @@ export function navigationSourceLabel(own: boolean, en: boolean, language?: stri
   return own ? uiCopy("D2RNav 自定义", "D2RNav Custom", en ? "en-US" : language)
     : uiCopy("官方标准版", "Official standard package", en ? "en-US" : language);
 }
-/** Without the overlay an export only draws on the minimap; with it, the other modes are the user's word. */
+/** Without the overlay an export only draws on the minimap. Which mode it is within either kind is the user's word. */
 export function navigationModesOf(source: NavigationSource, folder?: NavigationFolder | null): readonly typeof navigationModes[number][] {
   if (source !== "custom" || !folder?.version) return navigationModes;
-  return folder.overlay ? ["Full", "Head", "Feet"] : ["Map"];
+  return folder.overlay ? ["Full", "Head", "Feet"] : ["Map", "MapWalk"];
 }
 
 /** What a Mod gets from the current choice, and whether that replaces the navigation it has. */
