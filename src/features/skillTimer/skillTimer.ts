@@ -34,6 +34,8 @@ export interface TimedSkill {
   key2: string;
   /** Empty for every game window, `main`, or an account. */
   window: string;
+  /** Accounts, or `main`, that see the timer too. */
+  also: string[];
   group: number;
   seconds: number;
   warn: number;
@@ -121,7 +123,7 @@ export function newSkill(skill: number): TimedSkill {
   const known = catalogSkill(skill);
   const seconds = known?.seconds ?? 60;
   return {
-    id: newId(), skill, key: "", key2: "", window: "", group: known?.group ?? 0, seconds,
+    id: newId(), skill, key: "", key2: "", window: "", also: [], group: known?.group ?? 0, seconds,
     warn: suggestedWarning(seconds), sound: 0, sound_file: "", volume: 20, center: false,
   };
 }
@@ -242,6 +244,8 @@ const COPY = withTaiwanLocale({
     center: "在画面中央显示倒计时",
     centerHelp: "从开始闪烁到结束，在画面中央多显示一个大图标。",
     window: "只在这个窗口有效",
+    also: "施放后也显示在这些账号",
+    alsoHelp: "例如野蛮人帮主号加上战吼，主号也会开始倒计时。只看有没有按快捷键，不知道对方身上是否真的有效果。这些账号要由 D2RHub 启动。",
     allWindows: "所有游戏窗口",
     mainAccount: "主号",
     noMainAccount: "还没有在“自动跟房”设置主号。",
@@ -376,6 +380,8 @@ const COPY = withTaiwanLocale({
     center: "Countdown in the middle of the screen",
     centerHelp: "Also shows a large icon in the middle of the screen from the first flash to the end.",
     window: "Only in this window",
+    also: "Also show it on these accounts",
+    alsoHelp: "For example, a barbarian's shout then also counts down on the primary account. Only the key press is known, not whether the other character really got the effect. D2RHub must have started these accounts.",
     allWindows: "All game windows",
     mainAccount: "Primary account",
     noMainAccount: "No primary account is set under Room Automation yet.",

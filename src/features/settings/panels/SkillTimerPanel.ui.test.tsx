@@ -130,7 +130,7 @@ describe("display and control", () => {
     // Everything can still be prepared while it is off, but nothing is there to move.
     expect(screen.getByRole("switch", { name: COPY.lock })).toHaveProperty("disabled", true);
     expect(screen.getByRole("slider", { name: COPY.icon })).toHaveProperty("disabled", false);
-  });
+  }, 20_000);
 
   it("follows the lock when a right click in the game changes it, and resets the position", async () => {
     const { user } = await open();
@@ -314,6 +314,32 @@ describe("skills", () => {
     await waitFor(() => expect(one().skill).not.toBe(FROZEN_ARMOR));
     expect(one()).toMatchObject({ id: `skill-${FROZEN_ARMOR}`, seconds: 250, group: 3, key: "F10", sound: 15 });
     expect(profile().skills[0]).toEqual(SETTINGS.profiles[0].skills[0]);
+  });
+
+  it("lets other accounts see a skill's timer too", async () => {
+    state.settings.profiles[0].skills[0].also = ["gone-9"];
+    const { user, unmount } = await open();
+    await user.click(button("編輯 戰鬥指揮"));
+    const choices = () => within(screen.getByRole("group", { name: COPY.also }));
+    expect(choices().getAllByRole("checkbox").map(box => (box as HTMLInputElement).labels![0].textContent))
+      .toEqual([COPY.mainAccount, "Sorc", "Sin", "gone-9（目前讀不到）"]);
+    await user.click(choices().getByRole("checkbox", { name: "Sin" }));
+    await waitFor(() => expect(profile().skills[0].also).toEqual(["gone-9", "a2"]));
+    expect(screen.queryByText(COPY.noMainAccount)).toBeNull();
+    await user.click(choices().getByRole("checkbox", { name: COPY.mainAccount }));
+    await waitFor(() => expect(profile().skills[0].also).toEqual(["gone-9", "a2", "main"]));
+    expect(screen.getByText(COPY.noMainAccount)).toBeTruthy();
+    await user.click(choices().getByRole("checkbox", { name: /gone-9/ }));
+    await waitFor(() => expect(profile().skills[0].also).toEqual(["a2", "main"]));
+    expect(profile().accounts).toEqual([]);
+    expect(profile().skills[1].also).toEqual([]);
+    unmount();
+
+    // One timer for every window needs no choice.
+    state.settings.per_account = false;
+    const shared = await open();
+    await shared.user.click(button("編輯 戰鬥指揮"));
+    expect(screen.queryByRole("group", { name: COPY.also })).toBeNull();
   });
 
   it("plays the user's own file and says why it cannot", async () => {

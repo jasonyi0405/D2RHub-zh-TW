@@ -14,6 +14,23 @@ export function accountChoices(accounts: readonly AccountMeta[], mentioned: read
   return [...known, ...missing];
 }
 
+export function AccountChecks({ label, help, choices, checked, onChange }: {
+  label: string; help: string; choices: readonly { id: string; name: string }[]; checked: readonly string[];
+  onChange: (checked: string[]) => void;
+}) {
+  return <fieldset className="skill-timer-used-by">
+    <legend>{label}</legend>
+    <p className="tz-bar-note">{help}</p>
+    <div>
+      {choices.map(({ id, name }) => <label key={id}>
+        <input type="checkbox" checked={checked.includes(id)}
+          onChange={event => onChange(event.target.checked ? [...checked, id] : checked.filter(other => other !== id))} />
+        <span>{name}</span>
+      </label>)}
+    </div>
+  </fieldset>;
+}
+
 /** A whole number. Typing applies when it is finished, the arrows at once. */
 export function NumberField({ label, value, min, max, onChange }: {
   label: string; value: number; min: number; max: number; onChange: (value: number) => void;

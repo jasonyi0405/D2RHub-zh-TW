@@ -6,7 +6,7 @@ use super::leave::{Connection, LeaveDetector};
 use super::look;
 use super::place::{Base, Place};
 use super::settings::{Profile, Settings, Skill};
-use super::timers::{flash_is_on, Cleared, Event, Timers};
+use super::timers::{flash_is_on, Cleared, Event, Gamer, Timers};
 use crate::capabilities::game_overlay::geometry::Rect;
 
 const BATTLE_COMMAND: &str = "battle command";
@@ -63,6 +63,32 @@ struct Bench {
     now: i64,
     sounds: Vec<String>,
     switches: usize,
+    /// How many accounts each cast was sent to.
+    sent: Vec<usize>,
+    /// Another window was chosen for the panel.
+    unseen: bool,
+}
+
+/// The process of a game, for the accounts whose game is open.
+fn game_of(account: &str) -> Option<u32> {
+    match account {
+        "A" => Some(11),
+        "B" => Some(22),
+        "C" => Some(44),
+        _ => None,
+    }
+}
+
+fn others(skill: &Skill) -> Vec<Gamer> {
+    let gamer = |wanted: &String| {
+        let account = if wanted == "main" { "A" } else { wanted };
+        let game = game_of(account)?;
+        Some(Gamer {
+            account: account.to_string(),
+            game,
+        })
+    };
+    skill.also.iter().filter_map(gamer).collect()
 }
 
 impl Bench {
@@ -75,6 +101,8 @@ impl Bench {
             now: 100_000,
             sounds: Vec::new(),
             switches: 0,
+            sent: Vec::new(),
+            unseen: false,
         };
         bench.follow();
         bench
@@ -88,6 +116,7 @@ impl Bench {
                     self.settings.choose(&account, index);
                 }
                 Event::Warned { id } => self.sounds.push(id),
+                Event::Sent { count, .. } => self.sent.push(count),
                 Event::Started { .. } | Event::Cleared { .. } => {}
             }
         }
@@ -122,10 +151,20 @@ impl Bench {
             }
         };
         let press = Press { code, modifiers };
+        let account = account.to_string();
+        let gamer = Gamer {
+            account: account.clone(),
+            game,
+        };
         let accepts = |skill: &Skill| skill.window.is_empty() || skill.window == account;
-        let events = self
-            .timers
-            .press(&self.settings, press, game, account, accepts, self.now);
+        let (settings, now) = (&self.settings, self.now);
+        let events = if self.unseen {
+            self.timers
+                .press_unseen(settings, press, &gamer, accepts, others, now)
+        } else {
+            self.timers
+                .press(settings, press, &gamer, accepts, others, now)
+        };
         self.take(events);
     }
 
@@ -151,12 +190,7 @@ impl Bench {
 
     /// `A` and `B` are accounts; the empty one was not started from D2RHub.
     fn hit_in(&mut self, account: &str, key: &str) {
-        let game = match account {
-            "A" => 11,
-            "B" => 22,
-            _ => 33,
-        };
-        self.down_in(account, game, key);
+        self.down_in(account, game_of(account).unwrap_or(33), key);
         self.up(key);
     }
 
@@ -192,6 +226,18 @@ impl Bench {
         self.timers
             .center(&self.settings, account, &profile.skills, self.now)
             .map(|(skill, _)| skill.id.as_str())
+    }
+
+    /// What others have cast on an account and its own profile lacks.
+    fn received_in(&self, account: &str) -> Vec<&str> {
+        let profile = self.settings.profile_for(account);
+        let shown = profile.map_or(&[][..], |profile| &profile.skills);
+        let received = self.timers.received(&self.settings, account, shown);
+        received.iter().map(|skill| skill.id.as_str()).collect()
+    }
+
+    fn send(&mut self, id: &str, accounts: &[&str]) {
+        self.skill(id).also = accounts.iter().map(|it| it.to_string()).collect();
     }
 
     fn used(&self, account: &str) -> &str {
@@ -469,6 +515,100 @@ fn accounts_that_are_not_shown_count_sound_and_end_all_the_same() {
     bench.now += 9_000;
     bench.tick();
     assert_eq!(bench.left_in("A", BATTLE_COMMAND), None);
+}
+
+#[test]
+fn a_cast_also_counts_for_the_accounts_it_is_sent_to() {
+    let mut bench = Bench::new(true);
+    let left = |bench: &Bench| ["A", "B", "C"].map(|it| bench.left_in(it, BATTLE_ORDERS));
+    bench.send(BATTLE_ORDERS, &["main", "A", "B", "not open"]);
+    bench.hit_in("B", "F10");
+    assert_eq!(left(&bench), [Some(100_000), Some(100_000), None]);
+    assert_eq!(bench.sent, [1], "the main account is A, and B cast it");
+    bench.now += 10_000;
+    bench.hit_in("C", "F10");
+    assert_eq!(left(&bench), [Some(100_000); 3], "cast again");
+    assert_eq!(bench.sent, [1, 2]);
+    bench.now += 10_000;
+    bench.hit_in("C", "F9");
+    assert_eq!(bench.left_in("A", BATTLE_COMMAND), None, "not sent");
+
+    bench.timers.leave(&bench.settings, 44);
+    let kept = [Some(90_000), Some(90_000), None];
+    assert_eq!(left(&bench), kept, "it lasts when its caster leaves");
+    assert!(bench.timers.games().all(|game| [11, 22].contains(&game)));
+    bench.timers.leave(&bench.settings, 11);
+    assert_eq!(left(&bench), [None, Some(90_000), None]);
+
+    bench.settings.general.per_account = false;
+    bench.follow();
+    bench.hit_in("C", "F10");
+    assert_eq!(bench.sent, [1, 2], "one timer for everybody is enough");
+}
+
+#[test]
+fn what_others_cast_stays_apart_from_an_accounts_own_profile() {
+    let mut bench = Bench::new(true);
+    bench.send(BATTLE_ORDERS, &["A"]);
+    bench.send(SHIVER_ARMOR, &["A"]);
+    bench.settings.general.clear_key = Shortcut::parse("Escape");
+    bench.hit_in("A", "F9");
+    bench.hit_in("A", "F11");
+    bench.hit_in("B", "F10");
+    assert_eq!(bench.received_in("A"), [""; 0], "its profile has the skill");
+    bench.hit_in("A", "PageDown");
+    assert_eq!(bench.received_in("A"), [BATTLE_ORDERS]);
+    assert_eq!(bench.running_in("A"), 1, "only its own are cleared");
+    bench.follow();
+    assert_eq!(bench.running_in("A"), 1);
+    bench.hit_in("B", "F12");
+    assert_eq!(bench.received_in("A"), [BATTLE_ORDERS, SHIVER_ARMOR]);
+    bench.send(FROZEN_ARMOR, &["A"]);
+    bench.hit_in("B", "F11");
+    assert_eq!(bench.received_in("A"), [BATTLE_ORDERS, FROZEN_ARMOR]);
+
+    bench.settings.profiles.truncate(1);
+    bench.settings.profiles[0].fields.accounts = vec!["B".to_string()];
+    bench.follow();
+    assert_eq!(bench.used("A"), "-");
+    assert_eq!(bench.received_in("A"), [BATTLE_ORDERS, FROZEN_ARMOR]);
+    bench.skill(BATTLE_ORDERS).seconds = 120;
+    bench.send(FROZEN_ARMOR, &["C"]);
+    bench.follow();
+    assert_eq!(bench.received_in("A"), [BATTLE_ORDERS], "no longer sent");
+    assert_eq!(bench.left_in("A", BATTLE_ORDERS), Some(120_000));
+    bench.hit_in("A", "Escape");
+    assert_eq!((bench.running_in("A"), bench.running_in("B")), (0, 2));
+}
+
+#[test]
+fn a_cast_that_several_accounts_see_sounds_once() {
+    let mut bench = Bench::new(true);
+    bench.send(BATTLE_ORDERS, &["A", "C"]);
+    bench.hit_in("B", "F10");
+    bench.now += 95_000;
+    bench.tick();
+    bench.tick();
+    assert_eq!(bench.sounds, [BATTLE_ORDERS]);
+    bench.now += 5_000;
+    bench.tick();
+    assert!(!bench.timers.is_running());
+}
+
+#[test]
+fn a_window_without_a_panel_still_counts_for_others() {
+    let mut bench = Bench::new(true);
+    bench.send(BATTLE_ORDERS, &["main"]);
+    bench.unseen = true;
+    for key in ["F9", "F10", "PageDown"] {
+        bench.hit_in("B", key);
+    }
+    assert_eq!((bench.running_in("A"), bench.running_in("B")), (1, 0));
+    assert_eq!(bench.used("B"), "A", "its keys do nothing else");
+    bench.down_in("B", 22, "F10");
+    bench.now += 5_000;
+    bench.down_in("B", 22, "F10");
+    assert_eq!(bench.left_in("A", BATTLE_ORDERS), Some(95_000), "held");
 }
 
 #[test]

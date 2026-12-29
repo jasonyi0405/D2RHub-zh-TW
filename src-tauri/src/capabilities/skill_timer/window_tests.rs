@@ -592,6 +592,97 @@ fn every_account_has_its_own_panel() {
 }
 
 #[test]
+fn a_cast_shows_on_the_account_it_is_sent_to() {
+    let stage = Stage::new();
+    let mut listed = profiles();
+    // The barbarian's profile is for B alone; A plays with its own skill.
+    listed[0]["accounts"] = json!(["B"]);
+    listed[0]["skills"][1]["also"] = json!(["main"]);
+    listed[1]["accounts"] = json!(["A"]);
+    stage.change(json!({ "profiles": listed.clone() }));
+    let before = stage.place();
+    assert_eq!(stage.probe().shown_for.unwrap().profile, "b");
+
+    stage.in_front(stage.small);
+    stage.key(F10);
+    stage.key(F11);
+    assert_eq!(stage.left("A", "orders"), Some(100_000));
+    assert_eq!(stage.left("A", "frozen"), None);
+    stage.in_front(stage.main);
+    let both = stage.place();
+    assert!(both.width > before.width, "one more icon");
+    assert_eq!(both.left + both.width, before.left + before.width);
+    // Most of its own icon, without the edge next to the other one.
+    let pixels = |at: Rect| {
+        let bitmap = stage.probe().bitmap.unwrap();
+        let (row, own) = (at.width as usize * 4, before.width as usize * 3);
+        let rows = bitmap.pixels.chunks_exact(row);
+        rows.flat_map(|row| row[row.len() - own..].to_vec())
+            .collect::<Vec<_>>()
+    };
+    let own = pixels(both);
+
+    // Flashing in the middle as well, and over at the end.
+    assert!(stage.after(75_000).center_shown.is_some());
+    assert_eq!(stage.after(25_000).shown, Some(before));
+    assert!(own == pixels(before), "its own icons have not moved");
+    assert_eq!(*stage.host.played.lock(), [""; 0], "no sound was chosen");
+
+    // An account without any profile still sees it, on the shared place.
+    listed[1]["accounts"] = json!(["B"]);
+    listed[2]["accounts"] = json!(["B"]);
+    stage
+        .change(json!({"profiles": listed, "position_by": "profile", "look": {"show_name": true}}));
+    assert_eq!(stage.step().shown, None);
+    stage.in_front(stage.small);
+    stage.key(F10);
+    stage.in_front(stage.main);
+    assert_eq!(stage.probe().shown_for.unwrap().profile, "");
+    assert_eq!(stage.place(), before, "a single icon, no name");
+    let without_keys = stage.probe().bitmap.unwrap().pixels;
+    stage.change(json!({"look": {"show_key": true}}));
+    let with_keys = stage.probe().bitmap.unwrap().pixels;
+    assert!(without_keys == with_keys, "its key means nothing here");
+    let shared = stage.shared.store.settings().position.clone();
+    stage.enter();
+    stage.drag(-60, -40);
+    stage.right_click();
+    let settings = stage.shared.store.settings();
+    assert_ne!(settings.position, shared);
+    assert_eq!(stage.place(), stage.expected(stage.main, "A"));
+}
+
+#[test]
+fn casts_reach_the_chosen_window_from_another_and_end_with_its_game() {
+    let stage = Stage::new();
+    let mut listed = profiles();
+    listed[0]["skills"][1]["also"] = json!(["main", "gone"]);
+    stage.change(json!({"profiles": listed, "target_window": "main"}));
+    let connection = |local_port, created| Connection {
+        local_port,
+        remote_port: 443,
+        created,
+    };
+    let (lobby, game) = (connection(1, 1_000), connection(2, 2_000));
+    let open = |connections: Vec<Connection>| {
+        let mut known = stage.network.0.borrow_mut();
+        known.insert(MAIN_GAME, Some(connections));
+    };
+    open(vec![lobby, game]);
+    stage.in_front(stage.small);
+    stage.key(F9);
+    stage.key(F10);
+    assert_eq!(stage.left("A", "orders"), Some(100_000));
+    assert_eq!(stage.left("B", "orders"), None, "never to be seen there");
+    assert_eq!(stage.left("A", "command"), None);
+    stage.after(2_100);
+    assert!(stage.left("A", "orders").is_some());
+    open(vec![lobby]);
+    stage.after(600);
+    assert_eq!(stage.left("A", "orders"), None, "the main account left");
+}
+
+#[test]
 fn positions_can_be_kept_for_every_account_or_profile() {
     let stage = Stage::new();
     stage.change(json!({"position_by": "account"}));

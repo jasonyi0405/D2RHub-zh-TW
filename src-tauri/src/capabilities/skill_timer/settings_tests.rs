@@ -42,11 +42,11 @@ fn example() -> Value {
         "profiles": [
             {"id": "p1", "name": "法師", "class": "sor", "per_row": 10, "accounts": [],
              "position": null, "skills": [
-                {"id": "s1", "skill": 155, "key": "F9", "key2": "", "window": "", "group": 0,
+                {"id": "s1", "skill": 155, "key": "F9", "key2": "", "window": "", "also": [], "group": 0,
                  "seconds": 220, "warn": 10, "sound": 0, "sound_file": "", "volume": 20,
                  "center": false},
                 {"id": "s2", "skill": 40, "key": "Middle", "key2": "WheelUp", "window": "main",
-                 "group": 1, "seconds": 276, "warn": 10, "sound": 99,
+                 "also": ["main", "acc-2"], "group": 1, "seconds": 276, "warn": 10, "sound": 99,
                  "sound_file": "C:\\a.wav", "volume": 50, "center": true}
              ]},
             {"id": "p2", "name": "刺客", "class": "ass", "per_row": 4,

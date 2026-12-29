@@ -7,7 +7,7 @@ import type { AccountMeta } from "../../store/types";
 import { Percent, Row } from "../settings/GamePanelControls";
 import { fill } from "../tzBar/tzBar";
 import { CLASSES, catalogSkill, nameOf, noteOf, skillName, SOUNDS } from "./catalog";
-import { accountChoices, NumberField, WindowSelect } from "./fields";
+import { AccountChecks, accountChoices, NumberField, WindowSelect } from "./fields";
 import { KeyField } from "./KeyField";
 import { SkillPicker } from "./SkillPicker";
 import {
@@ -54,20 +54,8 @@ export function SkillList({ profile, perAccount, onChange, ...shared }: SkillLis
     <Row label={copy.perRow}>
       <NumberField label={copy.perRow} min={1} max={30} value={profile.per_row} onChange={per_row => onChange({ per_row })} />
     </Row>
-    {perAccount && <fieldset className="skill-timer-used-by">
-      <legend>{copy.usedBy}</legend>
-      <p className="tz-bar-note">{copy.usedByHelp}</p>
-      <div>
-        {accountChoices(accounts, profile.accounts, copy).map(account => <label key={account.id}>
-          <input type="checkbox" checked={profile.accounts.includes(account.id)} onChange={event => onChange({
-            accounts: event.target.checked
-              ? [...profile.accounts, account.id]
-              : profile.accounts.filter(id => id !== account.id),
-          })} />
-          <span>{account.name}</span>
-        </label>)}
-      </div>
-    </fieldset>}
+    {perAccount && <AccountChecks label={copy.usedBy} help={copy.usedByHelp} checked={profile.accounts}
+      choices={accountChoices(accounts, profile.accounts, copy)} onChange={accounts => onChange({ accounts })} />}
 
     <div className="skill-timer-skills-head">
       <h4>{copy.skills}</h4>
@@ -97,7 +85,7 @@ export function SkillList({ profile, perAccount, onChange, ...shared }: SkillLis
                 onClick={() => onChange({ skills: skills.filter(other => other !== skill) })}><Trash2 size={14} /></IconButton>
             </div>
           </div>
-          {isOpen && <SkillEditor {...shared} skill={skill} classId={profile.class} name={name}
+          {isOpen && <SkillEditor {...shared} perAccount={perAccount} skill={skill} classId={profile.class} name={name}
             onChange={changes => onChange({ skills: skills.map(other => other === skill ? { ...skill, ...changes } : other) })} />}
         </li>;
       })}
@@ -119,10 +107,11 @@ interface SkillEditorProps extends Shared {
   skill: TimedSkill;
   classId: string;
   name: string;
+  perAccount: boolean;
   onChange: (changes: Partial<TimedSkill>) => void;
 }
 
-function SkillEditor({ skill, classId, name, accounts, hasMainAccount, icons, language, copy, conflictOf, onChange }: SkillEditorProps) {
+function SkillEditor({ skill, classId, name, perAccount, accounts, hasMainAccount, icons, language, copy, conflictOf, onChange }: SkillEditorProps) {
   const [picking, setPicking] = useState(false);
   const known = catalogSkill(skill.skill);
   const varies = { fixed: "", level: copy.secondsByLevel, none: copy.secondsNone }[known?.varies ?? "fixed"];
@@ -158,6 +147,12 @@ function SkillEditor({ skill, classId, name, accounts, hasMainAccount, icons, la
     <Row label={copy.window} help={skill.window === MAIN_WINDOW && !hasMainAccount ? copy.noMainAccount : undefined}>
       <WindowSelect label={copy.window} value={skill.window} accounts={accounts} copy={copy} onChange={window => onChange({ window })} />
     </Row>
+    {perAccount && <div>
+      <AccountChecks label={copy.also} help={copy.alsoHelp} checked={skill.also}
+        choices={[{ id: MAIN_WINDOW, name: copy.mainAccount }, ...accountChoices(accounts, skill.also, copy)]}
+        onChange={also => onChange({ also })} />
+      {skill.also.includes(MAIN_WINDOW) && !hasMainAccount && <p className="skill-timer-warning" role="status">{copy.noMainAccount}</p>}
+    </div>}
     {picking && <SkillPicker mode="replace" classId={known?.class ?? classId} icons={icons} language={language} copy={copy}
       onClose={() => setPicking(false)}
       onChoose={([picture]) => { setPicking(false); onChange(withPicture(skill, picture)); }} />}

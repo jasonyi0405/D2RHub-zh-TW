@@ -1,15 +1,15 @@
 //! The panel's own thread: hears about keys, counts, and paints the panel on
 //! the game. The mouse passes through and the game keeps the focus.
 
-use super::keys::Press;
+use super::keys::{Press, Shortcut};
 use super::leave::{self, Connection, LeaveDetector};
 use super::place::Place;
 use super::render::{Cell, Layout, Painter};
-use super::settings::{Profile, Settings, Skill};
+use super::settings::{Profile, ProfileFields, Settings, Skill};
 use super::sound::{Player, Reminder};
 use super::ticker::Ticker;
-use super::timers::{flash_is_on, Event, Timers};
-use super::{catalog, look, Shared, LOG_MODULE};
+use super::timers::{flash_is_on, Event, Gamer, Timers};
+use super::{catalog, look, Shared, SkillTimerHost, LOG_MODULE};
 use crate::capabilities::game_overlay::finder::{Desktop, Found, GameFinder, Hidden, Target};
 use crate::capabilities::game_overlay::geometry::{tip_origin, Rect};
 use crate::capabilities::game_overlay::mover::{Mover, Tip};
@@ -228,14 +228,30 @@ impl Known {
 }
 
 fn find_target(shared: &Shared, wanted: &str) -> Option<Target> {
-    let host = &shared.host;
-    let account = match wanted {
-        super::MAIN_ACCOUNT => host.main_account()?,
-        account => account.to_string(),
-    };
+    let host = shared.host.as_ref();
+    let account = named_account(host, wanted)?;
     host.process_of(&account)
         .map(Target::Process)
         .or_else(|| host.title_of(&account).map(Target::Title))
+}
+
+/// The account of a setting: `main` is whichever that is now.
+fn named_account(host: &dyn SkillTimerHost, wanted: &str) -> Option<String> {
+    match wanted {
+        super::MAIN_ACCOUNT => host.main_account(),
+        account => Some(account.to_string()),
+    }
+}
+
+/// Who sees the timer of a skill besides the one who cast it. Only games that
+/// D2RHub started can be told apart.
+fn receivers(host: &dyn SkillTimerHost, skill: &Skill) -> Vec<Gamer> {
+    let gamer = |wanted: &String| {
+        let account = named_account(host, wanted)?;
+        let game = host.process_of(&account)?;
+        Some(Gamer { account, game })
+    };
+    skill.also.iter().filter_map(gamer).collect()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -253,6 +269,22 @@ impl Reason {
             Self::NoSkills => "配置里没有技能",
         }
     }
+}
+
+/// One icon of the panel.
+#[derive(Clone, Copy)]
+struct Icon<'a> {
+    skill: &'a Skill,
+    /// Another account has cast it, so its keys mean nothing here.
+    received: bool,
+}
+
+/// What the panel is about.
+struct Content<'a> {
+    account: &'a str,
+    /// Empty while the account has none.
+    profile: &'a str,
+    icons: Vec<Icon<'a>>,
 }
 
 /// Whose panel is shown.
@@ -364,11 +396,9 @@ impl PanelWindow {
         self.follow_settings();
         let now = self.desktop.clock();
         let settings = self.settings.clone();
-        if !self.is_wanted(front, &settings.target_window, now) {
-            return;
-        }
-        let pid = self.desktop.process(front);
-        let account = self.known.account(&self.shared, pid, now);
+        let is_shown = self.is_wanted(front, &settings.target_window, now);
+        let game = self.desktop.process(front);
+        let account = self.known.account(&self.shared, game, now);
         let mut windows: HashMap<&str, bool> = HashMap::new();
         if let Some(profile) = settings.profile_for(&account) {
             for skill in &profile.skills {
@@ -382,14 +412,16 @@ impl PanelWindow {
             code: message.code,
             modifiers: message.modifiers,
         };
-        let events = self.timers.press(
-            &settings,
-            press,
-            pid,
-            &account,
-            |skill| windows.get(skill.window.as_str()).copied().unwrap_or(true),
-            now as i64,
-        );
+        let accepts = |skill: &Skill| windows.get(skill.window.as_str()).copied().unwrap_or(true);
+        let others = |skill: &Skill| receivers(self.shared.host.as_ref(), skill);
+        let (gamer, now) = (Gamer { account, game }, now as i64);
+        let events = if is_shown {
+            self.timers
+                .press(&settings, press, &gamer, accepts, others, now)
+        } else {
+            self.timers
+                .press_unseen(&settings, press, &gamer, accepts, others, now)
+        };
         if !events.is_empty() {
             self.handle_events(events);
             self.step();
@@ -413,6 +445,13 @@ impl PanelWindow {
                     "INFO",
                     &format!(
                         "开始倒数：{}（{seconds} 秒）",
+                        catalog::skill_name(skill, Language::current())
+                    ),
+                ),
+                Event::Sent { skill, count } => super::log(
+                    "INFO",
+                    &format!(
+                        "同时在另外 {count} 个账号开始倒数：{}",
                         catalog::skill_name(skill, Language::current())
                     ),
                 ),
@@ -522,6 +561,12 @@ impl PanelWindow {
 
     /// Ends the timers of a window whose player left the game.
     fn notice_leaving(&mut self, now: u64) {
+        // Others may have started a timer before this window was ever in front.
+        for pid in self.timers.games() {
+            if !self.games.contains(&pid) {
+                self.games.push(pid);
+            }
+        }
         let wait = if self.timers.is_running() {
             CONNECTIONS_BUSY_MS
         } else {
@@ -568,19 +613,40 @@ impl PanelWindow {
         let edited = edited.filter(|_| !front.is_invalid() && !self.desktop.is_game(front));
         let profile = edited
             .and_then(|id| settings.profile(&id))
-            .or_else(|| settings.profile_for(&account))
-            .ok_or(Reason::NoProfile)?;
+            .or_else(|| settings.profile_for(&account));
+        let own = profile.map_or(&[][..], |profile| &profile.skills);
+        let received = self.timers.received(&settings, &account, own);
+        if profile.is_none() && received.is_empty() {
+            return Err(Reason::NoProfile);
+        }
+        let profile_id = profile.map_or("", |profile| &profile.id);
         let shown_for = ShownFor {
             account: account.clone(),
-            profile: profile.id.clone(),
+            profile: profile_id.to_string(),
         };
         if self.shown_for.as_ref() != Some(&shown_for) {
             *self.shared.shown_for.lock() = Some(shown_for.clone());
             self.shown_for = Some(shown_for);
         }
-        if profile.skills.is_empty() && !settings.look.show_name {
+        let mut look = settings.look.clone();
+        look.show_name &= profile.is_some();
+        if own.is_empty() && received.is_empty() && !look.show_name {
             return Err(Reason::NoSkills);
         }
+        let icon = |skill, received| Icon { skill, received };
+        let own = own.iter().map(|skill| icon(skill, false));
+        let received = received.into_iter().map(|skill| icon(skill, true));
+        // Next to the edge that moves, so that the account's own icons stay.
+        let icons = if settings.place(&account, profile_id).right_edge {
+            received.chain(own).collect()
+        } else {
+            own.chain(received).collect()
+        };
+        let content = Content {
+            account: &account,
+            profile: profile_id,
+            icons,
+        };
 
         let (keys, cursor) = (self.desktop.keys(), self.desktop.cursor());
         let panel = self.panel.shown.filter(|panel| {
@@ -589,13 +655,13 @@ impl PanelWindow {
         self.mover.look(keys, cursor, panel);
 
         let layout = Layout {
-            look: settings.look.clone(),
-            per_row: profile.per_row,
-            name: title(profile, Language::current()),
+            look,
+            per_row: profile.map_or(ProfileFields::default().per_row, |it| it.per_row),
+            name: profile.map_or_else(String::new, |it| title(it, Language::current())),
             scale: look::scale(found.client.height, settings.follow_scale, found.dpi),
         };
         let drawn = self
-            .draw(found, &settings, profile, &account, &layout, now)
+            .draw(found, &settings, &content, &layout, now)
             .map_err(Reason::Window)?;
         match drawn {
             Ok(()) => self.paint_failed = false,
@@ -612,16 +678,16 @@ impl PanelWindow {
         &mut self,
         found: &Found,
         settings: &Settings,
-        profile: &Profile,
-        account: &str,
+        content: &Content,
         layout: &Layout,
         now: u64,
     ) -> Result<Result<(), String>, Hidden> {
         let now = now as i64;
-        let cells: Vec<Cell> = profile
-            .skills
+        let (account, profile) = (content.account, content.profile);
+        let cells: Vec<Cell> = content
+            .icons
             .iter()
-            .map(|skill| cell(settings, &self.timers, account, skill, now))
+            .map(|icon| cell(settings, &self.timers, account, icon, now))
             .collect();
         let flash = flash_is_on(now);
         let movable = self.mover.is_clickable();
@@ -645,17 +711,16 @@ impl PanelWindow {
                 height,
             };
             self.dragged = Some(Place::at(&found.client, &panel, layout.scale));
-        } else if settings.own_place(account, &profile.id).is_none() {
+        } else if settings.own_place(account, profile).is_none() {
             let place = settings.position.clone();
-            let profile = profile.id.clone();
             self.shared
                 .store
-                .change_in_memory(|settings| settings.set_place(account, &profile, place));
+                .change_in_memory(|settings| settings.set_place(account, profile, place));
         }
         let place = self
             .dragged
             .as_ref()
-            .unwrap_or_else(|| settings.place(account, &profile.id))
+            .unwrap_or_else(|| settings.place(account, profile))
             .on(&found.client, width, height, layout.scale);
         if self.finder.covered(self.desktop.as_mut(), found, &place) {
             return Err(Hidden::CoveredByGame);
@@ -669,7 +734,7 @@ impl PanelWindow {
         self.panel.set_click_through(!movable);
         let shown = self
             .show_tip(found, place)
-            .and_then(|()| self.show_center(found, settings, profile, account, layout, now));
+            .and_then(|()| self.show_center(found, settings, content, layout, now));
         Ok(shown)
     }
 
@@ -699,17 +764,21 @@ impl PanelWindow {
         &mut self,
         found: &Found,
         settings: &Settings,
-        profile: &Profile,
-        account: &str,
+        content: &Content,
         layout: &Layout,
         now: i64,
     ) -> Result<(), String> {
-        let first = self.timers.center(settings, account, &profile.skills, now);
-        let Some((skill, _)) = first else {
+        let skills = content.icons.iter().map(|icon| icon.skill);
+        let first = self.timers.center(settings, content.account, skills, now);
+        let icon = first.and_then(|(skill, _)| {
+            let mut icons = content.icons.iter();
+            icons.find(|icon| icon.skill.id == skill.id)
+        });
+        let Some(icon) = icon else {
             self.center.hide();
             return Ok(());
         };
-        let cell = cell(settings, &self.timers, account, skill, now);
+        let cell = cell(settings, &self.timers, content.account, icon, now);
         let repainted = self.painter.center(layout, &cell, flash_is_on(now))?;
         let changed = repainted.is_some();
         if changed {
@@ -869,12 +938,17 @@ fn title(profile: &Profile, language: Language) -> String {
     }
 }
 
-fn cell(settings: &Settings, timers: &Timers, account: &str, skill: &Skill, now: i64) -> Cell {
+fn cell(settings: &Settings, timers: &Timers, account: &str, icon: &Icon, now: i64) -> Cell {
+    let skill = icon.skill;
     let run = timers.get(settings, account, &skill.id);
+    let key = |shortcut: &Shortcut| match icon.received {
+        true => String::new(),
+        false => shortcut.short(),
+    };
     Cell {
         skill: skill.skill,
-        first_key: skill.key.short(),
-        second_key: skill.key2.short(),
+        first_key: key(&skill.key),
+        second_key: key(&skill.key2),
         left: run.map(|run| run.left(now)),
         total: run.map_or(i64::from(skill.seconds) * 1_000, |run| run.total),
         warning: run.is_some_and(|run| run.is_warning(skill, now)),

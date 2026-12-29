@@ -139,6 +139,8 @@ group! {
         key: Shortcut = Shortcut::default(), any;
         key2: Shortcut = Shortcut::default(), any;
         window: String = String::new(), any;
+        /// Accounts, or `main`, whose panel shows the timer too.
+        also: Vec<String> = Vec::new(), any;
         group: u32 = 0, |group| *group <= 5;
         seconds: u32 = 60, |seconds| (1..=9_999).contains(seconds);
         warn: u32 = 10, |seconds| *seconds <= 9_999;
@@ -149,6 +151,15 @@ group! {
     }
 }
 pub(super) type Skill = SkillFields;
+
+impl Skill {
+    /// The main account may be any of them.
+    pub(super) fn is_sent_to(&self, account: &str) -> bool {
+        self.also
+            .iter()
+            .any(|it| it == account || it == super::MAIN_ACCOUNT)
+    }
+}
 
 group! {
     ProfileFields {
@@ -430,6 +441,19 @@ impl Settings {
         self.profiles.iter().find(|profile| profile.id == id)
     }
 
+    /// The skills of all profiles, in their order.
+    pub(super) fn skills(&self) -> impl Iterator<Item = &Skill> {
+        self.profiles.iter().flat_map(|profile| &profile.skills)
+    }
+
+    /// All skills of the profile this one is in.
+    pub(super) fn siblings(&self, skill: &Skill) -> &[Skill] {
+        self.profiles
+            .iter()
+            .find(|profile| profile.skills.iter().any(|it| it.id == skill.id))
+            .map_or(&[], |profile| &profile.skills)
+    }
+
     /// The next or the previous profile this account can use, round and round.
     pub(super) fn neighbour(&self, account: &str, step: isize) -> Option<usize> {
         let usable: Vec<usize> = (0..self.profiles.len())
@@ -454,10 +478,10 @@ impl Settings {
     }
 
     /// The place of the panel, or `None` while it still has to be copied from
-    /// the shared one.
+    /// the shared one. Without a profile the shared one is meant.
     pub(super) fn own_place(&self, account: &str, profile: &str) -> Option<&Place> {
         match self.position_by {
-            PositionBy::Profile => self.profile(profile)?.position.as_ref(),
+            PositionBy::Profile if !profile.is_empty() => self.profile(profile)?.position.as_ref(),
             PositionBy::Account if !account.is_empty() => self.account_positions.get(account),
             _ => Some(&self.position),
         }
@@ -469,7 +493,7 @@ impl Settings {
 
     pub(super) fn set_place(&mut self, account: &str, profile: &str, place: Place) {
         match self.position_by {
-            PositionBy::Profile => {
+            PositionBy::Profile if !profile.is_empty() => {
                 if let Some(profile) = self
                     .profiles
                     .iter_mut()

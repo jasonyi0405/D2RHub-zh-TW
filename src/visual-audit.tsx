@@ -390,7 +390,7 @@ let skillTimerState: SkillTimerState = {
     look: { icon: 80, effect: "radial", show_timer: true, timer_font: 24, timer_pos: "br", minutes: false, show_key: false, key_font: 24, key_pos: "tl", show_name: false, background: 0 },
     profiles: params.get("timers") === "empty" ? [] : [
       { ...newProfile("Boss", "sor"), id: "p1", accounts: ["sorc-01", "pala-03"], skills: [
-        timed(155, { key: "F9", sound: 15 }), timed(149, { key: "F10", key2: "Shift+F10", sound: 14, center: true }),
+        timed(155, { key: "F9", sound: 15 }), timed(149, { key: "F10", key2: "Shift+F10", sound: 14, center: true, also: ["main"] }),
         timed(40, { key: "Ctrl+Alt+1", window: "main" }), timed(68, { key: "Middle", key2: "WheelUp" }), timed(52, {}),
       ] },
       { ...newProfile("Trap 2", "ass"), id: "p2", skills: [timed(258, { key: "PageDown" }), timed(270, { key: "X1" })] },
