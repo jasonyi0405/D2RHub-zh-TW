@@ -3,6 +3,7 @@
 //! is never touched.
 
 use super::finder::Desktop;
+use super::geometry::Rect;
 use super::mover::Keys;
 use parking_lot::Mutex;
 use std::cell::{Cell, RefCell};
@@ -12,7 +13,8 @@ use windows::core::{w, HSTRING};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, GetForegroundWindow, GetWindowThreadProcessId, RegisterClassW,
-    WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP, WS_VISIBLE,
+    WINDOW_EX_STYLE, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    WS_VISIBLE,
 };
 
 /// The interface language and the known panels are one for the whole program.
@@ -81,6 +83,22 @@ unsafe extern "system" fn plain(hwnd: HWND, message: u32, w: WPARAM, l: LPARAM) 
 }
 
 pub(crate) fn create_window(title: &str, left: i32, top: i32, width: i32, height: i32) -> HWND {
+    let place = Rect {
+        left,
+        top,
+        width,
+        height,
+    };
+    create(title, place, WINDOW_EX_STYLE(0))
+}
+
+/// Above all others. While somebody types in another program, Windows ignores
+/// that a window is to become top-most; one that is created so always is.
+pub(crate) fn create_window_on_top(title: &str, place: Rect) -> HWND {
+    create(title, place, WS_EX_TOPMOST)
+}
+
+fn create(title: &str, place: Rect, style: WINDOW_EX_STYLE) -> HWND {
     let class = w!("D2RHubTestGame");
     unsafe {
         RegisterClassW(&WNDCLASSW {
@@ -89,14 +107,14 @@ pub(crate) fn create_window(title: &str, left: i32, top: i32, width: i32, height
             ..Default::default()
         });
         CreateWindowExW(
-            WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
+            WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | style,
             class,
             &HSTRING::from(title),
             WS_POPUP | WS_VISIBLE,
-            left,
-            top,
-            width,
-            height,
+            place.left,
+            place.top,
+            place.width,
+            place.height,
             None,
             None,
             None,

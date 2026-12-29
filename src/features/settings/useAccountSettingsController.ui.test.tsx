@@ -32,6 +32,27 @@ beforeEach(() => {
 });
 
 describe("account settings controller", () => {
+  it("saves only the languages when only they were changed", async () => {
+    const token = [{ ...accounts[0], auth_mode: "token", region: "KR", language: null, voicelanguage: "zhTW" }] as AccountMeta[];
+    const loadAccounts = vi.fn(async () => undefined);
+    const { result, rerender } = renderHook(({ list }) => useAccountSettingsController({
+      accounts: list, loadAccounts, renameAccount: vi.fn(async () => true),
+    }), { initialProps: { list: token } });
+    act(() => result.current.setSelectedAccountId("one"));
+    await waitFor(() => expect(result.current.gameSettings["Sound Volume"]).toBe(60));
+    expect([result.current.accountLanguageDraft, result.current.accountVoiceDraft]).toEqual(["zhTW", "zhTW"]);
+    expect(result.current.accountHasChanges).toBe(false);
+    act(() => result.current.setAccountVoiceDraft("enUS"));
+    expect(result.current.accountHasChanges).toBe(true);
+    platform.invokeCommand.mockClear();
+    await act(async () => { expect(await result.current.saveAccount()).toBe(true); });
+    expect(platform.invokeCommand.mock.calls).toEqual([["update_account_meta", {
+      accountId: "one", authMode: null, token: null, region: null, language: "zhTW", voicelanguage: "enUS",
+    }]]);
+    rerender({ list: [{ ...token[0], language: "zhTW", voicelanguage: "enUS" }] as AccountMeta[] });
+    expect(result.current.accountHasChanges).toBe(false);
+  });
+
   it("restores the saved account preference without requesting a system import", async () => {
     const { result } = renderHook(() => useAccountSettingsController({
       accounts,

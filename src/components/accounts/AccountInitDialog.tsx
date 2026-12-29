@@ -25,6 +25,7 @@ import {
 import { extractBattleNetToken } from "../../utils/battleNetToken";
 import { accountInitCopy } from "./accountInitCopy";
 import { uiCopy } from "../../localization/locale";
+import { AccountLanguageFields } from "./AccountLanguageFields";
 import { SteamAccountDialog } from "./SteamAccountDialog";
 import "./accountInit.css";
 
@@ -649,7 +650,6 @@ function AccountWizard({ open, onClose, onDone, updateAccount, reinitializeAccou
     { value: "EU", label: copy.europe, edition: copy.globalEdition },
   ] as const;
   const regionLabel = regions.find(item => item.value === region)?.label || region;
-  const locales = [{ value: "zhCN", label: "简体中文" }, { value: "zhTW", label: "繁體中文" }, { value: "enUS", label: "English" }];
 
   const header = <>
         {!existingAccount && <ol className="account-init-steps" aria-label={copy.progress}>
@@ -713,15 +713,8 @@ function AccountWizard({ open, onClose, onDone, updateAccount, reinitializeAccou
             </div>
             {existingAccount && !firstConfiguredRegion(config, "token") && <p className="account-init-hint text-error">{copy.noPaths}</p>}
           </fieldset>
-          <div className="account-init-languages">
-            {[{ label: copy.language, name: "text", value: language, change: setLanguage }, { label: copy.voice, name: "voice", value: voicelanguage, change: setVoicelanguage }].map(group => <fieldset key={group.name} className="account-init-fieldset">
-              <legend>{group.label}</legend><div className="account-init-segments">
-                {locales.map(locale => <label key={locale.value} data-selected={group.value === locale.value}>
-                  <input type="radio" name={"account-init-" + group.name} value={locale.value} checked={group.value === locale.value} onChange={() => group.change(locale.value)} /><span>{locale.label}</span>
-                </label>)}
-              </div>
-            </fieldset>)}
-          </div>
+          <AccountLanguageFields name="account-init" copy={copy} language={language} voice={voicelanguage}
+            setLanguage={setLanguage} setVoice={setVoicelanguage} />
           <p className="account-init-hint">{copy.localeHint}</p>
         </div>}
         {stage === 1 && <fieldset className="account-init-auth account-init-fieldset" disabled={busy}>

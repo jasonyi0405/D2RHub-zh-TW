@@ -11,11 +11,14 @@ use super::sound::{Player, Reminder};
 use super::window::{self, with_panel, Network, Probe};
 use super::{Shared, SkillTimerHost};
 use crate::capabilities::game_overlay::fake_desktop::{
-    assert_focus_is_elsewhere, create_window, FakeDesktop, World, CTRL_ALT, ONE_AT_A_TIME,
+    assert_focus_is_elsewhere, create_window, create_window_on_top, FakeDesktop, World, CTRL_ALT,
+    ONE_AT_A_TIME,
 };
 use crate::capabilities::game_overlay::geometry::Rect;
 use crate::capabilities::game_overlay::mover::Keys;
-use crate::capabilities::game_overlay::window::{client_rect, window_rect, MovablePanel};
+use crate::capabilities::game_overlay::window::{
+    client_rect, window_rect, windows_above, MovablePanel,
+};
 use crate::capabilities::game_overlay::{project_language, Language};
 use crate::input_listener::{KeyMessage, KEY_MESSAGE};
 use parking_lot::{Mutex, MutexGuard};
@@ -32,7 +35,7 @@ use windows::Win32::UI::HiDpi::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     DestroyWindow, GetWindowLongPtrW, SendMessageW, SetWindowPos, WindowFromPoint, GWL_EXSTYLE,
-    HWND_BOTTOM, HWND_TOPMOST, MA_NOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+    HWND_BOTTOM, MA_NOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
     WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_RBUTTONDOWN, WM_RBUTTONUP,
     WM_TIMER, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
 };
@@ -86,16 +89,22 @@ impl SkillTimerHost for Host {
 }
 
 #[derive(Clone, Default)]
-struct FakeNetwork(Rc<RefCell<HashMap<u32, Option<Vec<Connection>>>>>);
+struct FakeNetwork(
+    Rc<RefCell<HashMap<u32, Option<Vec<Connection>>>>>,
+    /// Whether Windows does not answer.
+    Rc<Cell<bool>>,
+);
 
 impl Network for FakeNetwork {
-    fn connections(&mut self, pids: &[u32]) -> Vec<(u32, Connection)> {
+    fn connections(&mut self, pids: &[u32]) -> Option<Vec<(u32, Connection)>> {
+        if self.1.get() {
+            return None;
+        }
         let known = self.0.borrow();
         let of = |pid: &u32| Some((*pid, known.get(pid)?.clone()?));
-        pids.iter()
-            .filter_map(of)
-            .flat_map(|(pid, open)| open.into_iter().map(move |it| (pid, it)))
-            .collect()
+        let open = pids.iter().filter_map(of);
+        let open = open.flat_map(|(pid, open)| open.into_iter().map(move |it| (pid, it)));
+        Some(open.collect())
     }
     fn is_running(&mut self, pid: u32) -> bool {
         !matches!(self.0.borrow().get(&pid), Some(None))
@@ -872,6 +881,12 @@ fn leaving_a_game_clears_only_the_timers_of_its_window() {
     }
     stage.after(2_100);
     assert!(stage.left("A", "command").is_some());
+    stage.network.1.set(true);
+    stage.after(600);
+    assert!(stage.left("A", "command").is_some(), "nothing was told");
+    stage.network.1.set(false);
+    stage.after(600);
+    assert!(stage.left("A", "command").is_some());
     open(MAIN_GAME, Some(vec![lobby]));
     stage.after(600);
     assert_eq!(stage.left("A", "command"), None);
@@ -881,26 +896,45 @@ fn leaving_a_game_clears_only_the_timers_of_its_window() {
     assert_eq!(stage.left("B", "frozen"), None, "the game was closed");
 }
 
+/// Switching to a game window that is kept on top puts it above the panel.
+#[test]
+fn the_panel_comes_back_above_a_game_that_is_kept_on_top() {
+    let stage = Stage::new();
+    let panel = stage.step().panel;
+    for (old, pid) in [(stage.main, MAIN_GAME), (stage.small, SMALL_GAME)] {
+        let game = create_window_on_top("Game", window_rect(old).unwrap());
+        stage.world.games.borrow_mut().push(game);
+        let key = game.0 as isize;
+        stage.world.processes.borrow_mut().insert(key, pid);
+        assert!(!windows_above(game).contains(&panel), "buried");
+        stage.in_front(game);
+        stage.after(1_000);
+        assert!(windows_above(game).contains(&panel), "above again");
+        let draws = stage.probe().draws;
+        stage.after(1_000);
+        assert_eq!(stage.probe().draws, draws, "nothing is painted for it");
+        stage.in_front(old);
+        let _ = unsafe { DestroyWindow(game) };
+    }
+}
+
 #[test]
 fn of_two_panels_only_the_uppermost_answers() {
     let stage = Stage::new();
     let place = stage.place();
-    let other = create_window("Other", place.left, place.top, place.width, place.height);
+    let other = create_window_on_top("Other", place);
     let panel = MovablePanel::new(other);
-    let order = |after: HWND| {
-        let flags = SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE;
-        unsafe { SetWindowPos(other, after, 0, 0, 0, 0, flags) }.unwrap();
-    };
     stage.point_at_panel();
     stage.world.keys.set(CTRL_ALT);
-    order(HWND_TOPMOST);
     assert!(stage.step().click_through);
     assert!(panel.is_uppermost_at(stage.world.cursor.get()));
-    order(HWND_BOTTOM);
+    let flags = SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE;
+    unsafe { SetWindowPos(other, HWND_BOTTOM, 0, 0, 0, 0, flags) }.unwrap();
     assert!(!stage.step().click_through);
     assert!(!panel.is_uppermost_at(stage.world.cursor.get()));
     drop(panel);
-    order(HWND_TOPMOST);
+    let _ = unsafe { DestroyWindow(other) };
+    let other = create_window_on_top("Other", place);
     assert!(!stage.step().click_through, "just any window");
     let _ = unsafe { DestroyWindow(other) };
 }

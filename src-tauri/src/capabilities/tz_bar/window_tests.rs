@@ -10,11 +10,12 @@ use super::window::{self, with_bar, Probe};
 use super::zones::{Zone, ZoneNames};
 use super::{Shared, TzBarHost};
 use crate::capabilities::game_overlay::fake_desktop::{
-    assert_focus_is_elsewhere, create_window, FakeDesktop, World, CTRL_ALT, ONE_AT_A_TIME,
+    assert_focus_is_elsewhere, create_window, create_window_on_top, FakeDesktop, World, CTRL_ALT,
+    ONE_AT_A_TIME,
 };
 use crate::capabilities::game_overlay::geometry::Rect;
 use crate::capabilities::game_overlay::mover::Keys;
-use crate::capabilities::game_overlay::window::{client_rect, window_rect};
+use crate::capabilities::game_overlay::window::{client_rect, window_rect, windows_above};
 use parking_lot::{Mutex, MutexGuard};
 use serde_json::json;
 use std::cell::{Cell, RefCell};
@@ -457,6 +458,24 @@ fn a_chosen_window_keeps_the_bar_unless_it_is_covered() {
 
     stage.change(json!({ "target_window": "Nobody" }));
     assert!(stage.after(300).shown.is_none());
+}
+
+/// Switching to a game window that is kept on top puts it above the bar.
+#[test]
+fn it_comes_back_above_a_game_that_is_kept_on_top() {
+    let stage = Stage::new();
+    let bar = stage.step().bar;
+    for old in [stage.main, stage.small] {
+        let game = create_window_on_top("Game", window_rect(old).unwrap());
+        stage.world.games.borrow_mut().push(game);
+        assert!(!windows_above(game).contains(&bar), "buried");
+        stage.world.front.set(game);
+        stage.after(1_000);
+        assert!(windows_above(game).contains(&bar), "above again");
+        stage.world.front.set(old);
+        stage.step();
+        let _ = unsafe { DestroyWindow(game) };
+    }
 }
 
 #[test]

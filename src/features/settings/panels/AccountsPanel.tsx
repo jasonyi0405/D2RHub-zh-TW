@@ -7,6 +7,7 @@ import { Modal } from "../../../components/ui/Modal";
 import { taiwanCopy, toTaiwan, uiCopy } from "../../../localization/locale";
 import { formatKnownAccountConfigError } from "../../../localization/accountConfigMessages";
 import { Input } from "../../../components/ui/Input";
+import { AccountLanguageFields } from "../../../components/accounts/AccountLanguageFields";
 import { ResolutionInput } from "../../../components/ui/ResolutionInput";
 import { CaptureWindowPositionButton } from "../../windowLayouts/CaptureWindowPositionButton";
 import {
@@ -55,6 +56,10 @@ interface AccountsPanelProps {
   setAccountWinXDraft: Dispatch<SetStateAction<number | null>>;
   accountWinYDraft: number | null;
   setAccountWinYDraft: Dispatch<SetStateAction<number | null>>;
+  accountLanguageDraft: string;
+  setAccountLanguageDraft: Dispatch<SetStateAction<string>>;
+  accountVoiceDraft: string;
+  setAccountVoiceDraft: Dispatch<SetStateAction<string>>;
   gameSettings: SettingsMap;
   gameSettingsLoading: boolean;
   gameSettingsSaving?: boolean;
@@ -132,6 +137,10 @@ export function AccountsPanel({
   setAccountWinXDraft,
   accountWinYDraft,
   setAccountWinYDraft,
+  accountLanguageDraft,
+  setAccountLanguageDraft,
+  accountVoiceDraft,
+  setAccountVoiceDraft,
   gameSettings,
   gameSettingsLoading,
   gameSettingsSaving = false,
@@ -148,6 +157,7 @@ export function AccountsPanel({
     snapshot: "Capture system settings", nickname: "Nickname", currentMod: "Current Mod", vanilla: "Original game", mods: "Manage Mods",
     windowX: "Window X", windowY: "Window Y", default: "Default", resolution: "Resolution", unlimited: "Unlimited",
     positionHint: "Saved as a new account position preset", loading: "Loading game settings. Resolution and FPS will be available shortly…", reload: "Reload settings",
+    language: "Text language", voice: "Voice language", languageHint: "Used by Token launch. Takes effect the next time the game starts.",
   } : {
     empty: "请先在主界面点击“添加账号”创建新账号", select: "选择账号", override: "使用独立游戏配置",
     overrideHint: "启动时使用此账号保存的配置。首次开启时从系统复制，关闭后保留原配置。", token: "网页 Token", bnet: "战网认证", uninitialized: "未初始化",
@@ -155,6 +165,7 @@ export function AccountsPanel({
     snapshot: "导入系统配置", nickname: "昵称", currentMod: "当前 Mod", vanilla: "原版游戏", mods: "Mod 管理",
     windowX: "窗口 X", windowY: "窗口 Y", default: "默认", resolution: "分辨率", unlimited: "无限制",
     positionHint: "保存为新的账号位置配置", loading: "正在读取游戏配置，分辨率和帧数稍后可调整…", reload: "重新读取",
+    language: "界面语言", voice: "配音语言", languageHint: "用于 Token 直启，下次启动游戏时生效。",
   };
   const language = useGlobalConfig(state => state.config?.app_language);
   const copy = language === "zh-TW" ? taiwanCopy(sourceCopy) : sourceCopy;
@@ -313,6 +324,14 @@ export function AccountsPanel({
                   <div><code>{selectedAccount?.mod_args || copy.vanilla}</code><button type="button" className="control-btn" onClick={onOpenModManager}>{copy.mods}</button></div>
                 </div>
               </div>
+
+              {selectedAccount.auth_mode === "token" && <div className="account-init">
+                <div>
+                  <AccountLanguageFields name="account-settings" copy={copy} language={accountLanguageDraft} voice={accountVoiceDraft}
+                    setLanguage={setAccountLanguageDraft} setVoice={setAccountVoiceDraft} />
+                  <p className="account-init-hint">{copy.languageHint}</p>
+                </div>
+              </div>}
 
               <div className="grid grid-cols-2 gap-3 max-[720px]:grid-cols-1">
                 <Input

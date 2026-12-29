@@ -21,6 +21,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 const PROCESS_NAME_TTL_MS: u64 = 1_000;
+/// How often a panel looks whether the game has come to lie above it.
+const ABOVE_INTERVAL_MS: u64 = 500;
 
 /// Panels that can be moved with the mouse, on whichever thread they live.
 static MOVABLE: parking_lot::Mutex<Vec<isize>> = parking_lot::Mutex::new(Vec::new());
@@ -65,6 +67,7 @@ pub(crate) struct Layer {
     pub hwnd: HWND,
     pub shown: Option<Rect>,
     click_through: bool,
+    looked_above_at: Option<u64>,
 }
 
 impl Layer {
@@ -109,6 +112,7 @@ impl Layer {
                 hwnd,
                 shown: None,
                 click_through,
+                looked_above_at: None,
             })
         }
     }
@@ -159,6 +163,22 @@ impl Layer {
             height: bitmap.height,
         });
         Ok(())
+    }
+
+    /// Comes back above a game window that is kept on top itself: switching to
+    /// it puts it above every panel that was shown before.
+    pub(crate) fn keep_above(&mut self, game: HWND, now: u64) {
+        let is_due = self
+            .looked_above_at
+            .is_none_or(|at| now.saturating_sub(at) >= ABOVE_INTERVAL_MS);
+        if self.shown.is_none() || !is_due {
+            return;
+        }
+        self.looked_above_at = Some(now);
+        if !windows_above(game).contains(&self.hwnd) {
+            let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+            let _ = unsafe { SetWindowPos(self.hwnd, HWND_TOPMOST, 0, 0, 0, 0, flags) };
+        }
     }
 
     /// The painted text is only pixels; the caption lets other tools read it.

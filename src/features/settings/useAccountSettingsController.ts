@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { showToast } from "../../components/ui/Toast";
 import type { SettingsMap } from "./gameSettings/fields";
+import { accountLanguages } from "../../components/accounts/AccountLanguageFields";
 import { emitEvent, invokeCommand, listenEvent } from "../../platform/tauri";
 import type { AccountMeta } from "../../store/types";
 import { FRAMERATE_CAP_KEY, writeFramerateCap } from "../../utils/gameSettings";
@@ -34,6 +35,8 @@ export function useAccountSettingsController({
   const [accountNicknameDraft, setAccountNicknameDraft] = useState("");
   const [accountWinXDraft, setAccountWinXDraft] = useState<number | null>(null);
   const [accountWinYDraft, setAccountWinYDraft] = useState<number | null>(null);
+  const [accountLanguageDraft, setAccountLanguageDraft] = useState("");
+  const [accountVoiceDraft, setAccountVoiceDraft] = useState("");
   const gameSettingsRequestRef = useRef(0);
   const savedSettingsRef = useRef<SettingsMap>({});
   const latestSettingsRef = useRef<SettingsMap>({});
@@ -83,12 +86,18 @@ export function useAccountSettingsController({
         ? (account.window_x ?? null) : draft);
       setAccountWinYDraft((draft) => draft === (previous.window_y ?? null)
         ? (account.window_y ?? null) : draft);
+      setAccountLanguageDraft((draft) => draft === accountLanguages(previous).language
+        ? accountLanguages(account).language : draft);
+      setAccountVoiceDraft((draft) => draft === accountLanguages(previous).voice
+        ? accountLanguages(account).voice : draft);
       // Other accounts' changes must not reload this account's game settings.
       return;
     }
     setAccountNicknameDraft(account.display_name || account.id);
     setAccountWinXDraft(account.window_x ?? null);
     setAccountWinYDraft(account.window_y ?? null);
+    setAccountLanguageDraft(accountLanguages(account).language);
+    setAccountVoiceDraft(accountLanguages(account).voice);
     void loadGameSettings(selectedAccountId);
   }, [accounts, loadGameSettings, selectedAccountId]);
 
@@ -138,6 +147,15 @@ export function useAccountSettingsController({
           accountId: selectedAccountId,
           windowX: accountWinXDraft,
           windowY: accountWinYDraft,
+        });
+      }
+      const saved = accountLanguages(account);
+      if (account.auth_mode === "token" && (accountLanguageDraft !== saved.language || accountVoiceDraft !== saved.voice)) {
+        await invokeCommand("update_account_meta", {
+          accountId: selectedAccountId,
+          authMode: null, token: null, region: null,
+          language: accountLanguageDraft,
+          voicelanguage: accountVoiceDraft,
         });
       }
       if (gameSettingsChanged) {
@@ -216,14 +234,17 @@ export function useAccountSettingsController({
   const selectedAccount = accounts.find((account) => account.id === selectedAccountId);
   const accountHasChanges = useMemo(() => {
     if (!selectedAccount) return false;
+    const saved = accountLanguages(selectedAccount);
     return !!(
       (accountNicknameDraft.trim()
         && accountNicknameDraft.trim() !== (selectedAccount.display_name || selectedAccount.id))
       || accountWinXDraft !== (selectedAccount.window_x ?? null)
       || accountWinYDraft !== (selectedAccount.window_y ?? null)
+      || (selectedAccount.auth_mode === "token"
+        && (accountLanguageDraft !== saved.language || accountVoiceDraft !== saved.voice))
       || gameSettingsChanged
     );
-  }, [accountNicknameDraft, accountWinXDraft, accountWinYDraft, gameSettingsChanged, selectedAccount]);
+  }, [accountNicknameDraft, accountWinXDraft, accountWinYDraft, accountLanguageDraft, accountVoiceDraft, gameSettingsChanged, selectedAccount]);
 
   return {
     selectedAccountId,
@@ -236,6 +257,10 @@ export function useAccountSettingsController({
     setAccountWinXDraft,
     accountWinYDraft,
     setAccountWinYDraft,
+    accountLanguageDraft,
+    setAccountLanguageDraft,
+    accountVoiceDraft,
+    setAccountVoiceDraft,
     gameSettings,
     gameSettingsLoading,
     gameSettingsLoadError,

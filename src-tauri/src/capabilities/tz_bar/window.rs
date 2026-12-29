@@ -414,6 +414,7 @@ impl BarWindow {
             }
             return Ok(fit);
         }
+        self.bar.keep_above(found.hwnd, now);
         self.paint_failed = false;
         Ok(fit)
     }

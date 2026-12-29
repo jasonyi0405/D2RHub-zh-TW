@@ -2,7 +2,7 @@
 
 use super::catalog;
 use super::keys::{Press, Shortcut, ALT, CTRL, SHIFT, WHEEL_DOWN, WHEEL_UP};
-use super::leave::{Connection, LeaveDetector};
+use super::leave::{Change, Connection, LeaveDetector};
 use super::look;
 use super::place::{Base, Place};
 use super::settings::{Profile, Settings, Skill};
@@ -738,14 +738,45 @@ fn leaving_a_game_is_seen_in_its_connections() {
         (vec![service, new_lobby, first], 3_001_000, false, "third"),
         (vec![service, new_lobby, second], 3_100_000, true, "to next"),
     ] {
-        assert_eq!(detector.feed(1, &open, now), left, "{what}");
+        let change = detector.feed(1, &open, now);
+        assert_eq!(matches!(change, Change::Left(_)), left, "{what}");
     }
     assert!(detector.ended(1));
     assert!(!detector.ended(1));
 
     let mut late = LeaveDetector::default();
-    assert!(!late.feed(1, &[service, lobby, first], 700_000));
-    assert!(late.feed(1, &[service, lobby], 900_000));
+    let joined = late.feed(1, &[service, lobby, first], 700_000);
+    assert_eq!(joined, Change::Nothing);
+    let left = late.feed(1, &[service, lobby], 900_000);
+    assert_eq!(left, Change::Left(300_000));
+}
+
+/// Other services of the game use the same port, some of them for minutes.
+#[test]
+fn other_connections_that_end_do_not_look_like_leaving() {
+    let lobby = connection(51_575, 443, 2_000);
+    let before = connection(51_900, 443, 500_000);
+    let game = connection(52_000, 443, 600_000);
+    let during = connection(52_100, 443, 700_000);
+    let next = connection(52_200, 443, 900_300);
+    let mut detector = LeaveDetector::default();
+    for (open, now, left, what) in [
+        (vec![lobby, before], 500_500, false, "in the lobby"),
+        (vec![lobby, before, game], 600_500, false, "joined"),
+        (vec![lobby, game], 650_000, false, "an older one ended"),
+        (
+            vec![lobby, game, during],
+            700_500,
+            false,
+            "a newer one began",
+        ),
+        (vec![lobby, game], 760_000, false, "and ended"),
+        (vec![lobby, next], 900_500, true, "to the next game"),
+        (vec![lobby], 950_000, true, "left"),
+    ] {
+        let change = detector.feed(1, &open, now);
+        assert_eq!(matches!(change, Change::Left(_)), left, "{what}");
+    }
 }
 
 #[test]

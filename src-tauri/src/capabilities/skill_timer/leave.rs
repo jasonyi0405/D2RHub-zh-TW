@@ -2,8 +2,9 @@
 //!
 //! `D2R.exe` keeps one connection to port 1119 and one to port 443, the lobby.
 //! In a game there is another one to port 443, which closes the moment the
-//! player leaves. Neither the game's memory nor its picture is read, and
-//! addresses never leave this module.
+//! player leaves. Other services may use that port as well, so one that ends
+//! while another goes on says nothing. Neither the game's memory nor its
+//! picture is read, and addresses never leave this module.
 
 use std::collections::{HashMap, HashSet};
 
@@ -19,6 +20,16 @@ pub(super) struct Connection {
     pub created: i64,
 }
 
+/// What the connections of a process have just told.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Change {
+    Nothing,
+    /// A connection of this age ended, but the game goes on.
+    OtherEnded(i64),
+    /// The game was left; its connection was this old.
+    Left(i64),
+}
+
 #[derive(Default)]
 struct Process {
     lobby: Option<Connection>,
@@ -31,9 +42,9 @@ pub(super) struct LeaveDetector {
 }
 
 impl LeaveDetector {
-    /// Takes the open outgoing connections of a process; returns whether a
-    /// game was just left.
-    pub(super) fn feed(&mut self, pid: u32, open: &[Connection], now: i64) -> bool {
+    /// Takes the open outgoing connections of a process. Rather than end the
+    /// timers of a game that goes on, it misses that one was left.
+    pub(super) fn feed(&mut self, pid: u32, open: &[Connection], now: i64) -> Change {
         let process = self.processes.entry(pid).or_default();
         let mut open: Vec<Connection> = open
             .iter()
@@ -44,12 +55,16 @@ impl LeaveDetector {
 
         // Losing the lobby is not leaving a game. What is opened next is it.
         process.lobby = process.lobby.filter(|lobby| open.contains(lobby));
-        let mut left = false;
-        process.games.retain(|game| {
-            let still_open = open.contains(game);
-            left |= !still_open && now - game.created >= SHORTEST_GAME_MS;
-            still_open
-        });
+        let age = |connection: &Connection| now - connection.created;
+        let is_long = |connection: &&Connection| age(connection) >= SHORTEST_GAME_MS;
+        let (kept, ended): (HashSet<Connection>, HashSet<Connection>) =
+            process.games.iter().partition(|game| open.contains(game));
+        let change = match ended.iter().filter(is_long).map(age).max() {
+            None => Change::Nothing,
+            Some(age) if kept.iter().any(|game| is_long(&game)) => Change::OtherEnded(age),
+            Some(age) => Change::Left(age),
+        };
+        process.games = kept;
         for connection in open {
             if process.lobby == Some(connection) || process.games.contains(&connection) {
                 continue;
@@ -60,7 +75,7 @@ impl LeaveDetector {
                 process.games.insert(connection);
             }
         }
-        left
+        change
     }
 
     /// The process is gone; returns whether it was known.
@@ -129,7 +144,7 @@ mod table {
         created: 56,
     };
 
-    fn read(family: u32) -> Vec<u8> {
+    fn read(family: u32) -> Option<Vec<u8>> {
         let mut size = 0u32;
         let mut table = Vec::new();
         // The table can grow between two calls.
@@ -145,7 +160,7 @@ mod table {
             match result {
                 0 if !table.is_empty() => {
                     table.truncate(size as usize);
-                    return table;
+                    return Some(table);
                 }
                 0 | INSUFFICIENT_BUFFER => {
                     size += 4_096;
@@ -154,7 +169,7 @@ mod table {
                 _ => break,
             }
         }
-        Vec::new()
+        None
     }
 
     fn word(row: &[u8], at: usize) -> u32 {
@@ -176,11 +191,12 @@ mod table {
         mapped || (address[..15].iter().all(|byte| *byte == 0) && address[15] == 1)
     }
 
-    /// Established connections to other computers, by process.
-    pub(crate) fn open_connections(wanted: &[u32]) -> Vec<(u32, Connection)> {
+    /// Established connections to other computers, by process, or `None` if
+    /// Windows did not tell: that must not look like all of them ended.
+    pub(crate) fn open_connections(wanted: &[u32]) -> Option<Vec<(u32, Connection)>> {
         let mut found = Vec::new();
         for (family, layout) in [(IPV4, ROW4), (IPV6, ROW6)] {
-            let table = read(family);
+            let table = read(family)?;
             if table.len() < HEADER {
                 continue;
             }
@@ -205,7 +221,7 @@ mod table {
                 ));
             }
         }
-        found
+        Some(found)
     }
 
     /// Now, on the clock connections are stamped with.

@@ -34,6 +34,7 @@ function Panel({ reorder = async () => {}, blocked = {} }: Options) {
     gameSettingsTab="launch" setGameSettingsTab={vi.fn()} snapshotSystemSettings={vi.fn(async () => {})}
     accountNicknameDraft={nickname} setAccountNicknameDraft={setNickname} onOpenModManager={vi.fn()}
     accountWinXDraft={12} setAccountWinXDraft={vi.fn()} accountWinYDraft={34} setAccountWinYDraft={vi.fn()}
+    accountLanguageDraft="zhTW" setAccountLanguageDraft={vi.fn()} accountVoiceDraft="zhTW" setAccountVoiceDraft={vi.fn()}
     gameSettings={{}} gameSettingsLoading={false} gameSettingsLoadError={null} updateGameSetting={vi.fn()}
     loadGameSettings={vi.fn(async () => {})} {...blocked} />;
 }

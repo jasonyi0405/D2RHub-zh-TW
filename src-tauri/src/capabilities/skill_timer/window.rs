@@ -2,7 +2,7 @@
 //! the game. The mouse passes through and the game keeps the focus.
 
 use super::keys::{Press, Shortcut};
-use super::leave::{self, Connection, LeaveDetector};
+use super::leave::{self, Change, Connection, LeaveDetector};
 use super::place::Place;
 use super::render::{Cell, Layout, Painter};
 use super::settings::{Profile, ProfileFields, Settings, Skill};
@@ -56,7 +56,8 @@ thread_local! {
 
 /// The connections of the games. Tests make them up.
 pub(super) trait Network {
-    fn connections(&mut self, pids: &[u32]) -> Vec<(u32, Connection)>;
+    /// `None` if they could not be asked for.
+    fn connections(&mut self, pids: &[u32]) -> Option<Vec<(u32, Connection)>>;
     fn is_running(&mut self, pid: u32) -> bool;
     /// Now, on the clock the connections are stamped with.
     fn time(&self) -> i64;
@@ -65,7 +66,7 @@ pub(super) trait Network {
 pub(super) struct RealNetwork;
 
 impl Network for RealNetwork {
-    fn connections(&mut self, pids: &[u32]) -> Vec<(u32, Connection)> {
+    fn connections(&mut self, pids: &[u32]) -> Option<Vec<(u32, Connection)>> {
         leave::open_connections(pids)
     }
 
@@ -582,7 +583,10 @@ impl PanelWindow {
         let time = self.network.time();
         let open = self.network.connections(&self.games);
         for pid in self.games.clone() {
-            let left = if self.network.is_running(pid) {
+            let change = if self.network.is_running(pid) {
+                let Some(open) = &open else {
+                    continue;
+                };
                 let own: Vec<Connection> = open
                     .iter()
                     .filter(|(owner, _)| *owner == pid)
@@ -592,12 +596,23 @@ impl PanelWindow {
             } else {
                 self.games.retain(|known| *known != pid);
                 self.leaves.ended(pid);
-                true
+                Change::Left(0)
             };
-            if left {
-                super::log("INFO", "有游戏窗口离开了游戏");
-                let cleared = self.timers.leave(&self.settings, pid);
-                self.handle_events(cleared);
+            // Ages tell from a log whether the guess was right.
+            match change {
+                Change::Nothing => {}
+                Change::OtherEnded(age) => {
+                    if self.timers.games().any(|game| game == pid) {
+                        let age = age / 1_000;
+                        super::log("INFO", &format!("其他连接结束（{age} 秒），保留倒数"));
+                    }
+                }
+                Change::Left(age) => {
+                    let age = age / 1_000;
+                    super::log("INFO", &format!("有游戏窗口离开了游戏（连接 {age} 秒）"));
+                    let cleared = self.timers.leave(&self.settings, pid);
+                    self.handle_events(cleared);
+                }
             }
         }
     }
@@ -731,6 +746,7 @@ impl PanelWindow {
             }
             self.draws += 1;
         }
+        self.panel.keep_above(found.hwnd, now as u64);
         self.panel.set_click_through(!movable);
         let shown = self
             .show_tip(found, place)
@@ -802,6 +818,7 @@ impl PanelWindow {
         if changed || self.center.shown != Some(place) || !self.center.undisturbed() {
             self.center.show(place.left, place.top, bitmap)?;
         }
+        self.center.keep_above(found.hwnd, now as u64);
         Ok(())
     }
 

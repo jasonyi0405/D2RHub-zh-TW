@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { AccountMeta, GlobalConfig } from "../../../store/types";
 import { useGlobalConfig } from "../../../store/globalConfig";
@@ -15,6 +15,7 @@ function props(overrides: Partial<ComponentProps<typeof AccountsPanel>> = {}): C
     accountRegionLabel: () => "国服", gameSettingsTab: "launch", setGameSettingsTab: vi.fn(),
     snapshotSystemSettings: vi.fn(async () => {}), accountNicknameDraft: "Main", setAccountNicknameDraft: vi.fn(),
     onOpenModManager: vi.fn(), accountWinXDraft: null, setAccountWinXDraft: vi.fn(), accountWinYDraft: null, setAccountWinYDraft: vi.fn(),
+    accountLanguageDraft: "zhTW", setAccountLanguageDraft: vi.fn(), accountVoiceDraft: "zhTW", setAccountVoiceDraft: vi.fn(),
     gameSettings: {}, gameSettingsLoading: false, gameSettingsLoadError: null, updateGameSetting: vi.fn(),
     loadGameSettings: vi.fn(async () => {}), ...overrides,
   };
@@ -33,6 +34,24 @@ it("keeps account metadata usable while explaining unavailable game settings", (
   expect((fps.closest("fieldset") as HTMLFieldSetElement).disabled).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "重新读取" }));
   expect(callbacks.loadGameSettings).toHaveBeenCalledExactlyOnceWith("one");
+});
+
+it("changes the languages of an existing Token account, the only kind that uses them", () => {
+  useGlobalConfig.setState({ config: { app_language: "zh-TW" } as GlobalConfig });
+  const account = { id: "one", display_name: "Main", initialized: true, auth_mode: "token" } as AccountMeta;
+  const callbacks = props({ selectedAccount: account, accountVoiceDraft: "enUS" });
+  const view = render(<AccountsPanel {...callbacks} />);
+  const voice = within(screen.getByRole("group", { name: "配音語言" }));
+  expect((voice.getByRole("radio", { name: "English" }) as HTMLInputElement).checked).toBe(true);
+  fireEvent.click(voice.getByRole("radio", { name: "繁體中文" }));
+  expect(callbacks.setAccountVoiceDraft).toHaveBeenCalledExactlyOnceWith("zhTW");
+  fireEvent.click(within(screen.getByRole("group", { name: "介面語言" })).getByRole("radio", { name: "English" }));
+  expect(callbacks.setAccountLanguageDraft).toHaveBeenCalledExactlyOnceWith("enUS");
+  expect(screen.getByText("用於 Token 直啟，下次啟動遊戲時生效。")).toBeTruthy();
+  for (const auth_mode of ["steam", "bnet"]) {
+    view.rerender(<AccountsPanel {...callbacks} selectedAccount={{ ...account, auth_mode } as AccountMeta} />);
+    expect(screen.queryByRole("group", { name: "配音語言" })).toBeNull();
+  }
 });
 
 it("identifies the target and requires confirmation before replacing private settings", async () => {

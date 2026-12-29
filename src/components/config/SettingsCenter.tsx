@@ -165,6 +165,10 @@ export function SettingsCenter({ open, onClose, onReconfigure, onInitializeAccou
     setAccountWinXDraft,
     accountWinYDraft,
     setAccountWinYDraft,
+    accountLanguageDraft,
+    setAccountLanguageDraft,
+    accountVoiceDraft,
+    setAccountVoiceDraft,
     gameSettings,
     gameSettingsLoading,
     gameSettingsLoadError,
@@ -572,6 +576,10 @@ export function SettingsCenter({ open, onClose, onReconfigure, onInitializeAccou
                 setAccountWinXDraft={setAccountWinXDraft}
                 accountWinYDraft={accountWinYDraft}
                 setAccountWinYDraft={setAccountWinYDraft}
+                accountLanguageDraft={accountLanguageDraft}
+                setAccountLanguageDraft={setAccountLanguageDraft}
+                accountVoiceDraft={accountVoiceDraft}
+                setAccountVoiceDraft={setAccountVoiceDraft}
                 gameSettings={gameSettings}
                 gameSettingsLoading={gameSettingsLoading}
                 gameSettingsSaving={gameSettingsSaving}
