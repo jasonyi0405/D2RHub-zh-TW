@@ -15,6 +15,7 @@ import {
   requiresTokenMigration,
   type AccountRegion,
 } from "../../utils/regionPaths";
+import { suggestedRegions } from "../../utils/defaultEdition";
 import {
   accountIdToDeleteOnCancel,
   resolveTokenAuthStepAction,
@@ -196,7 +197,9 @@ function AccountWizard({ open, onClose, onDone, updateAccount, reinitializeAccou
         accountIdRef.current = "";
         setNickname("");
         setAuthMode("token");
-        const initialRegion = firstConfiguredRegion(config, "token") || "KR";
+        const suggested = suggestedRegions(config?.app_language);
+        const initialRegion = firstConfiguredRegion(config, "token", suggested)
+          ?? suggested.find(region => region !== "CN") ?? "KR";
         setRegion(initialRegion);
         setToken("");
         const initialLocale = initialRegion === "CN" ? "zhCN" : initialRegion === "KR" ? "zhTW" : "enUS";

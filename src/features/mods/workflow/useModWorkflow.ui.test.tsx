@@ -41,6 +41,30 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("Mod workflow", () => {
+  it("opens the library on the edition of the interface language until a tab is picked", () => {
+    const both = { CN: "C:\\CN", Global: "D:\\Global", Steam: "" };
+    const { result, rerender } = renderHook((props: { language: string; open: boolean; paths: typeof both }) => useModWorkflow({
+      open: props.open, active: true, accounts: [testAccount], catalog: testCatalog(pool), language: props.language,
+      installationPaths: props.paths, optionalFeaturesAvailable: true, onNavigate: vi.fn(), onApplied: vi.fn(async () => {}) }),
+    { initialProps: { language: "zh-TW", open: true, paths: both } });
+    act(() => result.current.actions.openLibrary());
+    expect(result.current.libraryEdition).toBe("Global");
+    act(() => result.current.actions.setLibraryEdition("CN"));
+    act(() => result.current.actions.openLibrary());
+    expect(result.current.libraryEdition).toBe("CN");
+    // Changing the language, or closing the settings, returns to the default.
+    rerender({ language: "en-US", open: true, paths: both });
+    expect(result.current.libraryEdition).toBe("Global");
+    rerender({ language: "zh-CN", open: true, paths: both });
+    expect(result.current.libraryEdition).toBe("CN");
+    act(() => result.current.actions.setLibraryEdition("Steam"));
+    rerender({ language: "zh-CN", open: false, paths: both });
+    rerender({ language: "zh-CN", open: true, paths: both });
+    expect(result.current.libraryEdition).toBe("CN");
+    // A page without any game is no use as a default.
+    rerender({ language: "zh-TW", open: true, paths: { CN: "C:\\CN", Global: "", Steam: "" } });
+    expect(result.current.libraryEdition).toBe("CN");
+  });
   it("selects the Steam installation independently of an international account in the same region", async () => {
     const steam = { ...globalAccount, id: "steam", auth_mode: "steam", region: "KR" };
     const other = { ...globalAccount, region: "KR" };

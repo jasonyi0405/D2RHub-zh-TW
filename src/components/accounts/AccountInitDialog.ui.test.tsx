@@ -107,6 +107,13 @@ it("rebinds an existing Steam account without starting Battle.net initialization
 });
 
 describe("account creation wizard", () => {
+  it.each([["zh-TW", 1], ["en-US", 2], ["zh-CN", 0]] as const)("suggests the region that goes with %s", (language, index) => {
+    mocks.config = { ...mocks.config, app_language: language };
+    mount();
+    const regions = [...document.querySelectorAll<HTMLInputElement>('input[name="account-init-region"]')];
+    expect(regions.map(item => item.value)).toEqual(["CN", "KR", "NA", "EU"]);
+    expect(regions.findIndex(item => item.checked)).toBe(index);
+  });
   it("keeps the nickname, region, and language choices when returning or refreshing config", async () => {
     const user = userEvent.setup();
     const { update } = mount();

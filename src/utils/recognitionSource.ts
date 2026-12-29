@@ -1,10 +1,11 @@
 import type { GlobalConfig } from "../store/types";
+import { defaultEdition } from "./defaultEdition";
 
 export type ExternalAudioTarget = NonNullable<GlobalConfig["rune_audio_external_target"]>;
 export type GameEdition = ExternalAudioTarget["edition"];
 
 export function defaultExternalAudioTarget(config: GlobalConfig): ExternalAudioTarget {
-  return { edition: config.cn_game_path?.trim() ? "CN" : !config.global_game_path?.trim() && config.steam_path?.trim() ? "Steam" : "Global", mod_name: "" };
+  return { edition: defaultEdition(config.app_language, { CN: config.cn_game_path, Global: config.global_game_path, Steam: config.steam_path }), mod_name: "" };
 }
 
 export function installationTargetId(edition: GameEdition): string {

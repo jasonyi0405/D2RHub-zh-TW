@@ -96,8 +96,7 @@ export function hasConfiguredPathsForRegion(
 export function firstConfiguredRegion(
   config: GlobalConfig | null | undefined,
   authMode: AccountAuthMode,
+  candidates: readonly AccountRegion[] = ["CN", "KR"],
 ): AccountRegion | null {
-  if (hasConfiguredPathsForRegion(config, "CN", authMode)) return "CN";
-  if (hasConfiguredPathsForRegion(config, "KR", authMode)) return "KR";
-  return null;
+  return candidates.find(region => hasConfiguredPathsForRegion(config, region, authMode)) ?? null;
 }

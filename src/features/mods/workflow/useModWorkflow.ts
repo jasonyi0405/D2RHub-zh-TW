@@ -12,6 +12,7 @@ import { useBatchProcessing } from "./useBatchProcessing";
 import { useModInspection } from "./useModInspection";
 import { useNavigationFolder } from "./useNavigationFolder";
 import { useModPreparationTask } from "./useModPreparationTask";
+import { defaultEdition } from "../../../utils/defaultEdition";
 import { installationTargetId } from "../../../utils/recognitionSource";
 import type { ModAppliedResult, ModEdition, ModProcessingDraft, ModProcessingRequest, ModRecipe, ModWorkflowOrigin } from "./types";
 
@@ -33,7 +34,12 @@ export function useModWorkflow(options: Options) {
   const latest = useRef(options);
   latest.current = options;
   const [view, setView] = useState<"library" | "processing" | "batch">("library");
-  const [libraryEdition, setLibraryEdition] = useState<ModEdition>("CN");
+  /** The tab the user or a task picked. Reopening the settings or changing the language returns to the default. */
+  const [pickedEdition, setPickedEdition] = useState<{ edition: ModEdition; language?: string | null } | null>(null);
+  const libraryEdition = pickedEdition && pickedEdition.language === options.language
+    ? pickedEdition.edition : defaultEdition(options.language, options.installationPaths);
+  const setLibraryEdition = useCallback((edition: ModEdition) =>
+    setPickedEdition({ edition, language: latest.current.language }), []);
   const [openAdd, setOpenAdd] = useState(false);
   const [draft, setDraft] = useState<ModProcessingDraft | null>(null);
   const initialDraft = useRef<string | null>(null);
@@ -115,7 +121,8 @@ export function useModWorkflow(options: Options) {
     // to change an unrelated account's launch arguments.
     const installationOnly = request.installationOnly || (request.origin === "library"
       && (!account || (request.source?.processed && !request.accountId)));
-    const edition = requestedEdition ?? editionForAccount(account) ?? "CN";
+    const edition = requestedEdition ?? editionForAccount(account)
+      ?? defaultEdition(latest.current.language, latest.current.installationPaths);
     const existing = request.origin !== "library" && account ? selectedCapsuleForAccount(catalog.pool, account.id) : null;
     const source = request.source ?? (existing ? { name: existing.name, processed: existing.processed || existing.update_required } : undefined);
     const next: ModProcessingDraft = {
@@ -179,6 +186,10 @@ export function useModWorkflow(options: Options) {
     if (origin === "library") setView("library");
     latest.current.onNavigate(origin);
   }, [view, discardDraft, progress, error, notice]);
+
+  useEffect(() => {
+    if (!options.open && !operation.current && !draftRef.current) setPickedEdition(null);
+  }, [options.open]);
 
   useEffect(() => {
     if ((!options.open || !options.active || view !== "processing") && !busy) return;
