@@ -67,6 +67,14 @@ export const TAIWAN_TERMS: readonly (readonly [string, string])[] = [
   ["分割槽", "分區"],
   ["免責宣告", "免責聲明"],
   ["銷燬", "銷毀"],
+  ["映象", "鏡像"],
+  ["全域性", "全域"],
+  // 項目 means an item here, not a software project.
+  ["啟用聲紋專案", "啟用聲紋項目"],
+  ["具體專案是", "具體項目是"],
+  ["貓咪的專案排期", "貓咪的項目排期"],
+  ["被以下專案使用", "被以下項目使用"],
+  ["專案釋出頁", "專案發布頁"],
   // Blizzard zh-TW patch 2.5: https://news.blizzard.com/zh-tw/article/23827590/ii-2-5
   ["邪惡區域", "威脅區域"],
 ];

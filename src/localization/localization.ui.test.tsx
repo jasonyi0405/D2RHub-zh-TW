@@ -39,6 +39,11 @@ describe("Traditional Chinese fixed copy and private values", () => {
     ["切换分区保留当前配置", "切換分區保留當前配置"],
     ["使用须知与免责声明", "使用須知與免責聲明"],
     ["正在销毁可选窗口", "正在銷毀可選視窗"],
+    ["支持 Gitee 国内镜像", "支援 Gitee 國內鏡像"],
+    ["保存全局设置失败", "儲存全域設定失敗"],
+    ["该 Mod 参数仍被以下项目使用", "該 Mod 引數仍被以下項目使用"],
+    ["也可从项目发布页手动下载", "也可從專案發布頁手動下載"],
+    ["小地图单位图标已换回原版", "小地圖單位圖示已換回原版"],
     ["合并后并行运行，生成一只猫", "合併後並行執行，產生一隻貓"],
   ])("keeps words that the converter would split wrongly: %s", (source, expected) => {
     expect(toTaiwan(source)).toBe(expected);

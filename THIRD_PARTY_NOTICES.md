@@ -36,6 +36,18 @@ D2RHub 是獨立的非官方第三方專案，與 Blizzard Entertainment 不存�
 - [Blizzard Logo and Trademark Guidelines](https://www.blizzard.com/en-us/legal/574308ba-d8db-44e9-bc64-76173f84a57e/blizzard-entertainment-logo-and-trademark-guidelines)
 - [Blizzard Copyright Notices](https://www.blizzard.com/en-us/legal/5515ca11-1c96-42a0-b853-e7876a0d19bf/copyright-notices)
 
+## 技能倒數的遊戲素材
+
+技能倒數使用的下列檔案取自《暗黑破壞神 II：獄火重生》，著作權屬於 Blizzard
+Entertainment, Inc.，**不適用本儲存庫的 MIT License**：
+
+- `src/features/skillTimer/assets/icons`：85 張技能圖示。
+- `src/features/skillTimer/assets/sounds` 的 `14.wav`～`19.wav`：野蠻人的吼聲。
+
+它們只用來在畫面上辨認技能和提醒玩家。本專案沒有取得 Blizzard 的授權，也不主張任何
+權利；要另外使用或散布這些檔案，請自行確認權利。同一個資料夾的 `1.wav`～`13.wav`
+是本專案合成的，按 MIT License 提供。
+
 ## 其他依賴
 
 npm 與 Cargo 依賴繼續適用各自上游授權條款。`package-lock.json` 和
