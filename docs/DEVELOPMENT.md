@@ -1,21 +1,21 @@
-# 开发指南
+# 開發指南
 
-D2RHub 是 React / TypeScript + Tauri / Rust 的 Windows 桌面应用。先阅读 [架构说明](architecture.md) 和 [贡献指南](../CONTRIBUTING.md)，领域术语见 [CONTEXT.md](../CONTEXT.md)。
+D2RHub 是 React / TypeScript + Tauri / Rust 的 Windows 桌面應用程式。先閱讀 [架構說明](architecture.md) 和 [貢獻指南](../CONTRIBUTING.md)，領域術語見 [CONTEXT.md](../CONTEXT.md)。
 
-## 环境
+## 環境
 
-- Windows 10 / 11 x64；进程音频识别需要较新的 Windows 11。
+- Windows 10 / 11 x64；程序音訊辨識需要較新的 Windows 11。
 - Node.js 20 或更新版本、npm。
-- Rust stable，`x86_64-pc-windows-msvc` 工具链。
-- Visual Studio Build Tools 的 C++ 桌面开发与 Windows SDK。
+- Rust stable，`x86_64-pc-windows-msvc` 工具鏈。
+- Visual Studio Build Tools 的 C++ 桌面開發與 Windows SDK。
 - Microsoft Edge WebView2 Runtime、Git。
-- Python 3.10+ 用于构建内置 Mod 加工器。运行发布器测试还需安装 `scripts/publisher-requirements.txt` 中的依赖。
+- Python 3.10+ 用於建置內建 Mod 加工器。執行發布器測試還需安裝 `scripts/publisher-requirements.txt` 中的依賴。
 
-Windows 构建前置条件详见 [Tauri 文档](https://v2.tauri.app/start/prerequisites/#windows)。
+Windows 建置前置條件詳見 [Tauri 文件](https://v2.tauri.app/start/prerequisites/#windows)。
 
-## 本地运行
+## 本機執行
 
-从同一父目录检出 Hub 和加工器，使用与 Hub CI 相同的加工器提交。已有加工器检出时，也可以设置环境变量 `D2RHUB_PROCESSOR_REPO` 指向其源码目录。
+從同一父目錄簽出 Hub 和加工器，使用與 Hub CI 相同的加工器提交。已有加工器簽出時，也可以設定環境變數 `D2RHUB_PROCESSOR_REPO` 指向其原始碼目錄。
 
 ```powershell
 git clone https://github.com/gjy991229/D2rHub.git
@@ -26,104 +26,104 @@ npm ci
 npm run tauri dev
 ```
 
-`npm run dev` 只启动 Vite；实际账号、Mod 和进程操作需要 Tauri。仅检查页面时使用 [开发预览](../dev/README.md)，其中的数据是模拟状态，不代表真实账号或游戏验收。
+`npm run dev` 只啟動 Vite；實際帳號、Mod 和程序操作需要 Tauri。僅檢查頁面時使用 [開發預覽](../dev/README.md)，其中的資料是模擬狀態，不代表真實帳號或遊戲驗收。
 
-账号创建采用“账号信息 → 认证方式 → 连接账号”三步引导；本地预览可使用 `visual-audit.html?surface=account-init&theme=light`，并切换 `theme=onyx`、`lang=en` 和 `font=large` 检查主题、英文与字号。Token 图示在连接页面内按需展开。共用弹窗通过 Portal 定位到页面根部，头尾保持可见、正文随窗口高度滚动；按钮与选项使用语义主题变量，避免将白字固定搭配亮色强调色。
+帳號建立採用「帳號資訊 → 認證方式 → 連線帳號」三步引導；本機預覽可使用 `visual-audit.html?surface=account-init&theme=light`，並切換 `theme=onyx`、`lang=en` 和 `font=large` 檢查主題、英文與字號。Token 圖示在連線頁面內按需展開。共用對話框透過 Portal 定位到頁面根部，頭尾保持可見、正文隨視窗高度滾動；按鈕與選項使用語義主題變數，避免將白字固定搭配亮色強調色。
 
-全软件的界面基线覆盖主面板、迷你模式、账号卡片与快捷面板、启动方案、设置中心全部分类、Mod 加工与资源、识别与自动跟房、后台任务、桌宠衣柜与成就、独立悬浮窗、关于与更新弹窗，以及统计页面和离线手册。各处沿用同一组主题色、无衬线字体、字号比例和主次操作层级；原生单选、复选与自定义选项都需要可见的键盘焦点。浮层、菜单与弹窗使用实色背景，避免底层文字透出。
+全軟體的介面基線覆蓋主面板、迷你模式、帳號卡片與快捷面板、啟動方案、設定中心全部分類、Mod 加工與資源、辨識與自動跟房、背景工作、桌寵衣櫃與成就、獨立懸浮視窗、關於與更新對話框，以及統計頁面和離線手冊。各處沿用同一組主題色、無襯線字型、字號比例和主次操作層級；原生單選、複選與自訂選項都需要可見的鍵盤焦點。浮層、選單與對話框使用實色背景，避免底層文字透出。
 
-设置中心在窄窗口中改用横向分类导航，为内容保留完整宽度；表单按内容区宽度折行，不能仅依据浏览器外框安排列数。数值输入应允许完整编辑，在失焦或回车后提交，不能在每次按键时钳位。统计页优先展示指标和图表，策略编辑按需展开；导出的图片战报属于独立分享内容，保留其海报排版。
+設定中心在窄視窗中改用橫向分類導航，為內容保留完整寬度；表單按內容區寬度折行，不能僅依據瀏覽器外框安排列數。數值輸入應允許完整編輯，在失焦或 Enter 後提交，不能在每次按鍵時鉗位。統計頁優先展示指標和圖表，策略編輯按需展開；匯出的圖片戰報屬於獨立分享內容，保留其海報排版。
 
-## 验证与构建
+## 驗證與建置
 
 ```powershell
-# 一次运行 TypeScript、前端测试、手册和发布器检查
+# 一次執行 TypeScript、前端測試、手冊和發布器檢查
 python -m pip install -r scripts/publisher-requirements.txt
 npm run check
-# 单独生成前端生产产物
+# 單獨產生前端生產產物
 npm run build
 
-# Rust 编译需要加工器清单，首次检出先生成
+# Rust 編譯需要加工器清單，首次檢出先產生
 npm run build:processor
-# Rust 规则、兼容迁移和平台适配
+# Rust 規則、相容遷移和平台適配
 cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
 cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets --all-features -- -D warnings
 cargo test --locked --manifest-path src-tauri/Cargo.toml
 
-# 本地桌面安装器
+# 本機桌面安裝器
 npm run build:nsis
-# 同时生成配置中启用的 MSI 与 NSIS
+# 同時產生配置中啟用的 MSI 與 NSIS
 npm run build:desktop
 ```
 
-### 启动与恢复回归
+### 啟動與恢復回歸
 
-生成加工器清单后，运行 `npm run check:launch` 可快速复查账号事务、启动队列、进程归属、仪表盘和日志。软件发布流程已通过 `npm run check` 和 `cargo test --locked` 在源码快照中运行这些测试。仅在工作区新增、尚未提交的文件不会进入发布快照。
+產生加工器清單後，執行 `npm run check:launch` 可快速複查帳號事務、啟動佇列、程序歸屬、儀表盤和日誌。軟體發布流程已透過 `npm run check` 和 `cargo test --locked` 在原始碼快照中執行這些測試。僅在工作區新增、尚未提交的檔案不會進入發布快照。
 
-- 认证回写测试模拟注册表导出，使用临时目录执行真实的暂存、替换及重新加载。断言取消、提前退出和回写失败时的 PID、错误原因、队列和其他账号的数据。
-- Windows 文件占用测试使用禁止删除共享的目录句柄，验证提交失败不损坏原数据，解除占用后可重试。启动恢复测试验证只有暂存文件时保留该副本，后续找回备份后可以重复恢复。
-- 渲染回归测试使用 React Profiler 统计 24 张独立账号卡片的更新次数。隐藏窗口测试检查恢复可见后的轮询和卸载时的定时器释放。
-- 窄屏复查可用 `/visual-audit.html?surface=settings&settingsTab=accounts&batch=1&accounts=many`，切换到屏外账号，确认昵称与选中项一致。
+- 認證回寫測試模擬登錄檔匯出，使用臨時目錄執行真實的暫存、替換及重新載入。斷言取消、提前退出和回寫失敗時的 PID、錯誤原因、佇列和其他帳號的資料。
+- Windows 檔案佔用測試使用禁止刪除共享的目錄控制代碼，驗證提交失敗不損壞原資料，解除佔用後可重試。啟動恢復測試驗證只有暫存檔案時保留該副本，後續找回備份後可以重複恢復。
+- 渲染回歸測試使用 React Profiler 統計 24 張獨立帳號卡片的更新次數。隱藏視窗測試檢查恢復可見後的輪詢和解除安裝時的定時器釋放。
+- 窄屏複查可用 `/visual-audit.html?surface=settings&settingsTab=accounts&batch=1&accounts=many`，切換到屏外帳號，確認暱稱與選中項一致。
 
-构建安装器前自动检查离线手册的路由、截图和资源清单。普通界面修改验证前端测试与生产构建；Rust 修改还需 Rust 测试、格式和严格 Clippy；发布链修改需发布器测试。真实 D2R 启动、自动跟房、音频识别和旧数据升级仍需 [实机验收](REFACTOR_ACCEPTANCE.md)。
+建置安裝器前自動檢查離線手冊的路由、截圖和資源清單。普通介面修改驗證前端測試與生產建置；Rust 修改還需 Rust 測試、格式和嚴格 Clippy；發布鏈修改需發布器測試。真實 D2R 啟動、自動跟房、音訊辨識和舊資料升級仍需 [實機驗收](REFACTOR_ACCEPTANCE.md)。
 
-桌面程序只链接 Rust `lib`，不分发独立 `cdylib` / `staticlib`。旧目录残留的 `DirectML.dll` 或 `d2rhub_lib.dll` 不是运行依赖；正式发布使用独立源码快照和构建目录，避免收集旧产物。
+桌面程式只連結 Rust `lib`，不分發獨立 `cdylib` / `staticlib`。舊目錄殘留的 `DirectML.dll` 或 `d2rhub_lib.dll` 不是執行依賴；正式發布使用獨立原始碼快照和建置目錄，避免收集舊產物。
 
-## 目录归属
+## 目錄歸屬
 
-| 路径 | 责任 |
+| 路徑 | 責任 |
 | --- | --- |
-| `src/features/` | 功能界面、控制器、文案与前端用例 |
-| `src/platform/tauri/` | 唯一的前端 Tauri command/event 网关 |
-| `src/components/` | 通用组件及待迁移的旧组件 |
-| `src-tauri/src/domain/` | 稳定模型与领域规则 |
-| `src-tauri/src/application/` | 应用用例、核心编排和配置事务 |
-| `src-tauri/src/infrastructure/` | 文件、配置、Windows 适配 |
-| `src-tauri/src/capabilities/` | 第一方扩展及运行生命周期 |
-| `src-tauri/src/commands/` | IPC 适配 |
-| `src-tauri/src/rune_audio/` | 音频协议、捕获、解码和掉落跟踪 |
-| `public/`、`src-tauri/icons/` | 前端静态素材与安装器图标 |
-| `docs/` | 文档、手册截图、离线手册与统计页 |
-| `dev/` | 开发预览与历史设计稿；不进入发行构建 |
-| `resources/` | 版本化分发清单，不存放二进制资源 |
-| `scripts/` | 验证、打包、发布与性能测量 |
-| `.github/workflows/` | 公开 CI 验证 |
+| `src/features/` | 功能介面、控制器、文案與前端用例 |
+| `src/platform/tauri/` | 唯一的前端 Tauri command/event 閘道器 |
+| `src/components/` | 通用元件及待遷移的舊元件 |
+| `src-tauri/src/domain/` | 穩定模型與領域規則 |
+| `src-tauri/src/application/` | 應用用例、核心編排和配置事務 |
+| `src-tauri/src/infrastructure/` | 檔案、配置、Windows 適配 |
+| `src-tauri/src/capabilities/` | 第一方擴充套件及執行生命週期 |
+| `src-tauri/src/commands/` | IPC 適配 |
+| `src-tauri/src/rune_audio/` | 音訊協議、擷取、解碼和掉落跟蹤 |
+| `public/`、`src-tauri/icons/` | 前端靜態素材與安裝器圖示 |
+| `docs/` | 文件、手冊截圖、離線手冊與統計頁 |
+| `dev/` | 開發預覽與歷史設計稿；不進入發行建置 |
+| `resources/` | 版本化分發清單，不存放二進位資源 |
+| `scripts/` | 驗證、打包、發布與效能測量 |
+| `.github/workflows/` | 公開 CI 驗證 |
 
-Mod 的功能协议、参数与目录模型、完整性验证、文件事务、加工器执行已分别归属领域或适配模块；设置使用编辑会话及独立加工控制器。具体依赖和生命周期以 [架构说明](architecture.md) 为准。
+Mod 的功能協議、參數與目錄模型、完整性驗證、檔案事務、加工器執行已分別歸屬領域或適配模組；設定使用編輯會話及獨立加工控制器。具體依賴和生命週期以 [架構說明](architecture.md) 為準。
 
-### 新增扩展与设置
+### 新增擴充套件與設定
 
-应用是统一发布的模块化单体，不动态加载第三方 DLL 或脚本。多开核心始终可用，扩展通过静态注册表添加。新能力必须有稳定 ID、类型化配置、幂等迁移、可回收的 worker/listener/window、健康状态、薄 IPC 和前端网关。停用后必须释放对应资源。
+應用是統一發布的模組化單體，不動態載入第三方 DLL 或指令碼。多開核心始終可用，擴充套件透過靜態登錄檔新增。新能力必須有穩定 ID、型別化配置、冪等遷移、可回收的 worker/listener/window、健康狀態、薄 IPC 和前端閘道器。停用後必須釋放對應資源。
 
-设置按“游戏、扩展、应用”组织；新增面板注册到 `settingsRegistry.ts`，不要向设置壳组件堆叠业务。扩展功能是 Hub 运行服务，Mod 是游戏目录内的内容，二者不共享启停语义。
+設定按「遊戲、擴充套件、應用」組織；新增面板註冊到 `settingsRegistry.ts`，不要向設定殼元件堆疊業務。擴充套件功能是 Hub 執行服務，Mod 是遊戲目錄內的內容，二者不共享啟停語義。
 
-模块配置保存在 `%APPDATA%\D2RHub\modules\<module-id>\config.json`。使用 `ModuleConfigStore` 的 generation/CAS、staging、backup 与恢复能力，不向全局配置继续堆叠模块字段。旧配置只迁移一次，保留兼容且重复运行幂等。
+模組配置儲存在 `%APPDATA%\D2RHub\modules\<module-id>\config.json`。使用 `ModuleConfigStore` 的 generation/CAS、staging、backup 與恢復能力，不向全域配置繼續堆疊模組欄位。舊配置只遷移一次，保留相容且重複執行冪等。
 
-辅助 WebView 在 Tauri 配置中保留规格并设置 `create: false`；只在扩展需要时创建，停用时销毁。通过统一窗口工厂恢复位置，界面不得绕过原生可见性服务。
+輔助 WebView 在 Tauri 配置中保留規格並設定 `create: false`；只在擴充套件需要時建立，停用時銷毀。透過統一視窗工廠恢復位置，介面不得繞過原生可見性服務。
 
-### 自动跟房边界
+### 自動跟房邊界
 
-当前使用后台按键与同步粘贴。主号和本轮小号预填表单，主号先提交，小号在跟随时提交 Enter。每次开房都会重新填写密码，不能因为上次填过就跳过：游戏表单会被切换角色或手动输入清空、改写，按键送达也不代表文字已进入输入框。物理 Ctrl、剪贴板、热键暂停与按键释放仍需协调。房名和密码完成后保留在剪贴板；不恢复旧内容。配置保留必要旧字段供迁移，新增行为需真实游戏验证，不能由模拟页面推断成功。
+當前使用背景按鍵與同步貼上。主號和本輪小號預填表單，主號先提交，小號在跟隨時提交 Enter。每次開房都會重新填寫密碼，不能因為上次填過就跳過：遊戲表單會被切換角色或手動輸入清空、改寫，按鍵送達也不代表文字已進入輸入框。實體 Ctrl、剪貼簿、熱鍵暫停與按鍵釋放仍需協調。房名和密碼完成後保留在剪貼簿；不恢復舊內容。配置保留必要舊欄位供遷移，新增行為需真實遊戲驗證，不能由模擬頁面推斷成功。
 
-## 资源与生成文件
+## 資源與產生檔案
 
-桌面开发和安装器构建都会从加工器源码生成 EXE、摘要清单和许可文件，写入 `src-tauri/processor/`。安装器将这些文件一并分发。资源来源与打包范围见[资源目录说明](../resources/README.md)。
+桌面開發和安裝器建置都會從加工器原始碼產生 EXE、摘要清單和授權檔案，寫入 `src-tauri/processor/`。安裝器將這些檔案一併分發。資源來源與打包範圍見[資源目錄說明](../resources/README.md)。
 
-`node_modules/`、`dist/`、`src-tauri/target/`、`artifacts/`、本地配置、账号 Token、数据库、日志和凭据不提交。`src-tauri/gen/schemas/` 是 Tauri 生成的 IPC/权限描述，变更时需与命令和 capability 一起核对；不要手工改生成文件以绕过约束。
+`node_modules/`、`dist/`、`src-tauri/target/`、`artifacts/`、本機配置、帳號 Token、資料庫、日誌和憑證不提交。`src-tauri/gen/schemas/` 是 Tauri 產生的 IPC/權限描述，變更時需與命令和 capability 一起核對；不要手工改產生檔案以繞過約束。
 
-构建会清理 `permissions/autogenerated/` 中完整匹配 Tauri 模板、但命令已被移除的旧文件，使增量构建与干净源码的权限描述一致。修改过的文件、自定义权限、链接目录和子目录不自动清理；不要在生成目录内维护手写权限。
+建置會清理 `permissions/autogenerated/` 中完整匹配 Tauri 模板、但命令已被移除的舊檔案，使增量建置與乾淨原始碼的權限描述一致。修改過的檔案、自訂權限、連結目錄和子目錄不自動清理；不要在產生目錄內維護手寫權限。
 
-## 发布
+## 發布
 
-唯一维护者入口是根目录 `release.cmd` / `release.ps1`，操作见 [发布指南](release-workflow.md)。公开 CI 使用只读权限运行验证；不会发布安装器。发布脚本源码公开，凭据和本机路径配置留在 Git 外。版本由维护者更新，发布工具不擅自递增。
+唯一維護者入口是根目錄 `release.cmd` / `release.ps1`，操作見 [發布指南](release-workflow.md)。公開 CI 使用唯讀權限執行驗證；不會發布安裝器。發布指令碼原始碼公開，憑證和本機路徑配置留在 Git 外。版本由維護者更新，發布工具不擅自遞增。
 
 ## 排障
 
-- 战网启动游戏时，手动取消、等待游戏进程超时、登录超时或游戏提前退出都会触发认证收尾。Hub 尝试关闭配置路径下的战网和所属 Agent，保留已启动的游戏，分别记录启动结果和认证回写结果。运行日志保留最近 200 条事件，可按启动任务、账号和“只看异常”筛选。“复制异常记录”只复制当前筛选范围内的失败和警告，“清除日志”清空所有筛选范围的记录。
-- 发现其他或路径不明的战网客户端、无法确认目标退出或 UnifiedAuth 快照没有有效数据时，Hub 会停止回写并保留原备份。请先关闭其他战网再重试。快照校验只检查本地数据，无法判断服务端登录是否仍然有效。
-- 本地运行前端开发服务器后，可访问 `/visual-audit.html?batch=1&activity=1`，使用模拟账号复查启动日志筛选和工具栏布局。
+- 戰網啟動遊戲時，手動取消、等待遊戲程序超時、登入超時或遊戲提前退出都會觸發認證收尾。Hub 嘗試關閉設定路徑下的戰網和所屬 Agent，保留已啟動的遊戲，分別記錄啟動結果和認證回寫結果。執行日誌保留最近 200 條事件，可按啟動任務、帳號和「只看異常」篩選。「複製異常記錄」只複製當前篩選範圍內的失敗和警告，「清除日誌」清空所有篩選範圍的記錄。
+- 發現其他或路徑不明的戰網用戶端、無法確認目標退出或 UnifiedAuth 快照沒有有效資料時，Hub 會停止回寫並保留原備份。請先關閉其他戰網再重試。快照校驗只檢查本機資料，無法判斷服務端登入是否仍然有效。
+- 本機執行前端開發伺服器後，可存取 `/visual-audit.html?batch=1&activity=1`，使用模擬帳號複查啟動日誌篩選和工具欄佈局。
 
-- 首次 Rust 编译较慢，后续复用 `src-tauri/target/`；正式发布使用独立任务目录。
-- WebView 无法打开时检查 WebView2，使用 `npm run tauri dev`，而不是只有 Vite 的 `npm run dev`。
-- 识别无法启动时，在“设置 → 扩展功能”添加“识别与统计”，选择正在运行的账号，准备有声纹功能的 Mod 并重启游戏；检查较新 Windows 11 和游戏声音输出。
-- 分享日志和截图前脱敏，不上传 `%APPDATA%\D2RHub\accounts`。
+- 首次 Rust 編譯較慢，後續重用 `src-tauri/target/`；正式發布使用獨立任務目錄。
+- WebView 無法開啟時檢查 WebView2，使用 `npm run tauri dev`，而不是只有 Vite 的 `npm run dev`。
+- 辨識無法啟動時，在「設定 → 擴充套件功能」新增「辨識與統計」，選擇正在執行的帳號，準備有聲紋功能的 Mod 並重啟遊戲；檢查較新 Windows 11 和遊戲聲音輸出。
+- 分享日誌和截圖前脫敏，不上傳 `%APPDATA%\D2RHub\accounts`。

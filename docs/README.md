@@ -1,41 +1,41 @@
-# 文档目录
+# 文件目錄
 
-用户从使用手册开始，开发者从开发指南和架构说明开始。历史记录保留决策背景，不作为当前操作说明。
+使用者從使用手冊開始，開發者從開發指南和架構說明開始。歷史記錄保留決策背景，不作為當前操作說明。
 
 ## 使用
 
-- [使用手册](user-guide.html)：分步上手、Mod、扩展功能和故障排查；与桌面应用共用同一离线页面。
-- [更新记录](../CHANGELOG.md)：版本变化与历史记录。
-- [安全政策](../SECURITY.md)：权限、本地数据、联网范围与漏洞报告。
+- [使用手冊](user-guide.html)：分步上手、Mod、擴充套件功能和故障排查；與桌面應用程式共用同一離線頁面。
+- [更新記錄](../CHANGELOG.md)：版本變化與歷史記錄。
+- [安全政策](../SECURITY.md)：權限、本機資料、連線範圍與漏洞報告。
 
-## 开发与维护
+## 開發與維護
 
-- [开发指南](DEVELOPMENT.md)：环境、运行、验证和目录归属。
-- [架构说明](architecture.md)：当前结构、依赖边界与维护约定。
-- [贡献指南](../CONTRIBUTING.md)：提交流程与兼容要求。
-- [发布指南](release-workflow.md)：唯一维护者入口，负责准备、发布与补传。
-- [双源更新协议](dual-source-updates.md)：清单、兼容、下载与事务边界。
-- [资源分发](mod-resource-distribution.md)：软件、加工器和 Mod 的归属。
-- [加工器内置与模块协议](processor-pairing.md)：安装资源校验、模块兼容和重做要求。
-- [音频遥测 v7](AUDIO_TELEMETRY_V7.md)：Hub 端当前解码协议。
-- [轻量 Mod](lightweight-mod-generation.md)、[桌宠衣柜](PET_WARDROBE.md)：领域专项说明。
+- [開發指南](DEVELOPMENT.md)：環境、執行、驗證和目錄歸屬。
+- [架構說明](architecture.md)：當前結構、依賴邊界與維護約定。
+- [貢獻指南](../CONTRIBUTING.md)：提交流程與相容要求。
+- [發布指南](release-workflow.md)：唯一維護者入口，負責準備、發布與補傳。
+- [雙源更新協議](dual-source-updates.md)：清單、相容、下載與事務邊界。
+- [資源分發](mod-resource-distribution.md)：軟體、加工器和 Mod 的歸屬。
+- [加工器內建與模組協議](processor-pairing.md)：安裝資源校驗、模組相容和重做要求。
+- [音訊遙測 v7](AUDIO_TELEMETRY_V7.md)：Hub 端當前解碼協議。
+- [輕量 Mod](lightweight-mod-generation.md)、[桌寵衣櫃](PET_WARDROBE.md)：領域專項說明。
 
-## 决策与验证记录
+## 決策與驗證記錄
 
-- [ADR](adr/)：双客户端启动上下文、模块架构和纯净模式。
-- [登录就绪研究](research/d2r-token-readiness.md)与[实机验证计划](research/loader-readiness-test-plan.md)。
-- [重构验收记录](REFACTOR_ACCEPTANCE.md)、[性能基线](release-performance-baseline.json)。
-- [本轮审查与实施](review-2026-09-28.md)。
-- [2026-09-30 审查记录](review-20260930.md)与[跟房超时分析](room-timeout-analysis-20260930.md)。
+- [ADR](adr/)：雙用戶端啟動上下文、模組架構和純淨模式。
+- [登入就緒研究](research/d2r-token-readiness.md)與[實機驗證計劃](research/loader-readiness-test-plan.md)。
+- [重構驗收記錄](REFACTOR_ACCEPTANCE.md)、[效能基線](release-performance-baseline.json)。
+- [本輪審查與實施](review-2026-09-28.md)。
+- [2026-09-30 審查記錄](review-20260930.md)與[跟房超時分析](room-timeout-analysis-20260930.md)。
 
-以下是有日期或阶段边界的历史证据，不能代替当前实现与验证：
+以下是有日期或階段邊界的歷史證據，不能代替當前實現與驗證：
 
-- [音频遥测 v4](AUDIO_TELEMETRY_V4.md)：旧协议，当前使用 v7。
-- [桌宠开发记录](pet-progress.md)与[桌宠视觉验收](pet-visual-review/README.md)。
-- [手册截图来源](guide-images/README.md)：包含截图日期、模拟状态和更新限制。
+- [音訊遙測 v4](AUDIO_TELEMETRY_V4.md)：舊協議，當前使用 v7。
+- [桌寵開發記錄](pet-progress.md)與[桌寵視覺驗收](pet-visual-review/README.md)。
+- [手冊截圖來源](guide-images/README.md)：包含截圖日期、模擬狀態和更新限制。
 
-## 文档维护约定
+## 文件維護約定
 
-README 只回答产品用途、下载安装、开始使用和开发入口。操作细节写入手册，版本变化写入 `releases/` 并从更新记录链接；架构事实写入架构说明，决策过程写入 ADR。不要在多个入口重复维护完整功能列表或历史更新日志。
+README 只回答產品用途、下載安裝、開始使用和開發入口。操作細節寫入手冊，版本變化寫入 `releases/` 並從更新記錄連結；架構事實寫入架構說明，決策過程寫入 ADR。不要在多個入口重複維護完整功能列表或歷史更新日誌。
 
-`user-guide.html` 和 `stats.html` 是桌面运行资源，修改路径必须同步 Tauri 资源清单与 Rust 读取路径。`guide-images/` 是手册运行资源；其他审查图和开发记录不打入安装包。`resources/` 中的 JSON 属于版本化分发协议；v1 保留兼容，新的发布使用 v2。
+`user-guide.html` 和 `stats.html` 是桌面執行資源，修改路徑必須同步 Tauri 資源清單與 Rust 讀取路徑。`guide-images/` 是手冊執行資源；其他審查圖和開發記錄不打入安裝包。`resources/` 中的 JSON 屬於版本化分發協議；v1 保留相容，新的發布使用 v2。

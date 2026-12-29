@@ -140,7 +140,7 @@
 
 ## 5. 符文之語追蹤器
 
-作者版本沒有這個功能。在「擴充功能」新增後使用，預設沒有安裝，純淨模式不提供。
+作者版本沒有這個功能。在「擴充套件功能」新增後使用，預設沒有安裝，純淨模式不提供。
 
 - 獨立視窗，收錄 104 個符文之語，每個帳號分開記錄完成進度。
 - 可以標記「想做」，記錄手上的符文數量，並列出現在能做的、還差哪些符文，以及全部帳號合計的需求。
@@ -307,33 +307,33 @@
 <div align="center">
   <img src="public/logo.png" alt="D2RHub" width="96" />
   <h1>D2RHub</h1>
-  <p>暗黑破坏神 II：重制版的 Windows 多账号工具</p>
-  <p>管理账号、启动游戏，按需添加识别统计和自动跟房。</p>
+  <p>暗黑破壞神 II：獄火重生的 Windows 多帳號工具</p>
+  <p>管理帳號、啟動遊戲，按需新增辨識統計和自動跟房。</p>
 </div>
 
-[下载安装](https://github.com/gjy991229/D2RHub/releases/latest) · [使用手册](docs/user-guide.html) · [更新记录](CHANGELOG.md)
+[下載安裝](https://github.com/gjy991229/D2RHub/releases/latest) · [使用手冊](docs/user-guide.html) · [更新記錄](CHANGELOG.md)
 
-**交流反馈 QQ 群：1070676143**
+**交流回饋 QQ 群：1070676143**
 
-Mod 加工器随 Hub 安装和更新。LiteHub、BoHub、NullHub 可在应用内按需下载。[加工器源码](https://github.com/gjy991229/d2r-audio-mod)
+Mod 加工器隨 Hub 安裝和更新。LiteHub、BoHub、NullHub 可在應用程式內按需下載。[加工器原始碼](https://github.com/gjy991229/d2r-audio-mod)
 
-## 本地数据与边界
+## 本機資料與邊界
 
-主界面会记住账号的卡片或列表视图。新增账号会复制对应区服的游戏配置并默认启用覆盖。游戏尚未生成有效配置时，账号仍可创建，之后可在账号设置中启用覆盖。
+主介面會記住帳號的卡片或列表檢視。新增帳號會複製對應區服的遊戲配置並預設啟用覆蓋。遊戲尚未產生有效配置時，帳號仍可建立，之後可在帳號設定中啟用覆蓋。
 
-账号、加密 Token、设置和统计存储在 `%APPDATA%\D2RHub`，日志位于程序旁的 `logs` 目录。Token 使用 Windows DPAPI 加密；程序不主动上传账号凭据，不读取或写入游戏内存，也不注入 DLL。
+帳號、加密 Token、設定和統計儲存在 `%APPDATA%\D2RHub`，日誌位於程式旁的 `logs` 目錄。Token 使用 Windows DPAPI 加密；程式不主動上傳帳號憑證，不讀取或寫入遊戲記憶體，也不注入 DLL。
 
-D2RHub 会使用进程、窗口、注册表、全局快捷键和按需启用的音频捕获能力。权限、联网范围、升级迁移及私密报告方式见 [安全政策](SECURITY.md)。公开反馈前请隐藏账号、Token、个人路径与日志中的隐私信息。
+D2RHub 會使用程序、視窗、登錄檔、全域快捷鍵和按需啟用的音訊擷取能力。權限、連線範圍、升級遷移及私密報告方式見 [安全政策](SECURITY.md)。公開回饋前請隱藏帳號、Token、個人路徑與日誌中的隱私資訊。
 
-## 开发与贡献
+## 開發與貢獻
 
-首次运行桌面应用，需要在 Windows 上检出 D2rHub 和配套的 `d2r-audio-mod` 源码。`npm run tauri dev` 会先构建加工器，再启动应用。所需工具、配套提交和完整命令见[开发指南](docs/DEVELOPMENT.md#本地运行)。
+首次執行桌面應用程式，需要在 Windows 上簽出 D2rHub 和配套的 `d2r-audio-mod` 原始碼。`npm run tauri dev` 會先建置加工器，再啟動應用程式。所需工具、配套提交和完整命令見[開發指南](docs/DEVELOPMENT.md#本機執行)。
 
-- [架构说明](docs/architecture.md)：产品边界、代码分层与配置归属。
-- [贡献指南](CONTRIBUTING.md)：修改原则、检查命令和提交流程。
-- [发布指南](docs/release-workflow.md)：准备安装器、加工器和 Mod，校验后发布与补传。
+- [架構說明](docs/architecture.md)：產品邊界、程式碼分層與配置歸屬。
+- [貢獻指南](CONTRIBUTING.md)：修改原則、檢查命令和提交流程。
+- [發布指南](docs/release-workflow.md)：準備安裝器、加工器和 Mod，校驗後發布與補傳。
 
-源码、运行资源和构建产物分别维护。安装包、生成的 Mod、个人配置和发布凭据不提交到 Git；公开 CI 只做验证，发布由维护者显式运行本地工具。
+原始碼、執行資源和建置產物分別維護。安裝包、產生的 Mod、個人配置和發布憑證不提交到 Git；公開 CI 只做驗證，發布由維護者顯式執行本機工具。
 
 ## English
 
@@ -341,8 +341,8 @@ D2RHub is a local Windows tool for managing multiple Diablo II: Resurrected acco
 
 [Download](https://github.com/gjy991229/D2RHub/releases/latest), configure a game and save directory, then add and initialize an account. Account data stays on this computer. The Mod processor ships with Hub. Building the desktop app requires both source repositories. See the [manual](docs/user-guide.html), [changelog](CHANGELOG.md), [development guide](docs/DEVELOPMENT.md), and [security policy](SECURITY.md).
 
-## 许可
+## 授權
 
-项目有权授权的源码与原创素材采用 [MIT License](LICENSE)，第三方素材与商标见 [第三方声明](THIRD_PARTY_NOTICES.md)。D2RHub 是非官方第三方项目，与 Blizzard Entertainment 无隶属、授权或背书关系。
+專案有權授權的原始碼與原創素材採用 [MIT License](LICENSE)，第三方素材與商標見 [第三方聲明](THIRD_PARTY_NOTICES.md)。D2RHub 是非官方第三方專案，與 Blizzard Entertainment 無隸屬、授權或背書關係。
 
-[报告问题](https://github.com/gjy991229/D2RHub/issues) · [参与讨论](https://github.com/gjy991229/D2RHub/discussions)
+[報告問題](https://github.com/gjy991229/D2RHub/issues) · [參與討論](https://github.com/gjy991229/D2RHub/discussions)

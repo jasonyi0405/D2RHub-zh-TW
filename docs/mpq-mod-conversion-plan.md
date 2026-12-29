@@ -1,38 +1,38 @@
-# MPQ Mod 识别与加工：实施规格
+# MPQ Mod 辨識與加工：實施規格
 
-日期：2026-09-28。状态：加工器 CLI 与 Hub 独立解压入口已实现，尚未发布资源更新。
+日期：2026-09-28。狀態：加工器 CLI 與 Hub 獨立解壓入口已實現，尚未發布資源更新。
 
-## 当前落地交互（优先于下文初始设计）
+## 當前落地互動（優先於下文初始設計）
 
-用户确认采用显式两步操作，不在“加工”中隐式解压：
+使用者確認採用顯式兩步操作，不在「加工」中隱式解壓：
 
-1. Hub 扫描 `mods/<name>/<name>.mpq` 普通文件，加入原名预设，标记 MPQ 压缩包，操作显示“解压”。此时 source_eligible=false，不可直接加工。
-2. 点击解压后，Hub 的 unpack_mod_capsule 命令调用加工器 capabilities 和 unpack-mpq CLI，展示进度与取消按钮；无需选择加工账号，也不改账号启动参数。
-3. 成功后刷新同一个预设，显示备份路径及名称转义提示，操作切换为“加工功能”。用户再自行点击加工，沿用原有新产物流程。
-4. 普通目录 Mod 仍显示原加工操作。中断事务保留原预设，点击解压由 CLI 恢复；未恢复前阻止该 Mod 启动/删除/加工。
-5. Hub 不链接 StormLib、不自行移动原包/写转换日志；取消等待子进程退出后再调用 recover-mpq。
+1. Hub 掃描 `mods/<name>/<name>.mpq` 普通檔案，加入原名預設，標記 MPQ 壓縮包，操作顯示「解壓」。此時 source_eligible=false，不可直接加工。
+2. 點選解壓後，Hub 的 unpack_mod_capsule 命令呼叫加工器 capabilities 和 unpack-mpq CLI，展示進度與取消按鈕；無需選擇加工帳號，也不改帳號啟動參數。
+3. 成功後重新整理同一個預設，顯示備份路徑及名稱轉義提示，操作切換為「加工功能」。使用者再自行點選加工，沿用原有新產物流程。
+4. 普通目錄 Mod 仍顯示原加工操作。中斷事務保留原預設，點選解壓由 CLI 恢復；未恢復前阻止該 Mod 啟動/刪除/加工。
+5. Hub 不連結 StormLib、不自行移動原包/寫轉換日誌；取消等待子程序退出後再呼叫 recover-mpq。
 
-前后端能力字段：requires_unpack、unpack_recovery_required；事件 mod-mpq-progress；命令 unpack_mod_capsule。实现位于 src-tauri/src/mpq_mod.rs 和 Mod 库组件。
+前後端能力欄位：requires_unpack、unpack_recovery_required；事件 mod-mpq-progress；命令 unpack_mod_capsule。實現位於 src-tauri/src/mpq_mod.rs 和 Mod 庫元件。
 
-本地 debug 构建可调用同级 d2r-audio-mod 仓库的 Release 加工器以便联调；正式构建只使用原有校验过的加工器资源，发布时需要同步更新资源版本。能力不足明确提示更新，不尝试让旧加工器解压。
+本機 debug 建置可呼叫同級 d2r-audio-mod 儲存庫的 Release 加工器以便聯調；正式建置只使用原有校驗過的加工器資源，發布時需要同步更新資源版本。能力不足明確提示更新，不嘗試讓舊加工器解壓。
 
-验证：新增界面测试覆盖独立解压、同预设刷新为加工、失败与取消；Hub 调用真实加工器转换 mini.mpq 副本的集成测试通过，原始下载包和 GUI 提取目录不变。
+驗證：新增介面測試覆蓋獨立解壓、同預設重新整理為加工、失敗與取消；Hub 呼叫真實加工器轉換 mini.mpq 副本的整合測試通過，原始下載包和 GUI 提取目錄不變。
 
-以下为初始实施规格；涉及自动开始加工的描述，以以上显式交互为准。
+以下為初始實施規格；涉及自動開始加工的描述，以以上顯式互動為準。
 
-## 1. 目标与范围
+## 1. 目標與範圍
 
-支持 `mods/<name>/<name>.mpq` 中的普通 MPQ 文件作为预设 Mod。用户选择该源加工时，Hub 调用加工器 CLI 将其转换成同路径目录，原 MPQ 留在同目录的 back 中，然后按现有规则另建输出 Mod。
+支援 `mods/<name>/<name>.mpq` 中的普通 MPQ 檔案作為預設 Mod。使用者選擇該源加工時，Hub 呼叫加工器 CLI 將其轉換成同路徑目錄，原 MPQ 留在同目錄的 back 中，然後按現有規則另建輸出 Mod。
 
-首版只自动处理标准安装布局。扫描不递归导入散落 MPQ，不自动修复外层名称不匹配，不自动剥离包内嵌套的 Mod 外壳，不改账号引用、源 Mod 名称或用户启动参数。
+首版只自動處理標準安裝佈局。掃描不遞迴匯入散落 MPQ，不自動修復外層名稱不匹配，不自動剝離包內巢狀的 Mod 外殼，不改帳號引用、源 Mod 名稱或使用者啟動參數。
 
-普通压缩 Mod 进入 create-with-source 流程；现有 processed Mod 的 augment/update 原位更新分支保持原规则。解压本身不授予任何“已加工/声纹就绪”资格。
+普通壓縮 Mod 進入 create-with-source 流程；現有 processed Mod 的 augment/update 原位更新分支保持原規則。解壓本身不授予任何「已加工/聲紋就緒」資格。
 
-## 2. 磁盘布局与不变量
+## 2. 磁碟佈局與不變數
 
-转换前：`mods/Example/Example.mpq` 为文件。
+轉換前：`mods/Example/Example.mpq` 為檔案。
 
-转换后：
+轉換後：
 
 ```text
 mods/
@@ -41,7 +41,7 @@ mods/
       modinfo.json
       data/...
     back/
-      <UTC时间戳>-<UUID>/
+      <UTC時間戳>-<UUID>/
         Example.mpq
         conversion.json
         files.json
@@ -51,19 +51,19 @@ mods/
       data/...
 ```
 
-事务期间在 Example 下增加 `.d2rhub-unpack-<UUID>/payload/` 和固定入口 `.d2rhub-unpack.json`。payload 内直接放包内资源；提交只把 payload 改名为 Example.mpq，不移动整个临时工作目录。
+事務期間在 Example 下增加 `.d2rhub-unpack-<UUID>/payload/` 和固定入口 `.d2rhub-unpack.json`。payload 內直接放包內資源；提交只把 payload 改名為 Example.mpq，不移動整個臨時工作目錄。
 
-- backup 文件名保持 Example.mpq；唯一性由事务目录保证，禁止覆盖旧备份。
-- 原压缩包校验值、大小记录在 conversion.json；files.json 保存规范相对路径、大小、SHA-256 和可用的条目标识。
-- 原包内 modinfo.json 原样保留；首版要求其为合法 JSON，根目录存在 data，且至少含一个有效资源。不能要求必须有 Excel 表。
-- 包内若只有 Example/Example.mpq/data 等多余外壳，返回 INVALID_MOD_LAYOUT，不能输出多套一层的目录。
-- 不将 `(listfile)`、`(attributes)`、`(signature)` 等 MPQ 内部管理条目当作游戏资源；保留其他普通资源的路径与字节。
-- 用户已有的外层说明文件不动。原加工流程只复制源 .mpq 目录，不复制 back、日志或临时目录。
-- 首版备份随源 Mod 外层目录一起保留；现有删除 Mod 操作会删除该目录及其 back，删除说明必须明确这一点。
+- backup 檔名保持 Example.mpq；唯一性由事務目錄保證，禁止覆蓋舊備份。
+- 原壓縮包校驗值、大小記錄在 conversion.json；files.json 儲存規範相對路徑、大小、SHA-256 和可用的條目標識。
+- 原包內 modinfo.json 原樣保留；首版要求其為合法 JSON，根目錄存在 data，且至少含一個有效資源。不能要求必須有 Excel 表。
+- 包內若只有 Example/Example.mpq/data 等多餘外殼，返回 INVALID_MOD_LAYOUT，不能輸出多套一層的目錄。
+- 不將 `(listfile)`、`(attributes)`、`(signature)` 等 MPQ 內部管理條目當作遊戲資源；保留其他普通資源的路徑與位元組。
+- 使用者已有的外層說明檔案不動。原加工流程只複製源 .mpq 目錄，不複製 back、日誌或臨時目錄。
+- 首版備份隨源 Mod 外層目錄一起保留；現有刪除 Mod 操作會刪除該目錄及其 back，刪除說明必須明確這一點。
 
 ## 3. 加工器 CLI 合同
 
-在 d2r-audio-mod 新增三个命令，不修改现有 augment 的输入语义：
+在 d2r-audio-mod 新增三個命令，不修改現有 augment 的輸入語義：
 
 ```powershell
 d2r-audio-mod.exe capabilities --json
@@ -71,169 +71,169 @@ d2r-audio-mod.exe unpack-mpq --source "D:\Games\D2R\mods\Example\Example.mpq" --
 d2r-audio-mod.exe recover-mpq --mod-directory "D:\Games\D2R\mods\Example" --events
 ```
 
-capabilities 输出：
+capabilities 輸出：
 
 ```json
 {"schema_version":1,"capabilities":["mpq_unpack_v1","mpq_recover_v1"]}
 ```
 
-unpack-mpq 不接受 --name、--output 或 --overwrite；目标就是原文件路径。--source 必须为绝对路径，父目录与 stem 按 Windows 名称规则匹配；保留磁盘实际拼写。已是目录时先处理未完成事务，再检查布局，返回 already_directory。
+unpack-mpq 不接受 --name、--output 或 --overwrite；目標就是原檔案路徑。--source 必須為絕對路徑，父目錄與 stem 按 Windows 名稱規則匹配；保留磁碟實際拼寫。已是目錄時先處理未完成事務，再檢查佈局，返回 already_directory。
 
---events 下 stdout 只输出逐行 JSON；诊断进 stderr。退出码 0 才算成功；非零失败，有事件时以 code 分类。completed 必须唯一且在提交日志持久化后输出。recover-mpq 无事务时返回 no_transaction。
+--events 下 stdout 只輸出逐行 JSON；診斷進 stderr。退出碼 0 才算成功；非零失敗，有事件時以 code 分類。completed 必須唯一且在提交日誌持久化後輸出。recover-mpq 無事務時返回 no_transaction。
 
 ```json
-{"type":"progress","operation":"unpack_mpq","phase":"extract","percent":35,"message":"正在解压源 Mod"}
+{"type":"progress","operation":"unpack_mpq","phase":"extract","percent":35,"message":"正在解壓源 Mod"}
 {"type":"completed","operation":"unpack_mpq","report":{"schema_version":1,"status":"converted","mod_name":"Example","mod_directory":"D:\\Games\\D2R\\mods\\Example","mpq_directory":"D:\\Games\\D2R\\mods\\Example\\Example.mpq","backup_path":"D:\\Games\\D2R\\mods\\Example\\back\\<id>\\Example.mpq","transaction_id":"<id>","file_count":123,"uncompressed_bytes":456789,"archive_sha256":"<hex>"}}
-{"type":"error","operation":"unpack_mpq","code":"UNRESOLVED_ENTRIES","message":"存在无法恢复原路径的资源，未替换原 MPQ","recovery_required":false}
+{"type":"error","operation":"unpack_mpq","code":"UNRESOLVED_ENTRIES","message":"存在無法恢復原路徑的資源，未替換原 MPQ","recovery_required":false}
 ```
 
-建议共享类型：StorageKind(directory/mpq_archive)、UnpackReport、RecoveryReport、ProcessorCapabilities、UnpackErrorCode。事件协议 schema 独立于声纹协议及加工配方版本，不能为解压功能无故升级声纹协议。
+建議共享型別：StorageKind(directory/mpq_archive)、UnpackReport、RecoveryReport、ProcessorCapabilities、UnpackErrorCode。事件協議 schema 獨立於聲紋協議及加工配方版本，不能為解壓功能無故升級聲紋協議。
 
-稳定错误码至少包含：INVALID_MPQ、INVALID_MOD_LAYOUT、UNRESOLVED_ENTRIES、UNSUPPORTED_ARCHIVE、PATH_CONFLICT、UNSAFE_PATH、SOURCE_CHANGED、SOURCE_IN_USE、INSUFFICIENT_SPACE、EXTRACT_FAILED、COMMIT_FAILED、RECOVERY_REQUIRED、PROCESSOR_CAPABILITY_MISSING。
+穩定錯誤碼至少包含：INVALID_MPQ、INVALID_MOD_LAYOUT、UNRESOLVED_ENTRIES、UNSUPPORTED_ARCHIVE、PATH_CONFLICT、UNSAFE_PATH、SOURCE_CHANGED、SOURCE_IN_USE、INSUFFICIENT_SPACE、EXTRACT_FAILED、COMMIT_FAILED、RECOVERY_REQUIRED、PROCESSOR_CAPABILITY_MISSING。
 
-## 4. StormLib 集成与完整性边界
+## 4. StormLib 整合與完整性邊界
 
-加工器新增本地 stormlib-sys crate，构建为 Windows x64 静态库；通过 CMake/build.rs 接入。安装用户不需要编译工具或额外 StormLib DLL。
+加工器新增本機 stormlib-sys crate，建置為 Windows x64 靜態庫；透過 CMake/build.rs 接入。安裝使用者不需要編譯工具或額外 StormLib DLL。
 
-2026-09-28 已通过官方远端标签和固定提交的文件核对源码基线：
+2026-09-28 已通過官方遠端標籤和固定提交的檔案核對原始碼基線：
 
-- 官方仓库：https://github.com/ladislav-zezula/StormLib.git
-- 选用标签：v9.40；固定提交：`6bb1882bd00ddbc3729cac5dac0fda81a61e5514`。`git ls-remote --tags` 返回该映射，头文件 STORMLIB_VERSION_STRING 为 9.40。
-- 固定版本源码：https://github.com/ladislav-zezula/StormLib/tree/6bb1882bd00ddbc3729cac5dac0fda81a61e5514
-- 主库许可证：MIT；分发保留原 LICENSE，并核对打包的内置压缩/加密依赖各自声明。
-- 该提交 CMake 最低版本为 3.10；显式设置 `BUILD_SHARED_LIBS=OFF`、`STORM_UNICODE=ON`、`STORM_USE_BUNDLED_LIBRARIES=ON`、`STORM_BUILD_TESTS=OFF`。MSVC 运行库配置需与 Rust 目标一致；静态 StormLib 不等于自动静态链接全部 CRT。
-- Unicode 构建下外部文件路径接口使用 UTF-16；归档内部名称仍遵循 StormLib 的 char 接口，FFI 不能把两者混用。
-- 禁止追踪浮动 master。网页抓取的 master 元数据可能滞后，版本以实际 tag/commit 和头文件共同校验。
+- 官方儲存庫：https://github.com/ladislav-zezula/StormLib.git
+- 選用標籤：v9.40；固定提交：`6bb1882bd00ddbc3729cac5dac0fda81a61e5514`。`git ls-remote --tags` 返回該對應，標頭檔案 STORMLIB_VERSION_STRING 為 9.40。
+- 固定版本原始碼：https://github.com/ladislav-zezula/StormLib/tree/6bb1882bd00ddbc3729cac5dac0fda81a61e5514
+- 主庫授權條款：MIT；分發保留原 LICENSE，並核對打包的內建壓縮/加密依賴各自宣告。
+- 該提交 CMake 最低版本為 3.10；顯式設定 `BUILD_SHARED_LIBS=OFF`、`STORM_UNICODE=ON`、`STORM_USE_BUNDLED_LIBRARIES=ON`、`STORM_BUILD_TESTS=OFF`。MSVC 執行庫配置需與 Rust 目標一致；靜態 StormLib 不等於自動靜態連結全部 CRT。
+- Unicode 建置下外部檔案路徑介面使用 UTF-16；歸檔內部名稱仍遵循 StormLib 的 char 介面，FFI 不能把兩者混用。
+- 禁止追蹤浮動 master。網頁抓取的 master 中繼資料可能滯後，版本以實際 tag/commit 和標頭檔案共同校驗。
 
-2026-09-28 技术验证进展：Windows x64 静态编译、Rust FFI 调用、中文路径、Zlib/Bzip2 加密条目往返已通过。现有 NullHub 目录只读重新打包再解压，21270 文件、78907956 字节逐字节一致。无 listfile 包确认出现 FileXXXXXXXX.xxx 占位名称。深层路径需要扩展长度格式，Rust 链接需显式 user32。可重复运行工具位于加工器 examples/stormlib-probe/，详见其中 README.md。
+2026-09-28 技術驗證進展：Windows x64 靜態編譯、Rust FFI 呼叫、中文路徑、Zlib/Bzip2 加密條目往返已通過。現有 NullHub 目錄唯讀重新打包再解壓，21270 檔案、78907956 位元組逐位元組一致。無 listfile 包確認出現 FileXXXXXXXX.xxx 佔位名稱。深層路徑需要擴充長度格式，Rust 連結需顯式 user32。可重複執行工具位於加工器 examples/stormlib-probe/，詳見其中 README.md。
 
-随后用户提供下载目录的原始 mini.mpq，已完成与 MPQEditor 手动提取成果对比：37811 文件、5272788 字节（包含 listfile），逐字节及独立 SHA-256 全部一致，原包摘要未变化。37660 个零字节文件必须保留。发现一个非 UTF-8 文件名，验证工具通过 GUI 名称反向还原原字节完成唯一映射；这仅验证对比，不代替正式转换的编码策略。完整条目覆盖的一般证明、更多原包回归、游戏实际加载、事务恢复和正式 CLI/Hub 接入仍待完成。
+隨後使用者提供下載目錄的原始 mini.mpq，已完成與 MPQEditor 手動提取成果對比：37811 檔案、5272788 位元組（包含 listfile），逐位元組及獨立 SHA-256 全部一致，原包摘要未變化。37660 個零位元組檔案必須保留。發現一個非 UTF-8 檔名，驗證工具透過 GUI 名稱反向還原原位元組完成唯一對應；這僅驗證對比，不代替正式轉換的編碼策略。完整條目覆蓋的一般證明、更多原包回歸、遊戲實際載入、事務恢復和正式 CLI/Hub 接入仍待完成。
 
-FFI 封装只暴露只读打开、条目枚举、文件读取及关闭；用 RAII 关闭所有句柄。相关官方入口包括 SFileOpenArchive、SFileFindFirstFile/NextFile、SFileOpenFileEx、SFileReadFile、SFileGetFileInfo。优先自行按块写文件，以便核对实际长度、计算摘要和限制输出总量。
+FFI 封裝只暴露唯讀開啟、條目列舉、檔案讀取及關閉；用 RAII 關閉所有控制代碼。相關官方入口包括 SFileOpenArchive、SFileFindFirstFile/NextFile、SFileOpenFileEx、SFileReadFile、SFileGetFileInfo。優先自行按塊寫檔案，以便核對實際長度、計算摘要和限制輸出總量。
 
-必须通过测试证明枚举覆盖所有有效资源，不能用“枚举成功”代替“完整解压”。建立有效条目集合，以条目标识和 locale 区分；补充 listfile 只能增加可解析名称。遇到未知名称、伪造的 FileXXXXXXXX 名称且无法证明其是真实路径、无法读取、同路径多 locale 无法无损落盘时，停止转换。首版不做猜名、不取最后一个覆盖、不自动下载第三方 listfile；缺名字的包明确不支持。
+必須通過測試證明列舉覆蓋所有有效資源，不能用「列舉成功」代替「完整解壓」。建立有效條目集合，以條目標識和 locale 區分；補充 listfile 只能增加可解析名稱。遇到未知名稱、偽造的 FileXXXXXXXX 名稱且無法證明其是真實路徑、無法讀取、同路徑多 locale 無法無損落盤時，停止轉換。首版不做猜名、不取最後一個覆蓋、不自動下載第三方 listfile；缺名字的包明確不支援。
 
-拒绝依赖外部基包才能恢复的 patch archive。首版遇到目录无法表达的别名/多条目语义时拒绝，不承诺所有 MPQ 均可无损转换。需要真实 D2R 样本验证的名字枚举问题，是发布门槛，不是留到 Hub 接入后再处理的细节。
+拒絕依賴外部基包才能恢復的 patch archive。首版遇到目錄無法表達的別名/多條目語義時拒絕，不承諾所有 MPQ 均可無損轉換。需要真實 D2R 樣本驗證的名字列舉問題，是發布門檻，不是留到 Hub 接入後再處理的細節。
 
-路径验证先于创建文件：拒绝绝对路径、盘符、UNC、..、ADS、设备名、尾随点/空格、大小写折叠冲突、文件/目录冲突；统一包内分隔符。父目录、back、事务目录拒绝符号链接和重解析点。枚举阶段统计总大小并检查空间，写入时继续核对实际字节数，空间不足不得进入提交。
+路徑驗證先於建立檔案：拒絕絕對路徑、磁碟機代號、UNC、..、ADS、裝置名、尾隨點/空格、大小寫摺疊衝突、檔案/目錄衝突；統一包內分隔符。父目錄、back、事務目錄拒絕符號連結和重解析點。列舉階段統計總大小並檢查空間，寫入時繼續核對實際位元組數，空間不足不得進入提交。
 
-## 5. 转换事务和恢复算法
+## 5. 轉換事務和恢復演算法
 
-CLI 在外层 Mod 目录持有 OS 文件锁，进程退出自动释放，unpack/recover 使用同一锁。Hub 的进程内 mutation lease 不能代替这个锁。原包读取期间禁止共享写入；提交重命名前关闭 StormLib 句柄，复核文件身份、大小和摘要，检测外部替换则失败。备份重命名后再次核对摘要，再发布目录。
+CLI 在外層 Mod 目錄持有 OS 檔案鎖，程序退出自動釋放，unpack/recover 使用同一鎖。Hub 的程序內 mutation lease 不能代替這個鎖。原包讀取期間禁止共享寫入；提交重新命名前關閉 StormLib 控制代碼，複核檔案身份、大小和摘要，偵測外部替換則失敗。備份重新命名後再次核對摘要，再發布目錄。
 
-固定日志字段：schema_version、transaction_id、mod_name、源大小/摘要、相对 stage/backup 路径、文件清单摘要、phase。路径由固定命名规则重新推导并检查，不能无条件信任日志中的任意路径。每次日志变更使用临时文件写入、flush/sync 和原子替换；文件内容同步完成后才记录 prepared。Windows 重命名和持久化行为需通过故障测试验证。
+固定日誌欄位：schema_version、transaction_id、mod_name、源大小/摘要、相對 stage/backup 路徑、檔案清單摘要、phase。路徑由固定命名規則重新推導並檢查，不能無條件信任日誌中的任意路徑。每次日誌變更使用臨時檔案寫入、flush/sync 和原子替換；檔案內容同步完成後才記錄 prepared。Windows 重新命名和持久化行為需通過故障測試驗證。
 
-执行顺序：
+執行順序：
 
-1. 校验输入和布局；取得锁，恢复已有事务。
-2. 写 extracting 日志，创建独占临时目录，提取资源。原文件仍在原位。
-3. 校验资源覆盖、每文件长度/摘要和 Mod 布局；保存 files.json，写 prepared。
-4. 写 backup_pending，关闭句柄，原文件以不覆盖方式重命名到唯一 back 目录。
-5. 校验备份，写 publish_pending；payload 以不覆盖方式重命名为 Example.mpq。
-6. 写 committed，保存最终 conversion.json，删除活动日志和空工作目录，输出 completed。
+1. 校驗輸入和佈局；取得鎖，恢復已有事務。
+2. 寫 extracting 日誌，建立獨佔臨時目錄，提取資源。原檔案仍在原位。
+3. 校驗資源覆蓋、每檔案長度/摘要和 Mod 佈局；儲存 files.json，寫 prepared。
+4. 寫 backup_pending，關閉控制代碼，原檔案以不覆蓋方式重新命名到唯一 back 目錄。
+5. 校驗備份，寫 publish_pending；payload 以不覆蓋方式重新命名為 Example.mpq。
+6. 寫 committed，儲存最終 conversion.json，刪除活動日誌和空工作目錄，輸出 completed。
 
-恢复不能只信 phase；两次重命名的间隙必须按实际路径及摘要判断：
+恢復不能只信 phase；兩次重新命名的間隙必須按實際路徑及摘要判斷：
 
-| 原路径 | 匹配备份 | 恢复行为 |
+| 原路徑 | 匹配備份 | 恢復行為 |
 | --- | --- | --- |
-| 原始文件 | 无 | 原包保持原位；只清理已验证归属的本次临时目录，结束失败事务 |
-| 不存在 | 有 | 将备份以不覆盖方式移回原路径，记录 rolled_back；下次转换重新解压 |
-| 目录 | 有 | 若尚未 committed，按完整清单校验目录；匹配则补记提交，不匹配则阻止使用并保留全部材料 |
-| 原始文件 | 有 | 若不是明确记录的合法已完成状态，视为冲突，保留双方并报错 |
-| 其他组合/摘要不匹配 | 任意 | RECOVERY_REQUIRED；不猜测、不删除可恢复数据 |
+| 原始檔案 | 無 | 原包保持原位；只清理已驗證歸屬的本次臨時目錄，結束失敗事務 |
+| 不存在 | 有 | 將備份以不覆蓋方式移回原路徑，記錄 rolled_back；下次轉換重新解壓 |
+| 目錄 | 有 | 若尚未 committed，按完整清單校驗目錄；匹配則補記提交，不匹配則阻止使用並保留全部材料 |
+| 原始檔案 | 有 | 若不是明確記錄的合法已完成狀態，視為衝突，保留雙方並報錯 |
+| 其他組合/摘要不匹配 | 任意 | RECOVERY_REQUIRED；不猜測、不刪除可恢復資料 |
 
-持久化 committed 后只做收尾，不因用户后来编辑目录而强制恢复旧包。日志缺失时不递归寻找并删除未知临时目录。每次恢复重复执行必须幂等。
+持久化 committed 後只做收尾，不因使用者後來編輯目錄而強制恢復舊包。日誌缺失時不遞迴尋找並刪除未知臨時目錄。每次恢復重複執行必須冪等。
 
-Hub 取消 CLI 后必须等待子进程完全退出，再运行一次 recover-mpq。此恢复不沿用已取消任务的取消信号；持有 mutation lease 直到恢复完成。整机或 Hub 崩溃则下次使用前恢复。后续 augment 失败不回滚已完成的源转换。
+Hub 取消 CLI 後必須等待子程序完全退出，再執行一次 recover-mpq。此恢復不沿用已取消任務的取消訊號；持有 mutation lease 直到恢復完成。整機或 Hub 崩潰則下次使用前恢復。後續 augment 失敗不還原已完成的源轉換。
 
-## 6. Hub 调用顺序与状态
+## 6. Hub 呼叫順序與狀態
 
-新增 InstalledMod/ModCapsule 字段 storage_kind 和 requires_unpack。source_eligible 表示允许选择为候选源，不保证一定解压成功。扫描只做普通文件类型及标准布局识别；StormLib 深度校验在加工任务内执行，避免扫描每个压缩包。文件扩展名不证明内容有效，非法 MPQ 加工时明确报错。
+新增 InstalledMod/ModCapsule 欄位 storage_kind 和 requires_unpack。source_eligible 表示允許選擇為候選源，不保證一定解壓成功。掃描只做普通檔案型別及標準佈局辨識；StormLib 深度校驗在加工任務內執行，避免掃描每個壓縮包。副檔名不證明內容有效，非法 MPQ 加工時明確報錯。
 
-当发现活动转换日志，即使原 .mpq 暂时不存在，也保留该预设身份并标记待恢复，不删除账号关联、不创建第二个预设。压缩包不跑依赖目录的 lightweight inspect，也不授予功能组能力；转换后重新执行已有凭证和源适用性校验，不能绕过旧版加工 Mod 限制。
+當發現活動轉換日誌，即使原 .mpq 暫時不存在，也保留該預設身份並標記待恢復，不刪除帳號關聯、不建立第二個預設。壓縮包不跑依賴目錄的 lightweight inspect，也不授予功能組能力；轉換後重新執行已有憑證和源適用性校驗，不能繞過舊版加工 Mod 限制。
 
-prepare_audio_mod_impl 的顺序：
+prepare_audio_mod_impl 的順序：
 
-1. 取得现有 mod_mutations lease，解析游戏安装和账号。
-2. 恢复该源未完成的 MPQ 转换，以及已有加工产物替换事务。
-3. 校验输出名称、冲突、功能选择、源身份；拒绝输出与源同名（忽略大小写）。
-4. 若为 MPQ 文件：检查加工器 capabilities，检查所有相关运行实例占用，调用 unpack-mpq。
-5. 核对 completed 路径确实是预期目录，退出码为 0，磁盘布局和凭证通过现有校验。
-6. 调用原 run_audio_mod_generator(augment)，输出新名称；沿用现有输出校验及账号绑定规则。
-7. 成功或失败均刷新目录/源状态；若已经转换成功，失败提示同时显示备份路径。
+1. 取得現有 mod_mutations lease，解析遊戲安裝和帳號。
+2. 恢復該源未完成的 MPQ 轉換，以及已有加工產物替換事務。
+3. 校驗輸出名稱、衝突、功能選擇、源身份；拒絕輸出與源同名（忽略大小寫）。
+4. 若為 MPQ 檔案：檢查加工器 capabilities，檢查所有相關執行執行個體佔用，呼叫 unpack-mpq。
+5. 核對 completed 路徑確實是預期目錄，退出碼為 0，磁碟佈局和憑證通過現有校驗。
+6. 呼叫原 run_audio_mod_generator(augment)，輸出新名稱；沿用現有輸出校驗及帳號繫結規則。
+7. 成功或失敗均重新整理目錄/源狀態；若已經轉換成功，失敗提示同時顯示備份路徑。
 
-进度区间建议：检查 0–5、源转换 5–30、加工 30–90、已有校验和收尾 90–100。目录源跳过转换阶段。适配器增加 progress_floor，使用 floor + percent * (ceiling-floor)/100，防止第二个 CLI 重新从 0 开始导致倒退。
+進度區間建議：檢查 0–5、源轉換 5–30、加工 30–90、已有校驗和收尾 90–100。目錄源跳過轉換階段。介面卡增加 progress_floor，使用 floor + percent * (ceiling-floor)/100，防止第二個 CLI 重新從 0 開始導致倒退。
 
-每次启动相关游戏安装前，在现有启动互斥范围内检查活动 MPQ 日志并恢复；不能依赖 core_recovery_complete 的一次性缓存。扫描可以只标记待恢复，不偷偷变更文件。无法恢复时阻止相关 Mod 启动/删除/加工并给出具体路径，不阻止无关安装使用。旧加工器缺恢复能力时提示更新，不自行越过日志启动。
+每次啟動相關遊戲安裝前，在現有啟動互斥範圍內檢查活動 MPQ 日誌並恢復；不能依賴 core_recovery_complete 的一次性快取。掃描可以只標記待恢復，不偷偷變更檔案。無法恢復時阻止相關 Mod 啟動/刪除/加工並給出具體路徑，不阻止無關安裝使用。舊加工器缺恢復能力時提示更新，不自行越過日誌啟動。
 
-capabilities 结果按加工器实际资源身份（路径及已校验摘要）缓存。旧加工器可继续处理目录源；只有 MPQ 转换要求新能力。资源解析的旧版本回退不能导致反复选择不支持解压的可执行文件。
+capabilities 結果按加工器實際資源身份（路徑及已校驗摘要）快取。舊加工器可繼續處理目錄源；只有 MPQ 轉換要求新能力。資源解析的舊版本回退不能導致反覆選擇不支援解壓的執行檔。
 
-## 7. 文件级实施清单
+## 7. 檔案級實施清單
 
 ### d2r-audio-mod
 
-| 文件 | 操作 |
+| 檔案 | 操作 |
 | --- | --- |
-| Cargo.toml、Cargo.lock | 增加本地 StormLib 封装依赖并锁定构建依赖 |
-| crates/stormlib-sys/（新增） | 官方源码版本、构建脚本、最小 FFI、许可证 |
-| src/mpq/archive.rs（新增） | RAII 只读打开、完整枚举、流式读取 |
-| src/mpq/layout.rs（新增） | 标准目录、包内路径、冲突和资源布局验证 |
-| src/mpq/transaction.rs（新增） | 日志、备份、提交、恢复和 OS 文件锁 |
-| src/mpq/mod.rs（新增） | unpack/recover 入口、报告、事件与错误码 |
-| src/main.rs | 三个命令独立参数解析、帮助文本、JSON 事件输出 |
-| src/generator.rs | 保留现有 find_source_layout 和复制加工语义；增加衔接回归测试 |
-| README.md、LICENSE/第三方说明 | CLI、支持范围、备份位置和静态库许可 |
+| Cargo.toml、Cargo.lock | 增加本機 StormLib 封裝依賴並鎖定建置依賴 |
+| crates/stormlib-sys/（新增） | 官方原始碼版本、建置指令碼、最小 FFI、授權條款 |
+| src/mpq/archive.rs（新增） | RAII 唯讀開啟、完整列舉、串流讀取 |
+| src/mpq/layout.rs（新增） | 標準目錄、包內路徑、衝突和資源佈局驗證 |
+| src/mpq/transaction.rs（新增） | 日誌、備份、提交、恢復和 OS 檔案鎖 |
+| src/mpq/mod.rs（新增） | unpack/recover 入口、報告、事件與錯誤碼 |
+| src/main.rs | 三個命令獨立參數解析、幫助文字、JSON 事件輸出 |
+| src/generator.rs | 保留現有 find_source_layout 和複製加工語義；增加銜接回歸測試 |
+| README.md、LICENSE/第三方說明 | CLI、支援範圍、備份位置和靜態庫授權 |
 
 ### D2rHub
 
-| 文件 | 操作 |
+| 檔案 | 操作 |
 | --- | --- |
-| src-tauri/src/audio_mod.rs | InstalledMod 字段；prepare 转换前置步骤、失败恢复和重新校验 |
-| src-tauri/src/audio_mod/validation/mod.rs | 文件/目录识别；待恢复状态；转换后原有凭证验证 |
-| src-tauri/src/audio_mod/mpq.rs（新增） | unpack/recover 子进程适配、报告校验、待恢复日志发现 |
-| src-tauri/src/audio_mod/generator.rs | 复用事件机制并增加进度起点 |
-| src-tauri/src/mod_catalog.rs、domain/mod_catalog.rs | 存储类型与待恢复状态传到预设；保持名称身份；删除处理活动事务 |
-| src-tauri/src/commands/launch.rs | 所有实际启动入口的每次恢复检查，不局限一次性初始化 |
-| src-tauri/src/mod_resources.rs | 能力探测、缓存、MPQ 所需资源版本选择 |
-| src/store 下对应 DTO、features/mods/workflow | 新字段、create-with-source 路由、进度和失败后刷新 |
-| src/features/modCapsules 及 Mod 库展示 | MPQ 标记、待恢复提示、删除含备份说明 |
-| resources/mod-resources-v2.json 及发布脚本 | 经测试的新加工器资源版本/摘要/大小；沿用现有分发流程 |
+| src-tauri/src/audio_mod.rs | InstalledMod 欄位；prepare 轉換前置步驟、失敗恢復和重新校驗 |
+| src-tauri/src/audio_mod/validation/mod.rs | 檔案/目錄辨識；待恢復狀態；轉換後原有憑證驗證 |
+| src-tauri/src/audio_mod/mpq.rs（新增） | unpack/recover 子程序適配、報告校驗、待恢復日誌發現 |
+| src-tauri/src/audio_mod/generator.rs | 重用事件機制並增加進度起點 |
+| src-tauri/src/mod_catalog.rs、domain/mod_catalog.rs | 儲存型別與待恢復狀態傳到預設；保持名稱身份；刪除處理活動事務 |
+| src-tauri/src/commands/launch.rs | 所有實際啟動入口的每次恢復檢查，不侷限一次性初始化 |
+| src-tauri/src/mod_resources.rs | 能力探測、快取、MPQ 所需資源版本選擇 |
+| src/store 下對應 DTO、features/mods/workflow | 新欄位、create-with-source 路由、進度和失敗後重新整理 |
+| src/features/modCapsules 及 Mod 庫展示 | MPQ 標記、待恢復提示、刪除含備份說明 |
+| resources/mod-resources-v2.json 及發布指令碼 | 經測試的新加工器資源版本/摘要/大小；沿用現有分發流程 |
 
-不动当前工作区其他文档整理变更。
+不動當前工作區其他文件整理變更。
 
-## 8. 实施顺序和阶段退出条件
+## 8. 實施順序和階段退出條件
 
-1. **StormLib 技术验证**：本地静态编译；人工创建可控包并读取；验证一个真实 D2R Mod 的条目完整性、中文安装路径和标准目录。无法证明完整枚举则先解决，不能继续发布转换功能。
-2. **CLI 转换与恢复**：实现 unpack/recover/capabilities；故障注入覆盖每个日志写入和两次 rename 前后。退出条件为任意中断均保留可恢复原包，幂等恢复通过。
-3. **Hub 后端接入**：扫描类型、源转换、能力检查、每次启动恢复、进度及报告校验。先跑真实 CLI 集成测试，再接 UI。
-4. **前端接入**：普通 MPQ 可以选作新加工源，显示说明和备份路径；转换后身份不变，失败可直接重试。
-5. **发布验证**：加工器 release 构建、无开发依赖干净机器验证、实际游戏加载转换前后对比、更新资源清单，然后发布 Hub 支持。
+1. **StormLib 技術驗證**：本機靜態編譯；人工建立可控包並讀取；驗證一個真實 D2R Mod 的條目完整性、中文安裝路徑和標準目錄。無法證明完整列舉則先解決，不能繼續發布轉換功能。
+2. **CLI 轉換與恢復**：實現 unpack/recover/capabilities；故障注入覆蓋每個日誌寫入和兩次 rename 前後。退出條件為任意中斷均保留可恢復原包，冪等恢復通過。
+3. **Hub 後端接入**：掃描型別、源轉換、能力檢查、每次啟動恢復、進度及報告校驗。先跑真實 CLI 整合測試，再接 UI。
+4. **前端接入**：普通 MPQ 可以選作新加工源，顯示說明和備份路徑；轉換後身份不變，失敗可直接重試。
+5. **發布驗證**：加工器 release 建置、無開發依賴乾淨機器驗證、實際遊戲載入轉換前後對比、更新資源清單，然後發布 Hub 支援。
 
-每阶段完成再进入下一阶段；用户本次要求为设计，以上是后续开发顺序，不表示已经执行。
+每階段完成再進入下一階段；使用者本次要求為設計，以上是後續開發順序，不表示已經執行。
 
-## 9. 验收用例与执行命令
+## 9. 驗收用例與執行命令
 
-自动化测试使用 StormLib 创建的小型测试包，不依赖用户原始 Mod；真实游戏验证另列，不能以单元测试代替。
+自動化測試使用 StormLib 建立的小型測試包，不依賴使用者原始 Mod；真實遊戲驗證另列，不能以單元測試代替。
 
-| 用例 | 必须断言 |
+| 用例 | 必須斷言 |
 | --- | --- |
-| 正常压缩包 | 转换后相对路径/字节与输入资源一致，备份 SHA-256 与原包一致 |
-| 中文路径、空格、大小写扩展名 | 保留实际名称，CLI 参数不经 shell 拼接，正确落盘 |
-| 嵌套外壳、损坏包、未知条目、多 locale | 转换失败，原包仍可用，不发布部分目录 |
-| 路径穿越、大小写碰撞、链接 | 在写出越界数据或覆盖前失败 |
-| 解压中磁盘满、原包被占用/替换 | 不发布新目录，错误明确 |
-| 每个持久化/重命名边界 kill | 恢复后得到原文件或已完整验证的目录，备份不丢 |
-| 连续两次转换/恢复、两个 CLI 并发 | 幂等或锁冲突，不覆盖备份、不重复提交 |
-| 转换成功但 augment 失败 | 保留目录源和备份，预设身份不变，重试跳过解压 |
-| 转换后完整加工 | 新 Mod 验证通过，目录源逐文件摘要不变，不复制 back |
-| 无 Excel 的 Mod | 解压允许通过，具体加工能力由现有逻辑决定 |
-| 解压后暴露旧加工凭证 | 重跑凭证校验，不能借压缩形式绕过限制 |
-| 旧加工器 | 目录源正常，MPQ 明确提示更新，不启动转换 |
-| Hub 取消与重启 | 先等待子进程退出再恢复；后续启动不会使用中间态 |
-| 正在使用源 Mod | 转换前阻止，并指出占用实例 |
-| 扫描 back 与临时目录 | 不产生额外预设，未完成事务不丢失原预设引用 |
+| 正常壓縮包 | 轉換後相對路徑/位元組與輸入資源一致，備份 SHA-256 與原包一致 |
+| 中文路徑、空格、大小寫副檔名 | 保留實際名稱，CLI 參數不經 shell 拼接，正確落盤 |
+| 巢狀外殼、損壞包、未知條目、多 locale | 轉換失敗，原包仍可用，不發布部分目錄 |
+| 路徑穿越、大小寫碰撞、連結 | 在寫出越界資料或覆蓋前失敗 |
+| 解壓中磁碟滿、原包被佔用/替換 | 不發布新目錄，錯誤明確 |
+| 每個持久化/重新命名邊界 kill | 恢復後得到原檔案或已完整驗證的目錄，備份不丟 |
+| 連續兩次轉換/恢復、兩個 CLI 併發 | 冪等或鎖衝突，不覆蓋備份、不重複提交 |
+| 轉換成功但 augment 失敗 | 保留目錄源和備份，預設身份不變，重試跳過解壓 |
+| 轉換後完整加工 | 新 Mod 驗證通過，目錄源逐檔案摘要不變，不複製 back |
+| 無 Excel 的 Mod | 解壓允許通過，具體加工能力由現有邏輯決定 |
+| 解壓後暴露舊加工憑證 | 重跑憑證校驗，不能借壓縮形式繞過限制 |
+| 舊加工器 | 目錄源正常，MPQ 明確提示更新，不啟動轉換 |
+| Hub 取消與重啟 | 先等待子程序退出再恢復；後續啟動不會使用中間態 |
+| 正在使用源 Mod | 轉換前阻止，並指出佔用執行個體 |
+| 掃描 back 與臨時目錄 | 不產生額外預設，未完成事務不丟失原預設引用 |
 
-建议检查命令（新增测试按此组织，当前尚未实现）：
+建議檢查命令（新增測試按此組織，當前尚未實現）：
 
 ```powershell
 # D:\pro\d2r-audio-mod
@@ -248,6 +248,6 @@ npm run check
 npm run build
 ```
 
-真实验收：同一标准 MPQ Mod 先运行记录表现，关闭全部相关实例，转换后以原名称和原参数运行；再加工到新名称并运行，检查所选功能、源文件摘要、备份摘要与账号预设引用。测试用例和记录全部通过后才能更新分发资源。
+真實驗收：同一標準 MPQ Mod 先執行記錄表現，關閉全部相關執行個體，轉換後以原名稱和原參數執行；再加工到新名稱並執行，檢查所選功能、原始檔摘要、備份摘要與帳號預設引用。測試用例和記錄全部通過後才能更新分發資源。
 
-参考：[StormLib 官方源码与接口](https://github.com/ladislav-zezula/StormLib)。
+參考：[StormLib 官方原始碼與介面](https://github.com/ladislav-zezula/StormLib)。
