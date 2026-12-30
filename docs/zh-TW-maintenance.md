@@ -32,6 +32,8 @@
 - **第一次開啟的語言跟著安裝程式**：安裝程式本來就會把選的語言寫進 `HKCU\Software\d2rhub\D2RHub` 的 `Installer Language`（1028 繁中、2052 簡中、1033 英文），但 Hub 沒有讀，新設定一律是 `zh-CN`。現在 `infrastructure/installer_language.rs` 會讀，`GlobalConfigRepository::load` 在完全沒有設定檔時套用；查不到就用繁中，和安裝程式的預選一致。不能用 `first_run_complete` 判斷，載入舊設定檔時可能會把它改回 false，那樣會蓋掉使用者選過的語言。`GlobalConfig::default()` 和舊設定檔缺欄位時仍是 `zh-CN`，和作者相同。
 - **內附資源清單的版本上限**：作者的 1.0.9 忘了把 `resources/mod-resources-v2.json` 的 `hub_max_exclusive` 從 1.0.9 改成 1.0.10，`packaged_catalog_is_complete_and_trusted` 因此失敗；r25 沒有重跑 Rust 測試，所以當時沒發現。執行時不檢查這個欄位，不影響使用。以後合併作者的新版時，就算只改版本號也要跑 Rust 全套。
 - 測試用另一個程序真的持有同類事件，確認解除後別的程序找不到、原程序繼續執行。**真的 D2R 和 Steam 還沒確認**。
+- 驗證：前端 105 檔、765 項通過，`npm run check`、格式和嚴格 Clippy 通過。Rust 全套 1067 通過、2 失敗、46 略過，失敗的是 `downloads::tests::missing_primary_switches_once` 和 `vision::resources::tests::corrupt_mirror_falls_back_and_valid_cache_needs_no_network`，都是連測試自己開的本機伺服器被拒絕或重設。單獨連跑 6 輪，前 3 輪仍有本機連線的項目失敗，後 3 輪全過；其中 `test_server_waits_for_delayed_and_fragmented_headers` 完全不經過 Hub 的程式也會失敗，所以是這台電腦的本機連線問題，r12 時就有記錄。另外用真的 r25 Release 測過下載和核對。
+- 安裝檔 `D2RHub_1.0.9_zh-TW-r26_x64-setup.exe`，17915695 bytes，未簽章，SHA-256 `8375737BF9BA16563875F0AFD91BEB7D225790A865CA72B8FA297374F68DE6A7`，編自標籤 `r26`。以 Hub 的啟動方式開啟過，語言選單預選「中文(繁體)」，取消後結束；沒有在這台電腦安裝。
 
 ## 2026-12-29 v1.0.9／zh-TW-r25
 
