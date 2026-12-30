@@ -2,7 +2,7 @@ import { useChineseUiCopy } from "../localization/useUiCopy";
 import { useState, useEffect, type CSSProperties } from "react";
 import { Heart, HeartHandshake, Copy, Check, Github } from "lucide-react";
 import { useUiCopy } from "../localization/useUiCopy";
-import buildInfo from "../localization/buildInfo.json";
+import { CURRENT_REVISION, hasNewerRevision, rememberAvailableRevision } from "../utils/editionRevision";
 import { Modal } from "../components/ui/Modal";
 import UpdateConfirmModal from "../components/ui/UpdateConfirmModal";
 import { invokeCommand } from "../platform/tauri";
@@ -86,13 +86,7 @@ export function AboutModal({ open, onClose }: Props) {
         setVersion(ver);
 
         // Check if there is an update flag saved
-        const storedCloudVer = localStorage.getItem("d2rhub-update-available-version");
-        const cleanLocal = ver.replace(/^v/, "").trim();
-        if (storedCloudVer && storedCloudVer !== cleanLocal) {
-          setUpdateStatus("有可用更新");
-        } else {
-          setUpdateStatus(null);
-        }
+        setUpdateStatus(hasNewerRevision() ? "有可用更新" : null);
       } catch {}
     })();
   }, [open]);
@@ -149,29 +143,24 @@ export function AboutModal({ open, onClose }: Props) {
       interface CloudVersionInfo {
         version: string;
         available: boolean;
+        url: string;
       }
       const info = await invokeCommand<CloudVersionInfo>("check_software_update");
-      const cloudVersion = info.version;
-      const downloadUrl = "";
-
-      const cleanCloud = cloudVersion.replace(/^v/, "").trim();
-
+      rememberAvailableRevision(info.available ? info.version : null);
       if (!info.available) {
         setUpdateStatus("已是最新版本");
         showToast("success", "当前已是最新版本");
-        localStorage.removeItem("d2rhub-update-available-version");
       } else {
         setUpdateStatus("发现新版本");
-        localStorage.setItem("d2rhub-update-available-version", cleanCloud);
 
         // Open custom UI-styled confirmation modal instead of tauri's native popups
-        setPendingVersion(cloudVersion);
-        setPendingUpdateUrl(downloadUrl);
+        setPendingVersion(info.version);
+        setPendingUpdateUrl(info.url);
         setShowUpdateConfirm(true);
       }
     } catch (e) {
       setUpdateStatus("检查失败");
-      showToast("error", `检查更新失败: ${e}`);
+      showToast("error", String(e));
     } finally {
       setChecking(false);
     }
@@ -193,7 +182,7 @@ export function AboutModal({ open, onClose }: Props) {
             <div className="flex items-center justify-center gap-2 mt-1">
               <p className="text-xs text-text-muted">
                 版本 v{version}
-                <span data-i18n-skip className="block">{copy("繁中修订 {revision} · Esc 返回大厅", "zh-TW revision {revision} · Esc to lobby", { revision: buildInfo.revision.replace(/^zh-TW-/, "") })}</span>
+                <span data-i18n-skip className="block">{copy("繁中修订 {revision} · Esc 返回大厅", "zh-TW revision {revision} · Esc to lobby", { revision: CURRENT_REVISION })}</span>
               </p>
               <span className="text-xs text-text-muted/30">•</span>
               <button

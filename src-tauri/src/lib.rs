@@ -7,6 +7,7 @@ mod capabilities;
 mod commands;
 mod domain;
 mod downloads;
+mod edition_update;
 mod error;
 #[cfg(test)]
 #[path = "../build_support/generated_permissions.rs"]
@@ -418,7 +419,7 @@ pub fn run() {
             mod_resources::install_mod_resource,
             bundled_processor::get_bundled_processor_status,
             mod_resources::check_mod_resource_updates,
-            software_update::check_software_update,
+            edition_update::check_software_update,
             software_update::download_software_update,
             software_update::launch_downloaded_update,
             mod_catalog::get_mod_capsule_pool,

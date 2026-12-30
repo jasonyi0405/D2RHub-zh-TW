@@ -16,6 +16,13 @@ describe("daily update checks",()=>{
     await act(()=>vi.advanceTimersByTimeAsync(3000));
     expect(invoke).toHaveBeenCalledWith("check_software_update");expect(invoke).toHaveBeenCalledWith("check_mod_resource_updates");expect(notify).not.toHaveBeenCalled();
   });
+  it("announces a newer revision of this edition with its release page",async()=>{
+    const url="https://github.com/jasonyi0405/D2RHub-zh-TW/releases/tag/r999";
+    invoke.mockImplementation(async cmd=>cmd==="get_mod_capsule_pool"?{capsules:[]}:cmd==="check_software_update"?{version:"r999",available:true,url}:[]);
+    const notify=vi.fn();renderHook(()=>useAutoUpdate(false,config,notify));
+    await act(()=>vi.advanceTimersByTimeAsync(3000));
+    expect(notify).toHaveBeenCalledWith("r999",url);
+  });
   it("does not mark a failed software check complete or suppress a successful resource check",async()=>{
     invoke.mockImplementation(async cmd=>{if(cmd==="check_software_update")throw new Error("offline");return cmd==="get_mod_capsule_pool"?{capsules:[]}:[];});
     renderHook(()=>useAutoUpdate(false,config,vi.fn()));await act(()=>vi.advanceTimersByTimeAsync(3000));

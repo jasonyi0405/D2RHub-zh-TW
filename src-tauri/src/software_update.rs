@@ -138,21 +138,6 @@ fn installer_path(app: &tauri::AppHandle, p: &Payload) -> Result<PathBuf, String
     )))
 }
 #[tauri::command]
-pub async fn check_software_update(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, SharedState>,
-) -> Result<SoftwareUpdate, String> {
-    let m = release_manifest(&app, state.inner(), true).await?;
-    let p = &m.assets[0].payload;
-    let path = installer_path(&app, p)?;
-    Ok(SoftwareUpdate {
-        version: p.version.clone(),
-        available: downloads::version_newer(&p.version, env!("CARGO_PKG_VERSION")),
-        downloaded: verify_installer(&path, p).is_ok(),
-        path: path.to_string_lossy().into_owned(),
-    })
-}
-#[tauri::command]
 pub async fn download_software_update(
     app: tauri::AppHandle,
     state: tauri::State<'_, SharedState>,

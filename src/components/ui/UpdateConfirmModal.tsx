@@ -1,19 +1,33 @@
 import { Download } from "lucide-react";
 import { Modal } from "./Modal";
 import { Button } from "./Button";
+import { showToast } from "./Toast";
 import { useUiCopy } from "../../localization/useUiCopy";
+import { CURRENT_REVISION } from "../../utils/editionRevision";
 
-interface Props { open: boolean; onClose: () => void; version: string; downloadUrl?: string }
-export default function UpdateConfirmModal({ open, onClose, version }: Props) {
+interface Props { open: boolean; onClose: () => void; version: string; downloadUrl: string }
+export default function UpdateConfirmModal({ open, onClose, version, downloadUrl }: Props) {
   const copy = useUiCopy();
+  const openRelease = async () => {
+    try {
+      const { open: openUrl } = await import("@tauri-apps/plugin-shell");
+      await openUrl(downloadUrl);
+      onClose();
+    } catch (error) {
+      console.error("Failed to open the release page:", error);
+      showToast("error", "打开外部浏览器失败，请手动访问 GitHub 仓库");
+    }
+  };
   return <Modal open={open} onClose={onClose} title={copy("软件更新", "Software update")} width="max-w-sm" closeOnBackdropClick
-    footer={<Button variant="primary" onClick={onClose}>{copy("我知道了", "Got it")}</Button>}>
+    footer={<>
+      <Button variant="secondary" onClick={onClose}>{copy("稍后再说", "Later")}</Button>
+      <Button variant="primary" onClick={() => void openRelease()}>{copy("前往下载", "Go to download")}</Button>
+    </>}>
     <div className="space-y-3" data-i18n-skip>
-      <p className="text-sm font-semibold"><Download size={17} className="inline mr-2" />{copy("发现新版本 v{version}", "New version v{version}", { version: version.replace(/^v/, "") })}</p>
+      <p className="text-sm font-semibold"><Download size={17} className="inline mr-2" />{copy("繁中修订 {version} 已经推出（目前是 {current}）", "zh-TW revision {version} is out (this is {current})", { version, current: CURRENT_REVISION })}</p>
       <p className="text-xs text-text-muted">{copy(
-        "此版本包含繁体中文与双击 Esc 返回大厅修订。请重新执行本机繁中整合建置流程，取得新版安装包；直接安装官方版本会覆盖这些修改。",
-        "This build includes Traditional Chinese and Double Esc to lobby changes. Run the local integration/build workflow again for updates; installing the official build would replace these changes.")}</p>
-      <p className="text-xs text-text-muted">{copy("官方版本提示与 Mod 资源检查仍然保留。", "Official version notices and Mod resource checks remain available.")}</p>
+        "下载页在 GitHub，会用浏览器打开，里面有更新内容和安装程序。下载后先关闭 Hub，再执行安装程序；账号、方案和设置都会保留。",
+        "Go to download opens the GitHub page with the release notes and the installer. Close Hub before running the installer. Accounts, schemes, and settings are kept.")}</p>
     </div>
   </Modal>;
 }

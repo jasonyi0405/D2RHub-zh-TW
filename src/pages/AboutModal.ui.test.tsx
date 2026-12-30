@@ -3,12 +3,16 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AboutModal } from "./AboutModal";
 
-vi.mock("../platform/tauri", () => ({ invokeCommand: vi.fn(async () => "0.9.119") }));
-vi.mock("../components/ui/UpdateConfirmModal", () => ({ default: () => null }));
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("../platform/tauri", () => ({ invokeCommand: invoke }));
+vi.mock("../components/ui/UpdateConfirmModal", () => ({
+  default: (props: { open: boolean; version: string; downloadUrl: string }) => props.open ? <p>{props.version} {props.downloadUrl}</p> : null,
+}));
 
 beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ["Sponsor"] })));
   localStorage.clear();
+  invoke.mockReset().mockResolvedValue("0.9.119");
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -39,4 +43,16 @@ it("opens the sponsor list in its own dialog and returns to the About entry", as
   await user.click(within(thanks).getByRole("button", { name: "关闭对话框" }));
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "感谢赞助名单" })).toBeNull());
   expect(document.activeElement).toBe(entry);
+});
+
+it("offers a newer revision of this edition and keeps the hint until it is installed", async () => {
+  const user = userEvent.setup();
+  const url = "https://github.com/jasonyi0405/D2RHub-zh-TW/releases/tag/r999";
+  invoke.mockImplementation(async command => command === "check_software_update" ? { version: "r999", available: true, url } : "1.0.9");
+  render(<AboutModal open onClose={vi.fn()} />);
+  await user.click(screen.getByRole("button", { name: "检查更新" }));
+  expect(await screen.findByText(`r999 ${url}`)).toBeTruthy();
+  cleanup();
+  render(<AboutModal open onClose={vi.fn()} />);
+  expect(await screen.findByRole("button", { name: "有可用更新" })).toBeTruthy();
 });

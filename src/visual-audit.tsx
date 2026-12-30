@@ -797,7 +797,7 @@ function installIpcMock() {
       case "assign_mod_capsule_to_account":
         return null;
       case "check_software_update":
-        return { version: appVersion, available: surface === "software-update" || params.get("update") === "available", downloaded: false };
+        return { version: "r99", available: surface === "software-update" || params.get("update") === "available", url: "https://github.com/jasonyi0405/D2RHub-zh-TW/releases" };
       case "download_software_update":
         return { version: appVersion, available: true, downloaded: true };
       case "check_mod_resource_updates":
@@ -1115,7 +1115,7 @@ function AuditRuntime() {
         const statsStore = await primeStores();
         if (surface === "software-update") {
           const { default: UpdateConfirmModal } = await import("./components/ui/UpdateConfirmModal");
-          if (!cancelled) setContent(<><I18nRuntime /><UpdateConfirmModal open onClose={() => {}} version={appVersion} /></>);
+          if (!cancelled) setContent(<><I18nRuntime /><UpdateConfirmModal open onClose={() => {}} version="r99" downloadUrl="https://github.com/jasonyi0405/D2RHub-zh-TW/releases" /></>);
           return;
         }
         if (surface === "mod-resources") {

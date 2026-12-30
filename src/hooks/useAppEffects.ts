@@ -5,6 +5,7 @@ import { useLaunch } from "../store/launch";
 import { showToast } from "../components/ui/Toast";
 import type { AudioModRuntimeWarning, GlobalConfig, ModCapsulePool, LaunchProgress } from "../store/types";
 import type { GlobalConfigPatch } from "../utils/globalConfigPatch";
+import { rememberAvailableRevision } from "../utils/editionRevision";
 
 export function useBongoCatWindow(loading: boolean, config: GlobalConfig | null) {
   const prevScaleRef = useRef(config?.bongo_cat_scale);
@@ -117,11 +118,9 @@ export function useAutoUpdate(
         const key = `d2rhub-v2-${kind}-check-date`;
         if (localStorage.getItem(key) === today) return;
         if (kind === "software") {
-          const info = await invokeCommand<{ version: string; available: boolean }>("check_software_update");
-          if (info.available) {
-            localStorage.setItem("d2rhub-update-available-version", info.version);
-            onAvailable.current(info.version, "");
-          } else localStorage.removeItem("d2rhub-update-available-version");
+          const info = await invokeCommand<{ version: string; available: boolean; url: string }>("check_software_update");
+          rememberAvailableRevision(info.available ? info.version : null);
+          if (info.available) onAvailable.current(info.version, info.url);
         } else {
           const notices = await invokeCommand<string[]>("check_mod_resource_updates");
           if (notices.length) setModNotice(true);
