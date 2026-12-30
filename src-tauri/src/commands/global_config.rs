@@ -443,10 +443,10 @@ mod validation_tests {
         prepare_global_config, prepare_global_config_with_retired_accounts,
         saved_games_settings_exists, should_validate_installation_paths,
         sync_configuration_staging, validate_installation_paths, GlobalConfig, GlobalConfigPolicy,
-        LaunchGroup, LaunchGroupMember, LegacyPathMigration, CURRENT_CONFIG_VERSION,
-        OPTIONAL_MODULE_AUTOMATION, OPTIONAL_MODULE_OVERLAYS,
+        GlobalConfigRepository, LaunchGroup, LaunchGroupMember, LegacyPathMigration,
+        CURRENT_CONFIG_VERSION, OPTIONAL_MODULE_AUTOMATION, OPTIONAL_MODULE_OVERLAYS,
     };
-    use crate::application::configuration::ConfigurationPolicy;
+    use crate::application::configuration::{ConfigurationPolicy, ConfigurationRepository};
     use crate::commands::account::{AccountManager, AccountMeta};
 
     #[test]
