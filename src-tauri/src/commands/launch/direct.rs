@@ -1,10 +1,11 @@
 use super::{
     failed_before_game, is_cancelled, parse_windows_command_line, prepare_launch_settings,
-    progress_emitter, refresh_launch_window_title, spawn_mutex_removal, track_launched_process,
-    verify_launch_settings, wait_for_game_login, AccountMeta, AppError, AuthMode, Command, Emitter,
-    GameClientLaunchRequest, GameWindowPort, GlobalConfig, LaunchContext, LaunchProgress,
-    LaunchResult, LaunchedAccountGame, MutexRemovalState, SharedState, SystemGameWindowPort,
-    WebTokenChangeMonitor, WindowGeometryRequest, WindowPosition, WEB_TOKEN_VALUE_NAME,
+    progress_emitter, refresh_launch_window_title, release_running_games, spawn_mutex_removal,
+    track_launched_process, verify_launch_settings, wait_for_game_login, AccountMeta, AppError,
+    AuthMode, Command, Emitter, GameClientLaunchRequest, GameWindowPort, GlobalConfig,
+    LaunchContext, LaunchProgress, LaunchResult, LaunchedAccountGame, MutexRemovalState,
+    SharedState, SystemGameWindowPort, WebTokenChangeMonitor, WindowGeometryRequest,
+    WindowPosition, WEB_TOKEN_VALUE_NAME,
 };
 
 fn prepare_token_login(
@@ -52,6 +53,11 @@ fn prepare_token_login(
         protected_bytes,
         &meta.id,
     ))
+}
+
+fn steam_options_warning(options: &[&str]) -> Option<String> {
+    let options = options.join("、");
+    (!options.is_empty()).then(|| format!("Steam 的启动选项 {options} 与 Hub 不同，游戏会以 Steam 的为准；请在 Steam 的游戏属性中清空启动选项"))
 }
 
 /// Candidates have already passed the executable check and, for Steam, the
@@ -157,6 +163,12 @@ pub(super) async fn launch_game_client(
                 Ok(client) => client,
                 Err(error) => return failed_before_game(account_id, error, emit),
             };
+            if let Some(warning) =
+                steam_options_warning(&client.conflicting_launch_options(&steam_args))
+            {
+                emit("copy", "warning", &warning);
+            }
+            release_running_games(emit).await;
             let baseline = crate::infrastructure::system::snapshot_processes("D2R.exe".into());
             if is_cancelled(state, cancellation_ticket) {
                 return cancelled();
@@ -178,6 +190,7 @@ pub(super) async fn launch_game_client(
                 Ok(monitor) => monitor,
                 Err(error) => return failed_before_game(account_id, error, emit),
             };
+            release_running_games(emit).await;
             if is_cancelled(state, cancellation_ticket) {
                 return cancelled();
             }

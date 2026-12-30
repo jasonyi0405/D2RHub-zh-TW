@@ -181,6 +181,75 @@ pub(super) fn spawn_mutex_removal(
     }))
 }
 
+/// Close the single-instance event a running game holds. Returns whether it held one.
+fn release_instance_event(pid: u32, event_name: &str) -> Result<bool, crate::error::AppError> {
+    let mut released = false;
+    let mut last_error = None;
+    for attempt in 0..4 {
+        if attempt > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        match crate::infrastructure::system::find_mutex_handle(pid, event_name) {
+            Ok(None) => return Ok(released),
+            Ok(Some(handle)) => match crate::infrastructure::system::close_handle(pid, &handle) {
+                Ok(()) => released = true,
+                Err(error) => last_error = Some(error),
+            },
+            Err(error) => last_error = Some(error),
+        }
+    }
+    Err(last_error
+        .unwrap_or_else(|| crate::error::AppError::Unknown("关闭后仍检测到互斥句柄".into())))
+}
+
+/// Hub clears the event of the games it starts. A game started from Steam or
+/// Battle.net keeps it, and every later D2R.exe then exits by itself. Call this
+/// right before a launch command so such games no longer block it.
+pub(super) async fn release_running_games(emit: impl Fn(&str, &str, &str)) {
+    let outcome = tokio::task::spawn_blocking(|| {
+        let games = || crate::infrastructure::system::snapshot_processes("D2R.exe".into());
+        let mut released = 0usize;
+        let mut failed = Vec::new();
+        for pid in games() {
+            match release_instance_event(pid, MUTEX_NAME) {
+                Ok(true) => released += 1,
+                Ok(false) => {}
+                Err(error) => failed.push((pid, error)),
+            }
+        }
+        if !failed.is_empty() {
+            // A game that closed during the scan is no obstacle.
+            let running = games();
+            failed.retain(|(pid, _)| running.contains(pid));
+        }
+        (released, failed)
+    })
+    .await;
+    let Ok((released, failed)) = outcome else {
+        crate::logger::log_msg("WARN", "Launch", "检查已运行游戏的单实例限制时线程异常");
+        return;
+    };
+    if released > 0 {
+        emit(
+            "mutex",
+            "running",
+            &format!("已解除 {released} 个已运行游戏的单实例限制"),
+        );
+    }
+    for (pid, error) in failed {
+        crate::logger::log_msg(
+            "WARN",
+            "Launch",
+            &format!("解除游戏 (PID: {pid}) 的单实例限制失败: {error}"),
+        );
+        emit(
+            "mutex",
+            "warning",
+            &format!("无法解除已运行游戏 (PID: {pid}) 的单实例限制；如果新游戏打不开，请先关闭它"),
+        );
+    }
+}
+
 pub(super) struct LaunchedAccountGame<'a> {
     account_id: &'a str,
     pid: u32,
@@ -357,5 +426,65 @@ pub(super) async fn wait_for_game_login(
             next_key_send = now + LOGIN_KEY_INTERVAL;
         }
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+}
+
+#[cfg(all(test, target_os = "windows"))]
+mod tests {
+    use super::release_instance_event;
+    use std::io::BufRead;
+
+    /// Whether a new process would find the event, which is how a second game decides to exit.
+    fn event_exists(name: &str) -> bool {
+        extern "system" {
+            fn OpenEventW(access: u32, inherit: i32, name: *const u16) -> *mut std::ffi::c_void;
+            fn CloseHandle(handle: *mut std::ffi::c_void) -> i32;
+        }
+        let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
+        unsafe {
+            let handle = OpenEventW(0x0010_0000, 0, wide.as_ptr());
+            if handle.is_null() {
+                return false;
+            }
+            CloseHandle(handle);
+            true
+        }
+    }
+
+    struct Holder(std::process::Child);
+    impl Drop for Holder {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    #[test]
+    fn event_held_by_a_game_hub_did_not_start_is_released_and_the_game_keeps_running() {
+        let name = format!("D2RHub Release Test {}", uuid::Uuid::new_v4());
+        let script = format!(
+            "$e = New-Object Threading.EventWaitHandle($false, 'ManualReset', '{name}'); \
+             [Console]::Out.WriteLine('ready'); [Console]::Out.Flush(); \
+             Start-Sleep -Seconds 60; $e.Dispose()"
+        );
+        let mut holder = Holder(
+            std::process::Command::new("powershell.exe")
+                .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+                .stdout(std::process::Stdio::piped())
+                .spawn()
+                .unwrap(),
+        );
+        let mut line = String::new();
+        std::io::BufReader::new(holder.0.stdout.take().unwrap())
+            .read_line(&mut line)
+            .unwrap();
+        assert_eq!(line.trim(), "ready");
+        assert!(event_exists(&name));
+
+        let pid = holder.0.id();
+        assert!(release_instance_event(pid, &name).unwrap());
+        assert!(!event_exists(&name));
+        assert!(holder.0.try_wait().unwrap().is_none());
+        assert!(!release_instance_event(pid, &name).unwrap());
     }
 }

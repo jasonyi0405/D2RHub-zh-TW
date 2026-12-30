@@ -74,6 +74,9 @@ export const BACKEND_MESSAGES: readonly Message[] = [
   ["API Token 太长", "The API Token is too long"],
   ["加密 API Token 失败：{error}", "Could not encrypt the API Token: {error}"],
   ["电脑上没有能用的语音", "This computer has no voice for this language"],
+  ["已解除 {count} 个已运行游戏的单实例限制", "Lifted the single-instance limit of {count} running game(s)"],
+  ["无法解除已运行游戏 (PID: {pid}) 的单实例限制；如果新游戏打不开，请先关闭它", "Could not lift the single-instance limit of the running game (PID: {pid}). If the new game does not open, close that one first."],
+  ["Steam 的启动选项 {options} 与 Hub 不同，游戏会以 Steam 的为准；请在 Steam 的游戏属性中清空启动选项", "The Steam launch options {options} differ from Hub's, and the game follows Steam's. Clear the launch options in the game's properties in Steam."],
   ["小地图模式仍有冲突资源 {file}，请检查加工器", "Minimap mode still contains the conflicting file {file}. Check the processor."],
 ];
 

@@ -2,14 +2,14 @@ use super::{
     account_path_error, checked_account_dir, clear_unified_auth_registry_strict,
     copy_account_settings_to_system, decode_reg_file, is_cancelled, persist_window_position,
     preflight_accounts, prepare_launch_settings, progress_emitter, refresh_launch_window_title,
-    replace_bnet_roaming_snapshot, resolve_account_runtime_snapshot, silent_cmd,
-    spawn_mutex_removal, track_launched_process, update_mod_args, validate_legacy_reg_sections,
-    verify_launch_settings, wait_for_game_login, AccountLifecycleLease, AccountManager,
-    AccountMeta, AppError, AuthMode, BattleNetProcesses, CancellationTicket, Command,
-    ContextPurpose, Emitter, GameWindowPort, GlobalConfig, HostRuntimeLease, LaunchContext,
-    LaunchExecutionOptions, LaunchProgress, LaunchResult, LaunchedAccountGame, MutexRemovalState,
-    Path, PathBuf, RegistrySnapshotPath, SharedState, SystemGameWindowPort, WebTokenChangeMonitor,
-    WindowGeometryRequest, WindowPosition,
+    release_running_games, replace_bnet_roaming_snapshot, resolve_account_runtime_snapshot,
+    silent_cmd, spawn_mutex_removal, track_launched_process, update_mod_args,
+    validate_legacy_reg_sections, verify_launch_settings, wait_for_game_login,
+    AccountLifecycleLease, AccountManager, AccountMeta, AppError, AuthMode, BattleNetProcesses,
+    CancellationTicket, Command, ContextPurpose, Emitter, GameWindowPort, GlobalConfig,
+    HostRuntimeLease, LaunchContext, LaunchExecutionOptions, LaunchProgress, LaunchResult,
+    LaunchedAccountGame, MutexRemovalState, Path, PathBuf, RegistrySnapshotPath, SharedState,
+    SystemGameWindowPort, WebTokenChangeMonitor, WindowGeometryRequest, WindowPosition,
 };
 
 pub(super) fn battle_net_game_directory_warning(
@@ -1006,6 +1006,7 @@ pub(super) async fn launch_bnet_game(
                     );
                     emit("game", "running", "已在战网启动游戏前建立 WEB_TOKEN 基线");
                 }
+                release_running_games(emit).await;
                 let battle_net_path = battle_net_path.clone();
                 emit(
                     "game",

@@ -19,7 +19,10 @@ use direct::launch_game_client;
 use direct::steam_game_arguments;
 #[cfg(test)]
 use login::LaunchBackgroundTask;
-use login::{spawn_mutex_removal, wait_for_game_login, LaunchedAccountGame, MutexRemovalState};
+use login::{
+    release_running_games, spawn_mutex_removal, wait_for_game_login, LaunchedAccountGame,
+    MutexRemovalState,
+};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::Ordering;

@@ -225,6 +225,54 @@ fn preferred_accounts(mut accounts: Accounts, login: &str) -> Result<Option<Stri
         .map_err(|_| AppError::ConfigWriteError("无法更新 Steam 账号选择".into()))
 }
 
+/// The launch options typed into Steam's own game properties.
+fn saved_launch_options(config: &str) -> Option<String> {
+    use keyvalues_serde::parser::{parse, Obj, Value};
+    fn child<'a>(parent: &'a Obj<'_>, name: &str) -> Option<&'a Value<'a>> {
+        parent
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case(name))
+            .and_then(|(_, values)| values.first())
+    }
+    let file = parse(config.trim_start_matches('\u{feff}')).ok()?;
+    let mut node = file.value.get_obj()?;
+    let app = APP_ID.to_string();
+    for name in ["Software", "Valve", "Steam", "apps", &app] {
+        node = child(node, name)?.get_obj()?;
+    }
+    child(node, "LaunchOptions")?.get_str().map(str::to_owned)
+}
+
+/// Steam adds its own options to the ones Hub sends, and the game follows Steam's.
+/// Names the options whose value differs from Hub's.
+fn conflicting_options(steam: &str, hub: &[String]) -> Vec<&'static str> {
+    let Ok(steam) = crate::domain::mod_arguments::parse_windows_command_line(steam) else {
+        return Vec::new();
+    };
+    let has = |args: &[String], name: &str| args.iter().any(|arg| arg.eq_ignore_ascii_case(name));
+    let value = |args: &[String], name: &str| {
+        args.iter().enumerate().find_map(|(index, arg)| {
+            if arg.eq_ignore_ascii_case(name) {
+                return Some(args.get(index + 1).cloned().unwrap_or_default());
+            }
+            let (key, value) = arg.split_once('=')?;
+            key.eq_ignore_ascii_case(name).then(|| value.to_owned())
+        })
+    };
+    let mut names = Vec::new();
+    for name in ["-mod", "-address"] {
+        if value(&steam, name).is_some_and(|steam| {
+            !value(hub, name).is_some_and(|hub| hub.eq_ignore_ascii_case(&steam))
+        }) {
+            names.push(name);
+        }
+    }
+    if has(&steam, "-txt") && !has(hub, "-txt") {
+        names.push("-txt");
+    }
+    names
+}
+
 pub(crate) struct SteamClient {
     root: PathBuf,
     pid: u32,
@@ -246,6 +294,20 @@ impl SteamClient {
             user,
             guard,
         })
+    }
+
+    /// Read only. An unreadable file means there is nothing to report.
+    pub(crate) fn conflicting_launch_options(&self, hub: &[String]) -> Vec<&'static str> {
+        let file = self
+            .root
+            .join("userdata")
+            .join(self.user.to_string())
+            .join("config/localconfig.vdf");
+        fs::read_to_string(file)
+            .ok()
+            .and_then(|config| saved_launch_options(&config))
+            .map(|steam| conflicting_options(&steam, hub))
+            .unwrap_or_default()
     }
 
     pub(crate) fn start_game(&self, args: &[String], marker: &str) -> Result<(), AppError> {
@@ -379,6 +441,59 @@ pub(crate) async fn login_client(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_the_launch_options_saved_in_steam_whatever_the_key_case() {
+        let config = |software: &str, valve: &str| {
+            format!(
+                r#""UserLocalConfigStore"
+{{
+    "Broadcast" {{ "Permissions" "1" }}
+    "{software}"
+    {{
+        "{valve}"
+        {{
+            "Steam"
+            {{
+                "apps"
+                {{
+                    "730" {{ "LaunchOptions" "-novid" }}
+                    "2536520"
+                    {{
+                        "LastPlayed" "1798600000"
+                        "LaunchOptions" "-mod \"my mod\" -txt -W -address us.actual.battle.net"
+                    }}
+                }}
+            }}
+        }}
+    }}
+}}"#
+            )
+        };
+        let expected = r#"-mod "my mod" -txt -W -address us.actual.battle.net"#;
+        for text in [config("Software", "Valve"), config("software", "valve")] {
+            assert_eq!(saved_launch_options(&text).as_deref(), Some(expected));
+        }
+        assert_eq!(saved_launch_options(r#""UserLocalConfigStore" { }"#), None);
+        assert_eq!(saved_launch_options("not a vdf {"), None);
+    }
+
+    #[test]
+    fn only_steam_options_that_change_what_hub_asked_for_are_reported() {
+        let hub: Vec<String> = ["-address", "kr.actual.battle.net", "-mod", "miniS", "-txt"]
+            .map(String::from)
+            .to_vec();
+        let check = |steam: &str| conflicting_options(steam, &hub);
+        assert_eq!(
+            check("-mod yte -txt -W -address us.actual.battle.net"),
+            ["-mod", "-address"]
+        );
+        assert!(check("").is_empty());
+        assert!(check("-W -skiplogovideo").is_empty());
+        assert!(check("-MOD MINIS -txt -address KR.actual.battle.net").is_empty());
+        assert_eq!(check("-mod=yte"), ["-mod"]);
+        assert_eq!(conflicting_options("-mod yte -txt", &[]), ["-mod", "-txt"]);
+    }
 
     #[test]
     fn custom_client_directory_and_executable_read_the_same_remembered_accounts() {
