@@ -8,6 +8,8 @@ import { useGlobalConfig } from "../../store/globalConfig";
 import type { GlobalConfig } from "../../store/types";
 import { CURRENT_REVISION, hasNewerRevision, rememberAvailableRevision } from "../../utils/editionRevision";
 
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("../../platform/tauri", () => ({ invokeCommand: invoke }));
 vi.mock("@tauri-apps/plugin-shell", () => ({ open: vi.fn(async () => {}) }));
 vi.mock("./Toast", () => ({ showToast: vi.fn() }));
 
@@ -26,6 +28,18 @@ it("names both revisions and opens the release page", async () => {
   await userEvent.click(screen.getByRole("button", { name: "前往下載" }));
   await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
   expect(openUrl).toHaveBeenCalledWith(url);
+  expect(invoke).not.toHaveBeenCalled();
+});
+
+it.each([["zh-CN", "稍后再说"], ["zh-TW", "稍後再說"], ["en-US", "Later"]])("only closes when postponed, without downloading or installing (%s)", async (language, later) => {
+  useGlobalConfig.setState({ config: { app_language: language } as GlobalConfig });
+  const onClose = vi.fn();
+  render(<UpdateConfirmModal open onClose={onClose} version="r99" downloadUrl={url} />);
+  expect(screen.getByRole("dialog").textContent).toContain("r99");
+  await userEvent.click(screen.getByRole("button", { name: later }));
+  expect(onClose).toHaveBeenCalledOnce();
+  expect(openUrl).not.toHaveBeenCalled();
+  expect(invoke).not.toHaveBeenCalled();
 });
 
 it("stays open and says so when the browser cannot be opened", async () => {
