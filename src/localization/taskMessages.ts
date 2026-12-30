@@ -5,7 +5,7 @@ import { translateLegacyCopy } from "./legacy";
 // Fixed messages from the pinned processor and Hub download, MPQ, and install tasks.
 const TASK_COPY: Record<string, string> = {
   "请先在运行环境中配置该版本的游戏目录": "Configure this edition’s game directory in Runtime Paths first",
-  "准备下载安装包": "Preparing to download the installer",
+  "准备下载安装程序": "Preparing to download the installer",
   "正在准备资源安装": "Preparing to install resources",
   "正在检查 Mod 加工环境": "Checking Mod processing prerequisites",
   "正在检查 Mod 更新环境": "Checking Mod update prerequisites",

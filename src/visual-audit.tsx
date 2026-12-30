@@ -799,7 +799,7 @@ function installIpcMock() {
       case "check_software_update":
         return { version: "r99", available: surface === "software-update" || params.get("update") === "available", url: "https://github.com/jasonyi0405/D2RHub-zh-TW/releases" };
       case "download_software_update":
-        return { version: appVersion, available: true, downloaded: true };
+        return null;
       case "check_mod_resource_updates":
         return ["国服 LiteHub"];
       case "check_and_repair_configs":
@@ -896,7 +896,7 @@ function installIpcMock() {
       case "room_automation_get_config":
         return roomAutomationSnapshot;
       case "get_tasks":
-        if (params.get("softwareTask") === "1") return [{ revision: 1, task_id: 106, kind: "software-update-download", subject: appVersion, state: "running", progress: 42, message: "正在从 Gitee 下载：3 / 7 MB", cancel_requested: false, started_at_ms: Date.now() }];
+        if (params.get("softwareTask") === "1") return [{ revision: 1, task_id: 106, kind: "software-update-download", subject: "r99", state: params.get("softwareTaskState") || "running", progress: 42, message: "正在从 GitHub 下载：7 / 17 MB", cancel_requested: false, started_at_ms: Date.now() }];
         if (params.get("resourceTask") === "1") return [{ revision: 1, task_id: 105, kind: "mod-resource-install", subject: "CN:LiteHub", state: "running", progress: 46, message: "正在从 Gitee 下载：11 / 23 MB", cancel_requested: false, started_at_ms: Date.now() }];
         return seedSampleTasks ? [
           {

@@ -473,6 +473,8 @@ async fn await_cancellable<T>(
     result
 }
 
+const SOURCES_FAILED: &str = "可用下载源均失败，请重试。";
+
 type ProgressObserver<'a> = &'a (dyn Fn(u8, &str) + Sync);
 
 struct DownloadProgress<'a> {
@@ -583,6 +585,37 @@ pub async fn download(
     download_with_progress(app, state, p, target, task, ceiling, None).await
 }
 
+/// `edition_update` builds the only address itself, from this edition's repository, so
+/// neither the author's mirror list nor the download source setting applies.
+pub(crate) async fn download_edition_installer(
+    p: &Payload,
+    target: &Path,
+    task: &TaskHandle,
+    ceiling: u8,
+) -> Result<(), String> {
+    download_ordered(
+        &client()?,
+        p,
+        &p.mirrors,
+        target,
+        DownloadProgress {
+            task,
+            ceiling,
+            percent: 0,
+            observer: None,
+        },
+    )
+    .await
+    .map_err(|e| match e.strip_prefix(SOURCES_FAILED) {
+        // With a single source, its own reason says it all and can be translated.
+        Some(reason) => match reason.strip_prefix("GitHub：") {
+            Some(reason) if !reason.is_ascii() => reason.to_string(),
+            _ => e,
+        },
+        None => e,
+    })
+}
+
 pub(crate) async fn download_with_progress(
     app: &tauri::AppHandle,
     state: &SharedState,
@@ -672,7 +705,7 @@ async fn download_ordered(
             }
         }
     }
-    Err(format!("可用下载源均失败，请重试。{}", errors.join("；")))
+    Err(format!("{SOURCES_FAILED}{}", errors.join("；")))
 }
 
 #[cfg(test)]

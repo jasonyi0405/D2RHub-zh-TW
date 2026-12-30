@@ -24,9 +24,12 @@
 - **修法**：`launch/login.rs` 的 `release_running_games`，在送出啟動命令之前，對所有 `D2R.exe` 找出並關掉這個事件，確認已經不在。Token、Steam、戰網三個啟動點都有；戰網每 5 秒重送一次命令，每次都會再檢查。解除失敗只提醒，不停止啟動，因為掃描可能遇到剛好關閉的控制代碼。
 - **沒有做背景監看**：兩個都不經過 Hub 開時，Hub 不介入，仍然會被遊戲擋下。
 - **Steam 的啟動選項**：使用者實測 Steam 的 `-mod yte`、`-address us…` 會蓋過 Hub 的 miniS 和亞服。`infrastructure/steam.rs` 讀 `userdata/<帳號>/config/localconfig.vdf`，`-mod`、`-address` 的值不同，或只有 Steam 有 `-txt` 時提醒。只讀不寫：Steam 執行中改這個檔案會被它蓋回去。Steam 不一定立刻存檔，所以剛改完可能還看到舊的提醒。
-- **更新檢查改看自己的 Release**：`src-tauri/src/edition_update.rs` 讀 `jasonyi0405/D2RHub-zh-TW` 的 `releases/latest`，用標籤的數字和 `buildInfo.json` 的 `revision` 比較。前端的比較和記錄在 `src/utils/editionRevision.ts`，用自己的 localStorage 名稱，不和作者版本混用。只通知並開啟下載頁，不下載、不安裝；作者的下載和安裝指令留在 `software_update.rs`，沒有畫面會呼叫。
-  - 發佈時要遵守：標籤是 `r` 加數字、`buildInfo.json` 的 `revision` 是 `zh-TW-r` 加同一個數字、Release 設成 Latest、附上檔名以 `_x64-setup.exe` 結尾的安裝檔。少一項就不會通知。
+- **更新檢查改看自己的 Release**：`src-tauri/src/edition_update.rs` 讀 `jasonyi0405/D2RHub-zh-TW` 的 `releases/latest`，用標籤的數字和 `buildInfo.json` 的 `revision` 比較。前端的比較和記錄在 `src/utils/editionRevision.ts`，用自己的 localStorage 名稱，不和作者版本混用。
+  - **程式內下載和安裝**：沿用作者 1.0.9 的流程和指令名稱（`software_update.rs`、`UpdateConfirmModal.tsx`），來源換成自己的 Release。下載網址由 `edition_update.rs` 用固定的儲存庫、標籤和檔名組出來，不採用 API 回傳的網址；大小和 SHA-256 取自 GitHub 附件的 `size`、`digest`，再比對安裝檔內的版本。下載和安裝分兩次點擊，安裝前鎖住檔案重新核對。作者的更新清單、`release_manifest` 和下載源切換都已移除，合併作者新版時不要帶回來；`updateProtection.ui.test.tsx` 會檢查。
+  - 下載的安裝檔放在下載快取的 `installers`，檔名含修訂號和 SHA-256 前 12 碼。
+  - 發佈時要遵守：標籤是 `r` 加數字、`buildInfo.json` 的 `revision` 是 `zh-TW-r` 加同一個數字、Release 設成 Latest、附上檔名是 `D2RHub_<版本>_zh-TW-r<同一個數字>_x64-setup.exe` 的安裝檔（`build.ps1` 產生的檔名就是這樣，不要改名）。少一項就不會通知。
   - r25 以前的版本看的是作者的清單，不會收到 r26 的通知，要請使用者手動裝一次。
+- **第一次開啟的語言跟著安裝程式**：安裝程式本來就會把選的語言寫進 `HKCU\Software\d2rhub\D2RHub` 的 `Installer Language`（1028 繁中、2052 簡中、1033 英文），但 Hub 沒有讀，新設定一律是 `zh-CN`。現在 `infrastructure/installer_language.rs` 會讀，`GlobalConfigRepository::load` 在完全沒有設定檔時套用；查不到就用繁中，和安裝程式的預選一致。不能用 `first_run_complete` 判斷，載入舊設定檔時可能會把它改回 false，那樣會蓋掉使用者選過的語言。`GlobalConfig::default()` 和舊設定檔缺欄位時仍是 `zh-CN`，和作者相同。
 - **內附資源清單的版本上限**：作者的 1.0.9 忘了把 `resources/mod-resources-v2.json` 的 `hub_max_exclusive` 從 1.0.9 改成 1.0.10，`packaged_catalog_is_complete_and_trusted` 因此失敗；r25 沒有重跑 Rust 測試，所以當時沒發現。執行時不檢查這個欄位，不影響使用。以後合併作者的新版時，就算只改版本號也要跑 Rust 全套。
 - 測試用另一個程序真的持有同類事件，確認解除後別的程序找不到、原程序繼續執行。**真的 D2R 和 Steam 還沒確認**。
 
@@ -257,7 +260,7 @@ r7 依實際啟動 Mod 的 `modinfo.json` 決定本次方案設定檔。`mini/` 
 
 在 Mod 加工功能勾選「雙擊 Esc 退房」後，局內 0.5 秒內雙擊 Esc 預設只離開目前遊戲，不載入角色、不進入下一局地獄；另勾「退出後直接開新房」才會自動開始下一局。敵對偵測同樣只離局，僅送出兩次 Esc（間隔 150 毫秒），避免離局後多餘按鍵。敵對功能組修訂為 r2，舊 r1 可作升級來源。既有 Mod 必須使用本版重新加工並重新啟動遊戲；原 Mod 不會因安裝 Hub 自動改寫。單擊、逾時後返回遊戲及一般建房／跟房控制器沿用上游流程。退場控制器在開啟後立即清理接收器，並在退出期限再次清理，成品驗證固定清理／退出／關閉的順序，防止重新開啟暫停面板後殘留接收器。實際返回遊戲大廳仍需用有效遊戲安裝及帳號驗收。
 
-r26 起軟體更新檢查改看自己的儲存庫（見最上面 r26 的說明），不再提示作者的新版；作者有沒有新版要自己去看。Mod 和導航資源仍用作者的服務網址。官方安裝入口照舊封鎖，避免覆蓋本機繁中與加工器修訂。
+r26 起軟體更新檢查改看自己的儲存庫（見最上面 r26 的說明），不再提示作者的新版；作者有沒有新版要自己去看。Mod 和導航資源仍用作者的服務網址。程式不會下載或執行作者的安裝檔，避免覆蓋本機繁中與加工器修訂。
 
 ## 翻譯維護
 
