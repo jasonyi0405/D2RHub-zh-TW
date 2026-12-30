@@ -6,6 +6,7 @@ pub(crate) mod diagnostics;
 pub(crate) mod durable_fs;
 pub(crate) mod game_layout_windows;
 pub(crate) mod game_tcp;
+pub(crate) mod installer_language;
 pub(crate) mod launch_settings;
 pub(crate) mod login_window;
 pub(crate) mod managed_process;

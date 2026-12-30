@@ -61,7 +61,14 @@ impl<'a> GlobalConfigRepository<'a> {
 
 impl ConfigurationRepository for GlobalConfigRepository<'_> {
     fn load(&self) -> Result<GlobalConfig, AppError> {
-        GlobalConfig::load(self.app_data_dir)
+        let first_start = !self.artifacts_exist();
+        let mut config = GlobalConfig::load(self.app_data_dir)?;
+        // `first_run_complete` would not do: loading an old configuration can reset it.
+        if first_start {
+            config.app_language =
+                crate::infrastructure::installer_language::installer_language().to_string();
+        }
+        Ok(config)
     }
 
     fn save(&self, config: &GlobalConfig) -> Result<(), AppError> {
@@ -2091,6 +2098,36 @@ mod validation_tests {
             persisted["launch_groups"][0]["members"][0]["graphics_configured"],
             false
         );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_new_installation_starts_in_the_installer_language_and_later_choices_are_kept() {
+        let root =
+            std::env::temp_dir().join(format!("d2rhub-first-language-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        let folder = root.to_str().unwrap();
+        let load = || GlobalConfigRepository::new(folder).load().unwrap();
+        assert_eq!(
+            load().app_language,
+            crate::infrastructure::installer_language::installer_language()
+        );
+        for language in ["zh-CN", "zh-TW", "en-US"] {
+            // Loading an old configuration may ask for the setup again; the language stays.
+            for completed in [false, true] {
+                let config = GlobalConfig {
+                    app_language: language.into(),
+                    first_run_complete: completed,
+                    ..GlobalConfig::default()
+                };
+                std::fs::write(
+                    GlobalConfig::config_path(folder),
+                    serde_json::to_vec(&config).unwrap(),
+                )
+                .unwrap();
+                assert_eq!(load().app_language, language, "{completed}");
+            }
+        }
         let _ = std::fs::remove_dir_all(root);
     }
 
