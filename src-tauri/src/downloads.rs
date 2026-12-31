@@ -708,6 +708,15 @@ async fn download_ordered(
     Err(format!("{SOURCES_FAILED}{}", errors.join("；")))
 }
 
+/// Ends a test server's answer: waits for the client to leave, for a moment at most.
+/// On some computers a connection that is closed, or only shut down, right after the
+/// answer was sent gets reset before the client has read it.
+#[cfg(test)]
+pub(crate) fn hang_up(mut stream: std::net::TcpStream) {
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(300)));
+    while matches!(std::io::Read::read(&mut stream, &mut [0; 512]), Ok(len) if len > 0) {}
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -776,6 +785,7 @@ mod tests {
                     );
                     thread::sleep(Duration::from_millis(delay));
                     let _ = s.write_all(body);
+                    hang_up(s);
                     return;
                 }
                 thread::sleep(Duration::from_millis(5));

@@ -670,6 +670,7 @@ mod tests {
             )
             .unwrap();
             stream.write_all(body).unwrap();
+            crate::downloads::hang_up(stream);
         });
         (url, worker)
     }
