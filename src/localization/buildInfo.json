@@ -1,14 +1,14 @@
 {
-  "upstreamVersion": "1.0.9",
-  "upstreamTag": "v1.0.9",
-  "upstreamCommit": "03cc53fe7411f0e85400e20ded32ad4fe4a6f3f8",
+  "upstreamVersion": "1.1.0",
+  "upstreamTag": "v1.1.0",
+  "upstreamCommit": "26e00bed65772d1e55e94913f0b39cab14c44f9c",
   "processorUpstreamVersion": "1.4.0-beta.31",
-  "processorUpstreamCommit": "fef376dc09df25c39b7d1fbd0eb40093eb2fc371",
-  "processorCustomTree": "1b07a9f1d8ed04ab92663fb3dab8144a3254c4ae",
-  "revision": "zh-TW-r26",
+  "processorUpstreamCommit": "5545c8513273570561b9c189a99283a14cc4a16a",
+  "processorCustomTree": "407a10919ed6b77482cbe7fa4a3e8032c673b8ec",
+  "revision": "zh-TW-r27",
   "escFeatureRecipe": 5,
   "escBehavior": "exit-to-lobby",
   "hostileFeatureRecipe": 2,
   "hostileEscPresses": 2,
-  "retrievedDate": "2026-12-29"
+  "retrievedDate": "2026-12-31"
 }

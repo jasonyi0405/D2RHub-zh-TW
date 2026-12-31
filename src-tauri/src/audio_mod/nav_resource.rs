@@ -468,23 +468,10 @@ mod tests {
                 assert_eq!(report.feature_groups.len(), 9);
             }
             let data = stage.path().join("NavTest/NavTest.mpq/data");
-            if mode.minimap_only() {
-                let original = game
-                    .join("mods")
-                    .join(source)
-                    .join(format!("{source}.mpq/data"));
-                for icon in ["units.sprite", "units.lowend.sprite"] {
-                    let rel = Path::new("hd/global/ui/automap").join(icon);
-                    // Either the source's own icons or, where they are missing
-                    // or cannot be recognized, the game's.
-                    if data.join(&rel).is_file() {
-                        assert_eq!(
-                            downloads::digest(&data.join(&rel)).unwrap(),
-                            downloads::digest(&original.join(&rel)).unwrap(),
-                            "{source} {label} {icon}"
-                        );
-                    }
-                }
+            for icon in ["units.sprite", "units.lowend.sprite"] {
+                // Every mode needs the game's own icons, so the Mod has none.
+                let path = data.join("hd/global/ui/automap").join(icon);
+                assert!(!path.exists(), "{source} {label} {icon}");
             }
             for layout in ["hudpanelhd.json", "controller/hudpanelhd.json"] {
                 let path = data.join("global/ui/layouts").join(layout);
